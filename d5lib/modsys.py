@@ -848,13 +848,13 @@ class Installer:
         next install cannot prove the leading members' bytes.  LIVE11 had to clear this by hand
         (ANM_HI_JP.dat, 167,348 B, pre-PT1029) before TEST16 would install."""
         rec = self.index.get(archive)
-        if not rec or rec.get("mode") != "append":
+        if not rec or rec.get("mode") not in ("append", "psfs"):
             return False, 0
         hp = self._bfile(archive, ".hdr")
         if not os.path.exists(hp):
             return False, 0
         hlen = os.path.getsize(hp)
-        return hlen < DIR_PROTECT, hlen
+        return hlen < min(DIR_PROTECT, rec.get("vanilla_size") or DIR_PROTECT), hlen
 
     def rebuild_backup_prefix(self, archive, log=None):
         """Grow a stale prefix from the pristine copy of the same archive.  Returns the new length or None.
@@ -883,7 +883,9 @@ class Installer:
         protect = min(need, size)
         with open(vp, "rb") as f:
             fresh = f.read(protect)
-        if crypt.decode(fresh[:16])[:8] != b"NISPACK\0" or fresh[:hlen] != old:
+        magic_ok = (sound.is_psfs(fresh[:8]) if self.index[archive].get("mode") == "psfs"
+                    else crypt.decode(fresh[:16])[:8] == b"NISPACK\0")
+        if not magic_ok or fresh[:hlen] != old:
             return None
         stamp = time.strftime("%Y%m%d-%H%M%S")
         keep = f"{hp}.stale-{stamp}"
@@ -942,7 +944,13 @@ class Installer:
             with open(self._bfile(archive, ".hdr"), "wb") as f:
                 f.write(header)
         elif mode == "psfs":
-            n = sound.header_length(path)
+            # Like "append" below: the prefix must cover every byte the member directory can grow over, so a
+            # leading member that a longer directory displaces is read back from vanilla bytes.  Saving only
+            # the directory of the day (the old behaviour) let the D1C_Sounds install (381 -> 457 rows,
+            # INSTALL1128B) overwrite 0001.vag with directory bytes; restore() then put the vanilla directory
+            # back over them and the next install relocated that garbage as 0001.vag (the game hung at the
+            # title's CONTINUE, which plays it).
+            n = min(max(sound.header_length(path), DIR_PROTECT), size)
             with open(path, "rb") as f:
                 header = f.read(n)
             with open(self._bfile(archive, ".hdr"), "wb") as f:
@@ -1264,6 +1272,8 @@ class Installer:
         """Append-patch for PS_FS_V1 (music) and DSARC FL (sound effect) archives."""
         path = path or self.apath(archive)
         rec = self.index[archive]
+        if self.stale_prefix(archive)[0]:
+            self.rebuild_backup_prefix(archive)
         with open(self._bfile(archive, ".hdr"), "rb") as f:
             header = f.read()
         magic = header[:8]
@@ -1289,8 +1299,12 @@ class Installer:
             for e in sorted((e for e in entries if id(e) not in pend_ids), key=lambda e: e.offset):
                 if e.offset >= need:
                     break
-                f.seek(e.offset)
-                pending.append((e, f.read(e.size)))
+                # a displaced leading member: its vanilla bytes are in the backup prefix (the live file's copy
+                # may already be under a longer directory from an earlier install)
+                if e.offset + e.size > len(header):
+                    raise ValueError(f"{archive}: the backup prefix ({len(header)} B) does not hold {e.name} "
+                                     f"({e.offset}+{e.size}); restore the game's files or rebuild the backup")
+                pending.append((e, header[e.offset:e.offset + e.size]))
             end = (rec["vanilla_size"] + A - 1) // A * A
             for e, data in pending:
                 f.seek(end)
