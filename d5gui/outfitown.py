@@ -5,11 +5,11 @@ so a mod that changes the character changes every outfit.  Here a group (eviliti
 mastery, movement, resistances) can be given values of the outfit's own instead; they are stored in the outfit pack's
 outfits.json (`own_fields`) and applied at install.  An unticked group keeps following the character."""
 from PyQt6.QtCore import Qt
-from PyQt6.QtWidgets import (QDialog, QDialogButtonBox, QGridLayout, QGroupBox, QLabel, QScrollArea, QSpinBox,
-                             QComboBox, QVBoxLayout, QWidget)
+from PyQt6.QtWidgets import (QDialog, QDialogButtonBox, QGridLayout, QGroupBox, QHBoxLayout, QLabel, QPushButton,
+                             QScrollArea, QSpinBox, QComboBox, QVBoxLayout, QWidget)
 
 from d5lib import database, outfits
-from .dbservice import table_names
+from .dbservice import char_names, table_names
 from .pages.characters import HELP, RANKS, STATS, WEAPONS, rank_of
 from .pages.stages import SearchCombo, set_choice_tips
 
@@ -51,6 +51,25 @@ class OwnFieldsDialog(QDialog):
                       "when it switches away; each group says how.")
         note.setWordWrap(True)
         lay.addWidget(note)
+        # start from another character's values (Discord request, 2026-12-01): fills every group and ticks it
+        bar = QHBoxLayout()
+        bar.addWidget(QLabel("Copy values from:"))
+        try:
+            names = char_names(svc)
+        except Exception:                      # no raw rows / workspace: list the ids
+            names = {}
+        self.names = sorted(names.items()) or [(int(r["id"]), str(r["id"])) for r in svc.table(CHAR).rows]
+        self.source = SearchCombo(self.names)
+        self.source.setMinimumWidth(320)
+        self.source.set_value(int(base))
+        self.source.setToolTip("Type part of a name to search. The character whose values fill the groups below.")
+        bar.addWidget(self.source, 1)
+        copy = QPushButton("Copy")
+        copy.setToolTip(f"Fill every group below with the chosen character's values and tick it. Untick any group "
+                        f"you want to keep following {who}. Nothing is saved until you press Save.")
+        copy.clicked.connect(lambda: self.copy_from(self.source.value()))
+        bar.addWidget(copy)
+        lay.addLayout(bar)
         inner = QWidget()
         il = QVBoxLayout(inner)
         self.groups, self.widgets = {}, {}
@@ -118,6 +137,26 @@ class OwnFieldsDialog(QDialog):
         bb.accepted.connect(self.accept)
         bb.rejected.connect(self.reject)
         lay.addWidget(bb)
+
+    def _set(self, gname, w, v):
+        if gname == "evilities":
+            w.set_value(v)
+        elif gname == "weapon_mastery":
+            w.setCurrentIndex(w.findData(next(rv for _t, rv in RANKS if rank_of(rv) == rank_of(v))))
+            w.setProperty("raw", v)
+        else:
+            w.setValue(max(w.minimum(), min(w.maximum(), v)))
+
+    def copy_from(self, cid):
+        """fill every group with character `cid`'s char.dat values and tick it -> True when the character exists"""
+        row = _row(self.svc, cid) if cid else None
+        if row is None:
+            return False
+        for f, (gname, w) in self.widgets.items():
+            self._set(gname, w, int(row[f]))
+        for box in self.groups.values():
+            box.setChecked(True)
+        return True
 
     def _value(self, gname, w):
         if gname == "evilities":
