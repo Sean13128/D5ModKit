@@ -28,7 +28,7 @@ The mods never change your saves, but a backup is always a good idea.
 
 ### Step 2 · Download the kit
 
-Download **[D5ModKit.zip](https://github.com/Sean13128/D5ModKit/releases/latest/download/D5ModKit.zip)** (547 MB)
+Download **[D5ModKit.zip](https://github.com/Sean13128/D5ModKit/releases/latest/download/D5ModKit.zip)** (551 MB)
 from the [latest release](https://github.com/Sean13128/D5ModKit/releases/latest).
 
 > ⚠️ Don't use the green **Code › Download ZIP** button on this page: that's only the source code, without the
