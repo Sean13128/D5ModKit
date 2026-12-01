@@ -1,5 +1,14 @@
 # D5 Mod Kit — changes
 
+## 1.6.5 (2026-12-01)
+
+* **Outfits › Own values: Copy values from another character.** Search for any character and press **Copy**:
+  every group (evilities, base stats, aptitudes, weapon mastery, movement, elemental and weapon resistances) fills
+  with that character's values and is ticked. Untick a group to keep following the outfit's own character, edit
+  the rest, then Save. The box starts on the outfit's own character, so Copy also gives a plain copy to edit.
+* `docs/WINDOWS.md`: the two Windows-only failures of 1.6.0 to 1.6.3 (install "Access denied", save/load crash),
+  their causes and fixes, and the rules that keep them from coming back.
+
 ## 1.6.4 (2026-12-01)
 
 * **Fixed: on Windows the game crashed on every save, and no save would load** (1.6.0 to 1.6.3, with mods that

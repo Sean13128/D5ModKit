@@ -19,7 +19,8 @@ it wears (verified in game: Killia in a DRPG outfit got her new evility and skil
 values of the moment they were made.
 **Own values** (OUTFITOWN1, 2026-11-18; Outfits › Edit › *Own evilities, stats & weapons…*): an outfit can keep
 values of its own for whole groups instead of following its character -- evilities, base stats, aptitudes, weapon
-mastery, movement (MOV/JMP/counter/throw/crit), elemental resistances, weapon resistances. They are stored in
+mastery, movement (MOV/JMP/counter/throw/crit), elemental resistances, weapon resistances. **Copy values from** (1.6.5) at the top of that window fills every group with a searched character's
+values and ticks it. They are stored in
 `outfits.json` `own_fields` `{"<slot>": {"<group>": {"<char.dat field>": value}}}` (groups: `outfits.OWN_GROUPS`) and
 `_follow_base` writes them after following (own evilities are packed to the front, `evility_count` follows). An
 outfit without the key behaves exactly as before.
