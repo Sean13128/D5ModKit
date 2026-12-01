@@ -540,6 +540,10 @@ class StagesPage(QWidget):
             self.magic_names = table_names(self.svc, "magic.dat")
             self.evility_names = table_names(self.svc, "Skill.dat")
             self.ge_names = table_names(self.svc, "GE.dat")
+            self.squad_names = table_names(self.svc, "Group.dat")
+            strings = table_names(self.svc, "StringListDataBase.dat")
+            self.order_names = {mode: strings[text_id] for mode, text_id in mapfile.ORDER_TEXT_IDS.items()
+                                if text_id in strings}
             # sorted choice lists are built once and shared by every combo (fast inspector)
             self.char_choices = sorted(self.char_names.items())
             self.item_choices = sorted(self.item_names.items())
@@ -1667,7 +1671,29 @@ class StagesPage(QWidget):
             tc.setCurrentIndex(max(0, tc.findData(u.team)))
             tc.currentIndexChanged.connect(lambda _: self._set(u, "team", tc.currentData(), redraw=True))
             f.addRow("Team", tc)
-            f.addRow("AI pattern", spin("ai", -1, 999))
+            squad = self._squad_combo(u.ai)
+            squad.activated.connect(lambda _: self._set(u, "ai", squad.currentData()))
+            f.addRow("Squad", squad)
+            if not u.is_object:
+                order = QComboBox()
+                for mode, label in self.order_names.items():
+                    if mode in (17, 18):  # the game displays the same name for two distinct modes
+                        label = f"{label} ({mode})"
+                    order.addItem(label, mode)
+                opening = u.opening_order
+                if order.findData(opening) < 0:
+                    label = "No order program" if opening is None else f"Order {opening}"
+                    order.insertItem(0, label, opening)
+                    order.model().item(0).setEnabled(False)
+                order.setCurrentIndex(order.findData(opening))
+                order.setToolTip("Sets the opening order. Existing targets, conditions and later orders are kept.")
+                order.activated.connect(lambda _: self._set(u, "opening_order", order.currentData()))
+                f.addRow("Orders", order)
+                boss = QCheckBox()
+                boss.setChecked(u.boss)
+                boss.setToolTip("Sets the stage's boss value to 1 or clears it to 0.")
+                boss.toggled.connect(lambda enabled: self._set(u, "boss", enabled))
+                f.addRow("Boss", boss)
             if u.is_geo_symbol:
                 gc = QComboBox()
                 for k, (n, _) in GEO_COLORS.items():
@@ -1785,6 +1811,19 @@ class StagesPage(QWidget):
         if redraw:
             self.canvas.redraw()
 
+    def _squad_combo(self, current):
+        squad = QComboBox()
+        if current is None:
+            squad.addItem("Mixed squads", None)
+            squad.model().item(0).setEnabled(False)
+        squad.addItem("No squad", -1)
+        for key, label in sorted(self.squad_names.items()):
+            squad.addItem(f"{label} ({key})", key)
+        if squad.findData(current) < 0:
+            squad.addItem(f"Squad {current}", current)
+        squad.setCurrentIndex(squad.findData(current))
+        return squad
+
     # ---- several units at once
     def _group_units(self):
         units = self.pkg.chr.units
@@ -1876,12 +1915,11 @@ class StagesPage(QWidget):
             tc.activated.connect(lambda _: tc.currentData() is not None and self._group_set(
                 lambda u: setattr(u, "team", tc.currentData()), f"team {tc.currentText()}"))
             ef.addRow("Team", tc)
-            ai = QSpinBox()
-            ai.setRange(-1, 999)
-            ai.setValue(full[0].ai)
-            b = QPushButton("Set")
-            b.clicked.connect(lambda: self._group_set(lambda u: setattr(u, "ai", ai.value()), f"AI {ai.value()}"))
-            ef.addRow("AI pattern", self._row(ai, b))
+            squads = {u.ai for u in full}
+            squad = self._squad_combo(squads.pop() if len(squads) == 1 else None)
+            squad.activated.connect(lambda _: self._group_set(
+                lambda u: setattr(u, "ai", squad.currentData()), f"Squad {squad.currentText()}"))
+            ef.addRow("Squad", squad)
         self.insp_lay.addWidget(ed)
 
         if full:

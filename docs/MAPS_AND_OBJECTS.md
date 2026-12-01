@@ -101,14 +101,22 @@ spawn-struct initialiser at `0x1404da2bf` **[H]**; the meanings are cross-checke
 | 0x128 | u16[20] | skill_unk2 | parallel to `skills`, 0-9/99 **[L]** |
 | 0x150 | u16[10] | weapon_mastery | index = weapon type of the equipped weapon (sword 1, bow 3, gun 4, axe 5, staff 6, monster 7/8); [9] is set on most units **[M]** |
 | 0x164 | i16[8] | stat_mods | signed %, −10×8 on early enemies, −20 on the tutorial (HP SP ATK DEF INT RES HIT SPD?) **[M]** |
-| 0x174 | u8 | flags | bit values 1,2,4,8,16 **[L]** |
+| 0x174 | u8 | flags | Boss value, copied to the spawned unit's record at +0x2E2E (some modes scale it first). The 11-4 Maid uses 1. The checkbox writes 0 or 1 on a change and preserves existing values on read/save. **[H]** |
 | 0x175 | u8 | team | 1 enemy army; 2 neutral (all objects, GS, spectators); 3-5 extra armies **[M]** |
-| 0x178 | i32 | ai | AI pattern 101-116, −1 for objects **[M]** |
+| 0x178 | i32 | ai | Squad ID from Group.dat, −1 for no squad. The engine loads the low byte into roster +0x30A0 and can remap 101–103 to 104–106 in a special mode. `ai` remains the serialized key. **[H]** |
 | 0x17C | u8 | **appears** | which visits place the unit (0x140525f20): 0 every visit, 1 only while the stage isn't cleared (its clear count in the save is 0, 0x140525640), 2 only once it is cleared. The game's maps: 3347 units 0, 423 units 1, 208 units 2 **[H]** |
-| 0x17D | 199 bytes | ai_rules | the unit's AI orders, copied into the unit by the spawn: kind byte (255 = none) + 4 × u16, often a map rectangle (x0,y0,x1,y1) that acts as a trigger zone **[M]** |
-| 0x244 | u8[4] | unk244 | |
+| 0x17D | 5 × 40 bytes | orders | Order mode at the start of each step, 255 for an unused step. Spawn compacts active steps into the runtime program. See layout below. **[H]** |
+| 0x244 | u8[4] | unk244 | Byte 0 is the final order step's third transition target. **[H]** |
 | 0x248 | u32 | geo_color | Geo Symbol colour (panel codes, 0 = clear) **[M]** |
 | 0x24C | u32 | geo_effect | Geo Symbol effect = **GE.dat id** (1 Damage, 2 Recovery, 3 EXP, 12 Enemy Boost, 16 No Entry, 20 Invincible, 21 Move …, 61 Game Over) **[H]** |
+
+**Orders.** The spawn routine at `0x1405247D0` reads five blocks starting at `0x17D`, with a 40-byte stride.
+Each starts with a mode byte and four 16-bit operands. The three condition kinds are at offsets 9, 20, and 30
+within the block (255 = unused). Each condition has four 16-bit operands and a target step index in the
+compacted program. The editor uses the English strings selected by the game at `0x140208080`, such as
+Intercept (1), Fixed Cannon (3), and Magichange (28). It changes the opening active mode byte and
+preserves existing targets, conditions, and later steps. A unit with no active steps gets a clean first step.
+The serialized `ai_rules` key keeps its existing raw range `0x17C–0x243`.
 
 **First visit and revisits.** One map holds both sets, told apart by `appears`: map00101 (Dried Up Wasteland) has 4
 Warriors / Martial Artists with `appears` 1 and 4 Prinnies with 2 on the same panels, plus 3 objects with 0. Final
@@ -333,7 +341,7 @@ file length − 4, as in the originals.
 
 ## 9. Unknowns / todo
 * `.hex` flag_a meaning, the env-block fields, and the exact corner order.
-* `.chr`: color_variant, skill_unk1/2, the AI order kinds, flags bits, team 3-5.
+* `.chr`: color_variant, skill_unk1/2, some AI order operands, the full effects of each nonbinary boss value, team 3-5.
 * dungeon.dat 0x10, 0x1A-0x1C, the colour block 0x26; which events 0x08 / 0x0C run.
 * obf sections 2-6 (hierarchy, motions); texture attr word; formats 0x0b/0x0c/0x0d.
 * Geo colour names are inferred from the exe texture order, not confirmed in game.

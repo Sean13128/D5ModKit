@@ -218,12 +218,11 @@ UNIT_FIELDS = [
     ("skill_unk2", 0x128, "H", 20),  # per-skill value (0..9, 99)
     ("weapon_mastery", 0x150, "H", 10),  # index = weapon type (1 sword,3 bow,4 gun,5 axe,6 staff,7/8 monster), [9] = ?
     ("stat_mods", 0x164, "h", 8),    # signed %, e.g. -10 x8 on weak story enemies (HP,SP,ATK,DEF,INT,RES,HIT,SPD?)
-    ("flags", 0x174, "B", 1),        # bitfield 1,2,4,8,16 (unknown)
+    ("flags", 0x174, "B", 1),        # boss field; other nonzero values occur in shipped maps
     ("team", 0x175, "B", 1),         # 1 = enemy army, 2 = neutral (objects, GS, some units), 3..5 other armies
     ("unk176", 0x176, "H", 1),
-    ("ai", 0x178, "i", 1),           # AI pattern id (101..116 seen), -1 = none (objects)
-    ("ai_rules", 0x17C, "B", 200),   # byte 0 = `appears` (below); then the unit's AI orders: kind 255 = none,
-                                     # 4 x u16 (often a map rectangle)
+    ("ai", 0x178, "i", 1),           # squad id; legacy key kept for callers and serialized dictionaries
+    ("ai_rules", 0x17C, "B", 200),   # legacy raw view: includes appears and ends one byte before the order program
     ("unk244", 0x244, "B", 4),
     ("geo_color", 0x248, "I", 1),    # Geo Symbol colour (same codes as panels, 0 = clear/colourless)
     ("geo_effect", 0x24C, "I", 1),   # Geo Symbol effect = GE.dat id (1 Damage, 5 ATK+ ... 61 Game Over)
@@ -240,6 +239,15 @@ APPEARS_ALWAYS, APPEARS_FIRST, APPEARS_REVISIT = 0, 1, 2
 APPEARS = {APPEARS_ALWAYS: "Every visit", APPEARS_FIRST: "First visit (until the stage is cleared)",
            APPEARS_REVISIT: "Revisits (after the stage is cleared)"}
 APPEARS_OFF = 0x17C
+ORDER_STARTS = range(0x17D, 0x245, 40)
+NO_ORDER = 0xFF
+# Enemy-order readout at 0x140208080 maps planner modes to StringListDataBase IDs.
+ORDER_TEXT_IDS = {
+    **{mode: 12705 + mode for mode in range(15)},
+    16: 12720, 17: 12721, 18: 12721, 19: 12722, 20: 12723,
+    **{mode: 12724 + mode - 26 for mode in range(26, 34)},
+    34: 12733, 35: 12735,
+}
 
 
 class Unit:
@@ -349,6 +357,37 @@ class Unit:
     def reinforcement(self):
         """a numbered group (u8 0x10, 1-127) is kept off the field until an event calls it in"""
         return 0 < self.spawn_group < 128
+
+    @property
+    def boss(self):
+        return bool(self.flags)
+
+    @boss.setter
+    def boss(self, enabled):
+        if enabled != self.boss:
+            self.flags = int(bool(enabled))
+
+    def _opening_order_offset(self):
+        self._check(ORDER_STARTS.start, "B", 1)
+        return next((offset for offset in ORDER_STARTS if self.raw[offset] != NO_ORDER), None)
+
+    @property
+    def opening_order(self):
+        """First active mode, or None if the placement has no order program."""
+        offset = self._opening_order_offset()
+        return None if offset is None else self.raw[offset]
+
+    @opening_order.setter
+    def opening_order(self, mode):
+        if mode not in ORDER_TEXT_IDS:
+            raise ValueError("unknown opening order")
+        offset = self._opening_order_offset()
+        if offset is None:
+            offset = ORDER_STARTS.start
+            self.raw[offset:offset + ORDER_STARTS.step] = bytes(ORDER_STARTS.step)
+            for condition in (9, 20, 30):
+                self.raw[offset + condition] = NO_ORDER
+        self.raw[offset] = mode
 
     def ai_rule_list(self):
         r = bytes(self.raw[0x17C:0x244])
