@@ -1,5 +1,12 @@
 # D5 Mod Kit — changes
 
+## 1.6.2 (2026-11-30)
+
+* **Stages & Maps:** Set a placed unit's opening **Orders** by name, including Intercept, Magichange,
+  and Fixed Cannon. The editor preserves existing targets, triggers, and later steps.
+* **Squad** replaces **AI Pattern** and shows squad names in the single-unit and bulk inspectors.
+* **Boss** adds a checkbox for placed units. Existing boss values are preserved until you toggle it.
+
 ## 1.6.1 (2026-11-30)
 
 Published from the fork at github.com/Sean13128/D5ModKit while the original author (eraser4521) is away.
