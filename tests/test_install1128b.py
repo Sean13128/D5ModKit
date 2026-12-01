@@ -14,7 +14,7 @@ from pathlib import Path
 
 import numpy as np
 
-from d5lib import modsys, seadd, sound
+from d5lib import modsys, sound
 from d5lib.gamefs import GameFS
 
 STEAM = Path(os.environ.get("D5_CLEAN_GAME",
@@ -48,7 +48,12 @@ class ReinstallKeepsDisplacedMember(unittest.TestCase):
         self.kit = os.path.join(self.tmp, "kit")
         self.mod = modsys.Mod(os.path.join(self.tmp, "mods", "T_Sounds"))
         self.mod.save_meta()
-        seadd.add_clips(self.mod, {2012 + i: clip(i) for i in range(80)})      # 381 -> 461 rows: past 0001.vag
+        # 381 -> 461 rows: the directory grows past 0001.vag (the fork has no seadd: raw members instead)
+        d = os.path.join(self.mod.folder, "files", "Sound_SE", "Sound_SE_0.dat")
+        os.makedirs(d, exist_ok=True)
+        for i in range(80):
+            with open(os.path.join(d, f"{2012 + i:04d}.vag"), "wb") as f:
+                f.write(bytes([i]) * (4096 + 16 * i))
         self.vanilla = sound.PsfsPack(str(STEAM / SE))
 
     def tearDown(self):

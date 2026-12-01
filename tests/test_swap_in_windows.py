@@ -80,8 +80,47 @@ def test_refused_replace_elsewhere_still_raises(tmp_path, monkeypatch):
             raise PermissionError(13, "Permission denied", dst)
         real(src, dst)
     monkeypatch.setattr(modsys.os, "replace", refuse)
+    monkeypatch.setattr(modsys.os, "name", "posix")
+    monkeypatch.setattr(modsys.time, "sleep", lambda s: None)
     with pytest.raises(PermissionError):
         inst._install_one(fs, ARCHIVE, {(MEMBER,): NEW})
     monkeypatch.undo()
     assert path.read_bytes() == before
     assert not os.path.exists(str(path) + ".d5-new")
+
+
+def test_a_failing_patch_of_the_copy_never_writes_the_live_archive(tmp_path, monkeypatch):
+    inst, fs, path = _setup(tmp_path)
+    before = path.read_bytes()
+    monkeypatch.setattr(modsys.os, "name", "nt")
+    calls = []
+
+    def patch(p):
+        calls.append(p)
+        raise PermissionError(5, "Access is denied", p)
+    with pytest.raises(PermissionError):
+        inst._swap_in(ARCHIVE, str(path), fs, patch)
+    monkeypatch.undo()
+    assert calls == [str(path) + ".d5-new"]          # only the copy, no in-place retry
+    assert path.read_bytes() == before
+    assert not os.path.exists(str(path) + ".d5-new")
+
+
+def test_recover_keeps_the_intent_until_the_restore_has_finished(tmp_path, monkeypatch):
+    inst, fs, path = _setup(tmp_path)
+    vanilla = path.read_bytes()
+    inst._install_one(fs, ARCHIVE, {(MEMBER,): NEW})
+    inst._begin(ARCHIVE, "install")                  # as if a later install was cut off
+    assert inst.pending_recovery() == [ARCHIVE]
+
+    def cut_off(archive):
+        raise KeyboardInterrupt
+    monkeypatch.setattr(inst, "restore", cut_off)
+    with pytest.raises(KeyboardInterrupt):
+        inst.recover()
+    monkeypatch.undo()
+    reopened = modsys.Installer(inst.game_dir, kit_dir=str(tmp_path / "kit"), log=lambda *a: None)
+    assert reopened.pending_recovery() == [ARCHIVE]  # still there for the next start
+    reopened.recover()
+    assert reopened.pending_recovery() == []
+    assert path.read_bytes() == vanilla

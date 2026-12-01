@@ -571,6 +571,13 @@ def _group_outputs(ctx: BuildContext):
     return groups
 
 
+def _remove_quietly(path):
+    try:
+        os.remove(path)
+    except OSError:
+        pass
+
+
 def _replace_retrying(src, dst, tries=10, wait=0.3):
     """os.replace that waits out a short lock on Windows (an antivirus scan of the file just written)"""
     for i in range(tries):
@@ -784,6 +791,10 @@ class Installer:
         b = self._bfile(archive, ext)
         return os.path.exists(b) and (ext == ".hdr" or os.path.getsize(b) == rec.get("vanilla_size"))
 
+    def pending_recovery(self):
+        """archives an interrupted install or restore left half-done (recover() puts them back)"""
+        return sorted(a for a, r in self.index.items() if r.get("intent"))
+
     def recover(self):
         """Finish or undo whatever an interrupted run left half-done.  Called on open and before every install or
         restore, so a crashed run can never leave a file that the index believes is still vanilla."""
@@ -798,10 +809,8 @@ class Installer:
                 self._save_index()
                 continue
             self.log(f"  {archive}: undoing an interrupted '{op}' from the backup")
-            rec["modified"] = True                   # force restore() to run
-            rec.pop("intent", None)
-            self._save_index()
-            self.restore(archive)
+            rec["modified"] = True                   # force restore() to run; the intent stays until restore()
+            self.restore(archive)                    # records its own and clears it when the file is back
         return pending
 
     def _tempfile_for(self, path):
@@ -813,7 +822,7 @@ class Installer:
             f.write(data)
             f.flush()
             os.fsync(f.fileno())
-        os.replace(tmp, path)
+        _replace_retrying(tmp, path)
 
     def _staged_copy(self, path):
         """a working copy next to `path` that a multi-step patcher can change; swapped in only when it finished"""
@@ -1001,7 +1010,7 @@ class Installer:
         else:
             tmp = self._tempfile_for(path)
             shutil.copyfile(self._bfile(archive, ".full"), tmp)
-            os.replace(tmp, path)           # never a half-written program file
+            _replace_retrying(tmp, path)    # never a half-written program file
         rec["modified"] = False
         rec.pop("intent", None)
         self._save_index()
@@ -1149,21 +1158,19 @@ class Installer:
             patch_fn(tmp)
             if fs is not None:
                 fs.release(archive)
+        except BaseException:
+            _remove_quietly(tmp)
+            raise
+        try:
             _replace_retrying(tmp, path)
         except PermissionError:
-            try:
-                os.remove(tmp)
-            except OSError:
-                pass
+            _remove_quietly(tmp)
             if os.name != "nt":
                 raise
             self.log(f"  {archive}: Windows would not swap in the patched copy (file in use); patching in place")
             patch_fn(path)
         except BaseException:
-            try:
-                os.remove(tmp)
-            except OSError:
-                pass
+            _remove_quietly(tmp)
             raise
 
     def _append_patch(self, archive, raw_members, path=None):
@@ -1293,6 +1300,10 @@ class Installer:
             entries.sort(key=lambda e: e.name)
         # keep original order; new names are appended
         need = 16 + len(entries) * sound.entry_size(magic)
+        if need > len(header) and len(header) < rec["vanilla_size"]:
+            # restore() writes the prefix back; a directory longer than it would leave vanilla bytes changed
+            raise ValueError(f"{archive}: the new member directory ({need} B) is longer than the backup prefix "
+                             f"({len(header)} B); too many new sounds for one archive")
         pend_ids = {id(e) for e, _ in pending}
         A = sound.ALIGN
         with open(path, "r+b") as f:
