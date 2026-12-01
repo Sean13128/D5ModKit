@@ -1005,7 +1005,7 @@ class HomePage(QWidget):
         QApplication.clipboard().setText(text)
         QMessageBox.information(self, "Lag report copied",
                                 "The report is on the clipboard. Paste it into an issue at "
-                                "github.com/eraser4521/D5ModKit/issues (or send it to the kit's author).")
+                                "github.com/Sean13128/D5ModKit/issues (or send it to the kit's author).")
 
     def _copy_report(self):
         from PyQt6.QtWidgets import QApplication
@@ -1020,7 +1020,7 @@ class HomePage(QWidget):
         QApplication.clipboard().setText(text)
         QMessageBox.information(self, "Compatibility report copied",
                                 "The report is on the clipboard. Paste it into a new issue at "
-                                "github.com/eraser4521/D5ModKit/issues (or send it to the kit's author).\n\n"
+                                "github.com/Sean13128/D5ModKit/issues (or send it to the kit's author).\n\n"
                                 + text[:1200])
 
     # ------------------------------------------------------------------ actions

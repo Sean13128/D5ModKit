@@ -19,7 +19,7 @@ import shutil
 import urllib.request
 import zipfile
 
-REPO = "eraser4521/D5ModKit"
+REPO = "Sean13128/D5ModKit"         # the maintained fork (eraser4521/D5ModKit is the original)
 API = f"https://api.github.com/repos/{REPO}/releases/latest"
 RELEASES = f"https://github.com/{REPO}/releases"
 MANIFEST = "manifest.json"

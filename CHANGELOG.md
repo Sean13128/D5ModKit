@@ -1,6 +1,17 @@
 # D5 Mod Kit — changes
 
-## Unreleased
+## 1.6.1 (2026-11-30)
+
+Published from the fork at github.com/Sean13128/D5ModKit while the original author (eraser4521) is away.
+
+* **The kit updates from the fork.** Home › **Check for updates**, the README download link, the guide and the
+  "report an issue" messages now point at Sean13128/D5ModKit. Kits from 1.6.0 or earlier still check
+  eraser4521/D5ModKit: download this release once, then updates come from the fork.
+* **The window shows the right version.** 1.6.0 still reported 1.5.9.
+* No other changes from 1.6.0. The included outfit mods and the Python runtime are the same files as in 1.5.8.
+
+## 1.6.0 (2026-11-26)
+
 
 **Disgaea 4 faces (D4FACE1)**
 * **D4 class packs show the class face on every rank.** The game draws one face per class (the char.dat colour id

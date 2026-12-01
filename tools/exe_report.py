@@ -3,7 +3,7 @@ places the kit patches can be found in it (d5lib.exemap).  Nothing of the game g
 
     python tools/exe_report.py [GAME_FOLDER or path of disgaea5.exe]
 
-Paste the output into a GitHub issue (https://github.com/eraser4521/D5ModKit/issues) or send it to the kit's author.
+Paste the output into a GitHub issue (https://github.com/Sean13128/D5ModKit/issues) or send it to the kit's author.
 """
 import os
 import sys

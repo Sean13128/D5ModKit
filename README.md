@@ -3,6 +3,10 @@
 D5 Mod Kit is a free, unofficial modding studio for Disgaea 5 Complete on PC that lets players change the game without touching a hex editor or a line of code. It reads the game’s own files (characters, classes, skills, items, stages, sprites, music, dialogue and scripts), shows them in a friendly interface, and saves every change into self-contained mods that install into the game with one click and come out again just as cleanly. With it you can create new recruitable characters and classes from the game’s own cast, from Disgaea RPG sprites or from any fan-made sprite sheet; give characters outfits with their own faces and colours; design new skills and edit their animations, areas and numbers in a 3D preview; build and populate battle stages in 3D, from existing maps or out of blocks; put your own music in the game with proper loops; and tweak the database behind all of it. Its purpose is to make deep, shareable Disgaea 5 modding accessible to anyone who loves the game, while keeping their saves and original files safe.
 
 
+> This is the maintained fork (Sean13128/D5ModKit) of eraser4521's D5 Mod Kit, published while the original author
+> is away. Download and updates come from this fork's releases.
+
+
 **175 outfits for 26 characters, a new playable character (Thunderlady) and an all-in-one mod editor for
 Disgaea 5 Complete on PC.**
 
@@ -24,8 +28,8 @@ The mods never change your saves, but a backup is always a good idea.
 
 ### Step 2 · Download the kit
 
-Download **[D5ModKit.zip](https://github.com/eraser4521/D5ModKit/releases/latest/download/D5ModKit.zip)** (547 MB)
-from the [latest release](https://github.com/eraser4521/D5ModKit/releases/latest).
+Download **[D5ModKit.zip](https://github.com/Sean13128/D5ModKit/releases/latest/download/D5ModKit.zip)** (547 MB)
+from the [latest release](https://github.com/Sean13128/D5ModKit/releases/latest).
 
 > ⚠️ Don't use the green **Code › Download ZIP** button on this page: that's only the source code, without the
 > mods.
@@ -95,7 +99,7 @@ on.
   Home page names it: tick that mod again and press **⚡ Install & Play** (the game would crash in battle
   otherwise).
 * **Anything else:** see *Troubleshooting & FAQ* in **Guide & Tutorials** (5), or
-  [open an issue](https://github.com/eraser4521/D5ModKit/issues).
+  [open an issue](https://github.com/Sean13128/D5ModKit/issues).
 
 **Want to make your own mods?** Every page in the kit's left sidebar is an editor: characters and classes,
 outfits, skills and their animations, dialogue, stages, sprites, music and more. **Guide & Tutorials** (5) has a
