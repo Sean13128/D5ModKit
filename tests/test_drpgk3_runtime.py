@@ -93,7 +93,13 @@ def _gfx_table(ex, hook):
 # --------------------------------------------------------------------------------------------- data decisions
 def test_existing_outfit_patch_is_byte_identical():
     """Outfit_System and every other existing pack: no declared colour -> the same exe, byte for byte."""
-    patched = _patch(LOW_FACES, LOW_RECORDS, own_sprites=[470, 480], looks={470: (0, 3), 480: (1, 3)})
+    patched = bytearray(_patch(LOW_FACES, LOW_RECORDS, own_sprites=[470, 480], looks={470: (0, 3), 480: (1, 3)}))
+    # 1.6.4: every exe with kit code loads at its fixed base (exepatch.fixed_base): the one header change since the
+    # pin.  Put the original flags back and the rest must still be the pinned bytes.
+    at = struct.unpack_from("<I", patched, 0x3C)[0] + 4 + 20 + 70
+    original = struct.unpack_from("<H", open(EXE, "rb").read(), at)[0]
+    assert struct.unpack_from("<H", patched, at)[0] == original & ~(exepatch.DYNAMIC_BASE | exepatch.HIGH_ENTROPY_VA)
+    struct.pack_into("<H", patched, at, original)
     assert hashlib.sha256(patched).hexdigest() == LOW_SHA256
 
 
