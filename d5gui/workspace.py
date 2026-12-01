@@ -83,11 +83,6 @@ class Workspace(QObject):
     # ------------------------------------------------------------------ setup
     def _open_game(self):
         self.installer = modsys.Installer(self.game_dir, KIT_DIR, log=self.log)
-        if self.installer.pending_recovery():   # an install or restore was cut off: put those files back first
-            try:
-                self.installer.recover()
-            except Exception as e:              # the game may be running; Install and Play try again
-                self.log(f"Could not undo an interrupted install yet: {e}")
         self.fs = GameFS(self.game_dir, backup_resolver=self.installer.backup_resolver)
         # kit 1.1 kept "what is installed" in settings.json for its one game folder: it moves to that folder's state
         legacy = self.settings.get("installed_signature")
@@ -325,7 +320,8 @@ class Workspace(QObject):
         info = self.installer.installed_info()
         # same mods, same kit code (both in the signature) and an untouched game: the build would write the same
         # files again, so it isn't run (it re-reads and re-assembles every mod: tens of seconds)
-        if (self.installer.modified_archives() and info.get("signature") == sig and info.get("profile") == prof.id
+        if (self.installer.modified_archives() and not self.installer.pending_recovery()
+                and info.get("signature") == sig and info.get("profile") == prof.id
                 and info.get("game") == self.installer.game_stamp()):
             self.log(f"Nothing changed since the last install: the game already has the {len(mods)} mod(s) of "
                      f"the profile '{prof.name}'.")

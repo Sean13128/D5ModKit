@@ -28,7 +28,8 @@ class GameStampTests(unittest.TestCase):
 class InstallSkipTests(unittest.TestCase):
     def _ws(self, info, stamp="s1"):
         installer = SimpleNamespace(modified_archives=lambda: ["EXE/disgaea5.exe"], installed_info=lambda: info,
-                                    game_stamp=lambda: stamp, install=Mock(), set_installed=Mock())
+                                    game_stamp=lambda: stamp, install=Mock(), set_installed=Mock(),
+                                    pending_recovery=lambda: [])
         return SimpleNamespace(is_game_running=lambda: False, profile=SimpleNamespace(separate_saves=False),
                                installer=installer, mods_signature=lambda fresh=False: "sig",
                                mods=SimpleNamespace(profile=SimpleNamespace(id="p", name="P"),
@@ -46,6 +47,13 @@ class InstallSkipTests(unittest.TestCase):
         self.assertEqual(n, 0)
         build.assert_not_called()
         ws.sync_saves.assert_called_once()
+
+    def test_a_cut_off_install_is_never_skipped(self):
+        ws = self._ws({"signature": "sig", "profile": "p", "game": "s1"})
+        ws.installer.pending_recovery = lambda: ["Anime/ANM_HI_EN.dat"]
+        n, build = self._install(ws)
+        build.assert_called_once()
+        ws.installer.install.assert_called_once()
 
     def test_any_difference_builds(self):
         for info, stamp in [({"signature": "old", "profile": "p", "game": "s1"}, "s1"),

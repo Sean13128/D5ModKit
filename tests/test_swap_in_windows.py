@@ -37,9 +37,11 @@ def _read_member(path):
         return p.read(MEMBER)
 
 
-def test_swap_closes_the_readers_handle(tmp_path):
+def test_swap_closes_the_readers_handle_on_windows(tmp_path, monkeypatch):
     inst, fs, path = _setup(tmp_path)
+    monkeypatch.setattr(modsys.os, "name", "nt")
     inst._install_one(fs, ARCHIVE, {(MEMBER,): NEW})
+    monkeypatch.undo()
     assert ARCHIVE not in fs._packs
     assert _read_member(path) == NEW
     assert not os.path.exists(str(path) + ".d5-new")
@@ -124,3 +126,12 @@ def test_recover_keeps_the_intent_until_the_restore_has_finished(tmp_path, monke
     reopened.recover()
     assert reopened.pending_recovery() == []
     assert path.read_bytes() == vanilla
+
+
+def test_elsewhere_the_reader_keeps_its_handle(tmp_path, monkeypatch):
+    inst, fs, path = _setup(tmp_path)
+    monkeypatch.setattr(modsys.os, "name", "posix")
+    inst._install_one(fs, ARCHIVE, {(MEMBER,): NEW})
+    monkeypatch.undo()
+    assert ARCHIVE in fs._packs                      # still reading the file it opened, as in 1.6.2
+    assert _read_member(path) == NEW

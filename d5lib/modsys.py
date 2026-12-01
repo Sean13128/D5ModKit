@@ -1148,7 +1148,7 @@ class Installer:
         tmp = self._staged_copy(path)
         try:
             patch_fn(tmp)
-            if fs is not None:
+            if fs is not None and os.name == "nt":   # elsewhere the open handle keeps reading the old file
                 fs.release(archive)
         except BaseException:
             _remove_quietly(tmp)
@@ -1290,10 +1290,6 @@ class Installer:
             entries.sort(key=lambda e: e.name)
         # keep original order; new names are appended
         need = 16 + len(entries) * sound.entry_size(magic)
-        if need > len(header) and len(header) < rec["vanilla_size"]:
-            # restore() writes the prefix back; a directory longer than it would leave vanilla bytes changed
-            raise ValueError(f"{archive}: the new member directory ({need} B) is longer than the backup prefix "
-                             f"({len(header)} B); too many new sounds for one archive")
         pend_ids = {id(e) for e, _ in pending}
         A = sound.ALIGN
         with open(path, "r+b") as f:

@@ -168,18 +168,18 @@ class GameStatus(QObject):
                 return self.install(play=True)
             if r == QMessageBox.StandardButton.Cancel:
                 return
-        if self.ws.installer.pending_recovery():     # never start the game on a half-written archive
-            try:
-                self.ws.installer.recover()
-                self.ws.fs.reset()
-            except Exception as e:
+        if self.ws.installer.pending_recovery():
+            # an earlier install or restore was cut off: never start the game on it.  Installing again first puts
+            # those files back from their backups (recover()) and then redoes the whole install.
+            ins = self.ws.installer
+            lost = [a for a in ins.pending_recovery() if not ins._backup_ok(a, ins.index[a])]
+            if lost:
                 QMessageBox.critical(self.main, "Could not start the game",
-                                     f"An earlier install was cut off and its files could not be put back yet:\n\n{e}")
+                                     "An earlier install was cut off and the kit has no usable backup of:\n\n"
+                                     + "\n".join(lost) + "\n\nVerify the game files in Steam, then press "
+                                     "Install & Play.")
                 return
-            self.state = None
-            self.refresh()
-            if self.state in ("pending", "not_installed", "other_profile"):
-                return self.install(play=True)
+            return self.install(play=True)
         try:
             self.ws.launch_game()
             self.ws.log("▶ Game started.")
