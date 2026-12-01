@@ -1,5 +1,13 @@
 # D5 Mod Kit — changes
 
+## 1.6.3 (2026-12-01)
+
+* **Fixed: Install & Play failed on Windows** with "Access denied" (WinError 5) on an archive such as
+  `Data\Anime\ANM_HI_EN.dat`. Since 1.6.0 the installer patches a copy and swaps it in, and Windows refuses that
+  while the archive is open, which the kit's own reader kept it. The kit now closes its handle first, waits out a
+  short lock (an antivirus scan), and if Windows still refuses, patches the archive in place as kits before 1.6.0
+  did. An install cut off half way is still undone from the backup the next time the kit starts.
+
 ## 1.6.2 (2026-11-30)
 
 * **Stages & Maps:** Set a placed unit's opening **Orders** by name, including Intercept, Magichange,

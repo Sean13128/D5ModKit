@@ -148,6 +148,14 @@ class GameFS:
                 self._packs[archive] = p
             return p
 
+    def release(self, archive):
+        """close this archive's open file handle (Windows cannot replace a file that is open); the next read
+        opens it again"""
+        with self._lock:
+            p = self._packs.pop(archive, None)
+            if p is not None:
+                p.close()
+
     def reset(self):
         with self._lock:
             for p in self._packs.values():

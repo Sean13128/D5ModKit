@@ -571,6 +571,18 @@ def _group_outputs(ctx: BuildContext):
     return groups
 
 
+def _replace_retrying(src, dst, tries=10, wait=0.3):
+    """os.replace that waits out a short lock on Windows (an antivirus scan of the file just written)"""
+    for i in range(tries):
+        try:
+            os.replace(src, dst)
+            return
+        except PermissionError:
+            if os.name != "nt" or i == tries - 1:
+                raise
+            time.sleep(wait)
+
+
 def _assemble_member(fs: GameFS, archive, member, changes):
     """Produce the final *raw* bytes of top-level member `member` given changes under it.
     changes: {subpath tuple (may be empty) -> logical bytes}"""
@@ -1089,7 +1101,7 @@ class Installer:
             if len(members) != len(changes):
                 raise ValueError(f"{archive}: only whole packs (voice_xx/NNNNNN.dat) can be replaced")
             self._begin(archive, "install")
-            self._swap_in(archive, path, lambda p: fafs.append_patch(p, header, rec["vanilla_size"], members,
+            self._swap_in(archive, path, fs, lambda p: fafs.append_patch(p, header, rec["vanilla_size"], members,
                                                                      self.log))
         else:
             per_member = {}
@@ -1106,23 +1118,39 @@ class Installer:
             if fs.archive_kind(archive) == "psfs":
                 self._ensure_backup(archive, "psfs")
                 self._begin(archive, "install")
-                self._swap_in(archive, path, lambda p: self._append_patch_psfs(archive, raw_members, p))
+                self._swap_in(archive, path, fs, lambda p: self._append_patch_psfs(archive, raw_members, p))
             else:
                 self._ensure_backup(archive, "append")
                 self._begin(archive, "install")
-                self._swap_in(archive, path, lambda p: self._append_patch(archive, raw_members, p))
+                self._swap_in(archive, path, fs, lambda p: self._append_patch(archive, raw_members, p))
         self.index[archive]["modified"] = True
         self.index[archive].pop("intent", None)
         self._save_index()
         self.log(f"  patched {archive}: {len(changes)} change(s) in {time.time() - t:.1f}s")
 
-    def _swap_in(self, archive, path, patch_fn):
+    def _swap_in(self, archive, path, fs, patch_fn):
         """run a multi-step patcher on a working copy and replace the real file only when it returns.  A patcher that
-        fails or is interrupted therefore cannot leave a half-written archive behind."""
+        fails or is interrupted therefore cannot leave a half-written archive behind.
+
+        Windows refuses to replace a file that any process holds open (WinError 5), and the kit's own reader keeps
+        the archives it has read open: those handles are closed first, and a replace that is still refused (the
+        game, another kit window, an antivirus scan) falls back to patching the archive in place, as kits before
+        1.6.0 did.  The intent recorded by _begin() lets recover() restore it from the backup if that is cut off."""
         tmp = self._staged_copy(path)
         try:
             patch_fn(tmp)
-            os.replace(tmp, path)
+            if fs is not None:
+                fs.release(archive)
+            _replace_retrying(tmp, path)
+        except PermissionError:
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
+            if os.name != "nt":
+                raise
+            self.log(f"  {archive}: Windows would not swap in the patched copy (file in use); patching in place")
+            patch_fn(path)
         except BaseException:
             try:
                 os.remove(tmp)
