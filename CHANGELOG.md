@@ -8,6 +8,8 @@ Published from the fork at github.com/Sean13128/D5ModKit while the original auth
   "report an issue" messages now point at Sean13128/D5ModKit. Kits from 1.6.0 or earlier still check
   eraser4521/D5ModKit: download this release once, then updates come from the fork.
 * **The window shows the right version.** 1.6.0 still reported 1.5.9.
+* The release zip carries the kit's MIT `LICENSE`, and the manual update steps in the guide no longer reset
+  your settings and mod order.
 * No other changes from 1.6.0. The included outfit mods and the Python runtime are the same files as in 1.5.8.
 
 ## 1.6.0 (2026-11-26)

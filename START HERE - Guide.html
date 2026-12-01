@@ -716,9 +716,11 @@ cause. Check <code>d5auto.log</code> in the game folder: it records what the run
 
 <h2 id="update">Updating the kit</h2>
 <p><b>The simple way:</b> download <b>D5ModKit.zip</b> from the
-<a href="https://github.com/Sean13128/D5ModKit/releases/latest">latest release</a>, extract it, and copy its
-<code>D5ModKit</code> folder over your old one, choosing <b>Replace</b> for every file. Your own mods, profiles and
-settings stay (they aren't in the zip); the included outfit mods are replaced by their new versions. Then press
+<a href="https://github.com/Sean13128/D5ModKit/releases/latest">latest release</a>, extract it, and in the extracted
+<code>D5ModKit</code> folder delete <code>settings.json</code> and <code>mods\load_order.json</code> (they are a new
+kit's defaults and would reset yours). Then copy that folder over your old one, choosing <b>Replace</b> for every
+file. Your own mods and profiles stay; the included outfit mods are replaced by their new versions, so changes you
+made inside those mod folders are lost. Then press
 <b>Install &amp; Play</b> once.</p>
 <p><b>In the kit (version 1.4 and later):</b> a few seconds after it starts, the kit asks GitHub whether there is a
 newer version. If there is, a bar appears over the pages: press <b>Update now</b>. It downloads the release and writes

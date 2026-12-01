@@ -42,7 +42,7 @@ KIT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "
 sys.path.insert(0, KIT)
 
 KIT_DIRS = ["d5lib", "d5gui", "tools", "docs", "mods", "partmaps", "SpriteSheet"]
-KIT_FILES = ["D5ModKit.pyw", "README.md", "CHANGELOG.md", "START HERE - Guide.html"]
+KIT_FILES = ["D5ModKit.pyw", "README.md", "CHANGELOG.md", "LICENSE", "START HERE - Guide.html"]
 SKIP_DIRS = {"__pycache__", ".git", ".idea"}
 SKIP_TOOLS = {"unlock_all_classes.py", "make_release.py.bak"}
 SKIP_EXT = {".pyc", ".pdb", ".tmp", ".log"}
