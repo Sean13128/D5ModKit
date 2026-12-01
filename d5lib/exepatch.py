@@ -481,6 +481,22 @@ def has_feature(exe: bytes, name: bytes, digest=None, hooks=()) -> bool:
     return False
 
 
+DYNAMIC_BASE = 0x0040       # IMAGE_DLLCHARACTERISTICS_DYNAMIC_BASE: Windows may load the image at a random base
+HIGH_ENTROPY_VA = 0x0020    # IMAGE_DLLCHARACTERISTICS_HIGH_ENTROPY_VA: ... anywhere in the 64-bit space
+
+
+def fixed_base(out: bytearray):
+    """Make Windows load the game at IMAGE_BASE, where the kit's code sections were assembled.  Their code and data
+    hold game addresses as plain numbers (pointers such as the save folder string and the evility key array,
+    absolute operands), and the exe's .reloc table does not cover them, so on a randomised base they point at
+    nothing: Windows 10/11 relocates an image marked DYNAMIC_BASE, Proton/Wine loads it at its preferred base (where
+    every kit section was tested).  The game's own code keeps working either way; restoring the original exe puts
+    the flag back."""
+    fh = struct.unpack_from("<I", out, 0x3C)[0] + 4
+    at = fh + 20 + 70                                # PE32+ optional header: DllCharacteristics
+    struct.pack_into("<H", out, at, struct.unpack_from("<H", out, at)[0] & ~(DYNAMIC_BASE | HIGH_ENTROPY_VA))
+
+
 def add_code_section(exe: bytes, name: bytes, code: bytes, patches, writable=False, digest=None) -> bytes:
     """Append already-assembled `code` as section `name` and point patch sites at addresses inside it.
     patches: [(va, original bytes, target va, opcode 0xE9 jmp / 0xE8 call)].  `code` must have been assembled
@@ -540,6 +556,7 @@ def add_code_section(exe: bytes, name: bytes, code: bytes, patches, writable=Fal
     if exception is not None:
         directory = pe.OPTIONAL_HEADER.DATA_DIRECTORY[3]
         struct.pack_into("<II", out, directory.get_file_offset(), *exception)
+    fixed_base(out)
     from . import exemap
     for va, orig, target, op in patches:
         exemap.claim(va, len(orig), f"{name.decode(errors='replace')} patch")   # every in-place patch is in the site ledger
