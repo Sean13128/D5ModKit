@@ -6,7 +6,10 @@
   `Data\Anime\ANM_HI_EN.dat`. Since 1.6.0 the installer patches a copy and swaps it in, and Windows refuses that
   while the archive is open, which the kit's own reader kept it. The kit now closes its handle first, waits out a
   short lock (an antivirus scan), and if Windows still refuses, patches the archive in place as kits before 1.6.0
-  did. An install cut off half way is still undone from the backup the next time the kit starts.
+  did.
+* **The game never starts on a cut-off install.** If an install or restore was interrupted, **Play** installs
+  again first (which puts those files back from their backups), and Install never skips itself as "nothing changed"
+  while that is pending. A second interruption during the clean-up is caught too.
 
 ## 1.6.2 (2026-11-30)
 
