@@ -490,8 +490,9 @@ def fixed_base(out: bytearray):
     hold game addresses as plain numbers (pointers such as the save folder string and the evility key array,
     absolute operands), and the exe's .reloc table does not cover them, so on a randomised base they point at
     nothing: Windows 10/11 relocates an image marked DYNAMIC_BASE, Proton/Wine loads it at its preferred base (where
-    every kit section was tested).  The game's own code keeps working either way; restoring the original exe puts
-    the flag back."""
+    every kit section was tested).  Without the flag Windows uses the preferred base under its default settings;
+    Exploit protection's "force randomization for images" (mandatory ASLR, off by default) still moves it, which
+    only relocatable kit code would survive.  Restoring the original exe puts the flag back."""
     fh = struct.unpack_from("<I", out, 0x3C)[0] + 4
     at = fh + 20 + 70                                # PE32+ optional header: DllCharacteristics
     struct.pack_into("<H", out, at, struct.unpack_from("<H", out, at)[0] & ~(DYNAMIC_BASE | HIGH_ENTROPY_VA))

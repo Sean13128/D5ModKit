@@ -1,5 +1,13 @@
 # D5 Mod Kit — changes
 
+## 1.6.4 (2026-12-01)
+
+* **Fixed: on Windows the game crashed on every save, and no save would load** (1.6.0 to 1.6.3, with mods that
+  add evilities, such as the outfit mods). The kit's code in the game program uses the game's own addresses, and
+  Windows starts the game at a random address while Proton starts it at the fixed one. The installed game now
+  asks Windows for the fixed address (unless Windows' Exploit protection forces random addresses for every
+  program, which is off by default). Restoring the original game puts the original setting back.
+
 ## 1.6.3 (2026-12-01)
 
 * **Fixed: Install & Play failed on Windows** with "Access denied" (WinError 5) on an archive such as
