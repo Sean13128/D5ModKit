@@ -61,7 +61,6 @@ class PsfsPack:
         self.magic = header[:8]
         self.entries = parse_toc(header)
         self.by_name = {e.name.lower(): e for e in self.entries}
-        self.prefix = header        # a backup prefix (vanilla bytes) serves the members it holds
 
     def names(self):
         return [e.name for e in self.entries]
@@ -69,8 +68,6 @@ class PsfsPack:
     def read(self, entry):
         if isinstance(entry, str):
             entry = self.by_name[entry.lower()]
-        if entry.offset + entry.size <= len(self.prefix):
-            return self.prefix[entry.offset:entry.offset + entry.size]
         self.fh.seek(entry.offset)
         return self.fh.read(entry.size)
 
