@@ -159,8 +159,8 @@ def patch(exe: bytes, pairs, log=print) -> bytes:
         hooks.append((exemap.Native(va), orig, make(target), 0xE8))     # claimed in the site ledger like .d5id's
     if not hooks:
         return exe
-    log(f"  skill gate: {len(pairs)} outfit skill(s) usable only in their outfit "
-        f"({len({c for c, _ in pairs})} classes hide some)")
+    log(f"  skill gate: {len({s for _, s in pairs})} outfit skill(s) usable only in their outfit "
+        f"({len(pairs)} class/skill pairs hidden over {len({c for c, _ in pairs})} classes)")
     return exepatch.add_hook_section(exe, SECTION, hooks, _shared(pairs))
 
 
