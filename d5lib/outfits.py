@@ -136,6 +136,9 @@ def set_own_voice(mod, slots):
 # its character's row.  {group: (label, char.dat fields)}; the order is the GUI's.
 _STATS = ("HP", "SP", "ATK", "DEF", "INT", "RES", "HIT", "SPD")
 OWN_GROUPS = {
+    # OUTFITOVL1: the game reads a unit's Overload from its CURRENT class row (0x14015DBF0 -> char.dat +0xCC, live at
+    # every Overload site), so an outfit's own overload_id needs no unit copy and no switch hook: the row keeps it.
+    "overload": ("Overload", ("overload_id",)),
     "evilities": ("Evilities", tuple(dbpatch.EVILITIES)),
     "base_stats": ("Base stats", tuple(f"base_{s}" for s in _STATS)),
     "aptitudes": ("Aptitudes", tuple(f"apt_{s}" for s in _STATS)),
@@ -165,6 +168,9 @@ OWN_TIMING = {
     "resistances": _SWITCH,
     "weapon_resistances": "Changes as soon as the unit switches outfit (the game reads it from the outfit every "
                           "time damage is worked out).",
+    "overload": "Changes as soon as the unit switches outfit: the game reads a unit's Overload from the class row "
+                "it currently wears every time (0x14015DBF0, the game's Overload sites all go through it), so no "
+                "value is copied into the unit and switching back gives the character's Overload again.",
 }
 
 
@@ -635,13 +641,27 @@ def _finalize(ctx):
 LOOK_FIELDS = {"id", "sprite_id", "color_id"}
 
 
+def look_own_overload(van_rows, base_id):
+    """OUTFITOVL1: the Overload an imported look of `base_id` starts with, or None to follow the character.
+
+    A character the game does not have was added by an importer from a source row built on a motion donor, so its
+    Overload id is the donor's (K6: Zed's costume showed Seraphina's, 2).  The look is its own source identity in the
+    source game, so it must not carry the donor's: it starts with 0 (no Overload), recorded as the outfit's own
+    Overload so _follow_base keeps it (`Outfits > Own values` can give it one).  A look of a character the game has
+    follows that character's Overload as before."""
+    if any(int(r["id"]) == int(base_id) for r in van_rows):
+        return None
+    return 0
+
+
 def _follow_base(rows, pairs, own_voice=(), own_fields=None):
     """An outfit is its character in other clothes: its char.dat row (a copy of the character's, made when the outfit
     was) follows the character's row as all the mods left it -- stats, aptitudes, skills, evilities, Overload, names
     -- so a change to the character applies whatever it wears.  Its own: the look (sprite, colour id) and, for a
     humanoid outfit of a monster-type character, the body fields it got from its humanoid template; its voice_id
     ONLY when its pack declares it in `own_voice` (a source costume with its own voice bank); and the field groups
-    its pack gives values for in `own_fields` (OUTFITOWN1: own evilities, stats, weapon mastery ...).
+    its pack gives values for in `own_fields` (OUTFITOWN1: own evilities, stats, weapon mastery ...; OUTFITOVL1: own
+    Overload -- read from the row live in game, so nothing else is needed).
     -> rows changed"""
     own_fields = own_fields or {}
     n = 0
@@ -1295,13 +1315,18 @@ def create_drpg_outfit(fs, mod, base_id, uid, name, log=print, roots=None, hybri
     twin.set("sprite_id", N)
     if declared:                    # the declared colour is the row's own art; nothing keyed on the class id
         twin.set("color_id", N)
+    own_overload = look_own_overload(van.rows, base_id)
     if mixed:
         # the look's own body: the body fields (type, size, height, magichange, overload, motion group) and the
         # weapon masteries come from the vanilla sprite the look was built on, not from the character's row
         brow = next((r for r in van.rows if r["id"] == int(body_template or (2010 if look_monster else 40))), None)
         if brow is not None:
             for f in HUMANOID_FIELDS + tuple(k for k in brow.keys() if k.startswith("mastery_")):
+                if f == "overload_id" and own_overload is not None:
+                    continue        # OUTFITOVL1: a donor body's Overload is not the look's (see below)
                 twin.set(f, brow[f])
+    if own_overload is not None:
+        twin.set("overload_id", own_overload)
     if monster and (hybrid or {}).get("template"):  # a humanoid drawing: the name tag / cursor height of the template
         hrow = next((r for r in van.rows if r["id"] == hybrid["template"]), None)
         if hrow is not None:
@@ -1320,6 +1345,9 @@ def create_drpg_outfit(fs, mod, base_id, uid, name, log=print, roots=None, hybri
     if mixed:
         bodies[slot] = int(body_template or (2010 if look_monster else 40))
     save(mod, load(mod) + [[base_id, slot]], names=names, colours=colours, bodies=bodies)
+    if own_overload is not None:        # keep it through _follow_base (own group, see look_own_overload)
+        set_own_fields(mod, slot, {**load_own_fields(mod).get(slot, {}),
+                                   "overload": {"overload_id": own_overload}})
     log(f"outfit '{name}': slot {slot} (copy of {base_row['name_EN']}), DRPG unit {uid} -> sprite anm{N:05d}"
         + (f", declared colour {N} (one look)" if declared else "")
         + (f", {body or ('monster' if monster else 'humanoid')} body set on sprite {bodies[slot]}" if mixed else ""))

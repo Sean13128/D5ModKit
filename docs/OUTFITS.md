@@ -17,13 +17,25 @@ humanoid outfit of a monster-type character also its body fields and weapon mast
 row. A change any mod makes to the character -- stats, skills, evilities, Overload, names -- applies whatever outfit
 it wears (verified in game: Killia in a DRPG outfit got her new evility and skill). Before, outfit rows kept the
 values of the moment they were made.
-**Own values** (OUTFITOWN1, 2026-11-18; Outfits › Edit › *Own evilities, stats & weapons…*): an outfit can keep
-values of its own for whole groups instead of following its character -- evilities, base stats, aptitudes, weapon
-mastery, movement (MOV/JMP/counter/throw/crit), elemental resistances, weapon resistances. **Copy values from** (1.6.5) at the top of that window fills every group with a searched character's
-values and ticks it. They are stored in
+**Own values** (OUTFITOWN1, 2026-11-18; OUTFITOVL1 added the Overload, 2026-12-01; Outfits › Edit › *Own evilities,
+stats & weapons…*): an outfit can keep values of its own for whole groups instead of following its character --
+Overload, evilities, base stats, aptitudes, weapon mastery, movement (MOV/JMP/counter/throw/crit), elemental
+resistances, weapon resistances. **Copy values from** (1.6.5) at the top of that window fills every group
+with a searched character's values and ticks it. They are stored in
 `outfits.json` `own_fields` `{"<slot>": {"<group>": {"<char.dat field>": value}}}` (groups: `outfits.OWN_GROUPS`) and
 `_follow_base` writes them after following (own evilities are packed to the front, `evility_count` follows). An
 outfit without the key behaves exactly as before.
+
+Overload (`own_fields` group `overload`, field `overload_id`): the game reads a unit's Overload from the class row it
+CURRENTLY wears every time the Overload menu and each Overload site ask for it (0x14015DBF0 returns `char.dat +0xCC`
+of the class id at unit+0x2E04; the game's own story Overloads are gated there by progress flags; every Overload site
+goes through it). So this is the one own group that needs no switch hook and no unit copy: the outfit row simply
+keeps its own id and a switch shows it at once; switching back shows the character's again. The picker (Outfits ›
+Own values) lists the game's Overloads and the mod's new ones (OverlordSkill.dat as the mods leave it, ids 300+), with
+0 · (none) for an outfit that has no Overload; unticked, the outfit follows the character. An outfit imported from a
+DRPG costume of a character the game does not have starts with 0 · (none): such rows are built on a motion donor and
+carried the donor's Overload (Zed's costume showed Seraphina's, K6). Sharing a pack moves the id with the other
+Overload claims (`d5lib/modshare.py`).
 
 What a switch does with them in game.  The game keeps its own copies of a class row's values in the unit record,
 filled when the unit is made (`unit_construct` 0x14021B510, `unit_init_stats` 0x140218590), ranks up (0x14021EEE0)
@@ -45,6 +57,7 @@ and packs without `own_fields`, build exactly the exe they built before.
 | resistances | +0x2E12..+0x2E15 (i8) | + difference, clamp -128..127 |
 | evilities | innate slots +0x2EEE (u16 x5, count +0x2EF8, 9999 empty) | see below |
 | weapon_resistances | none: read from the current row on every damage calculation (0x14015C490) | changes at once |
+| overload | none: read from the current row whenever the Overload is asked for (0x14015DBF0 -> +0xCC) | changes at once |
 
 Evilities: those both rows have stay where they are.  The character's own evilities the outfit lacks give their
 slot to the outfit's own ones, pair by pair in row order; one the unit does not hold (a story-gated one such as

@@ -398,7 +398,7 @@ class OutfitsPage(QWidget):
                             ("🖼 Set cut-in portrait…", self.cutin, "cutin"),
                             ("🧽 Fix cut-in background…", self.fix_cutin, "fix_cutin"),
                             ("Replace outfit sprite from sheet…", self.replace, "replace"), None,
-                            ("⚔ Own evilities, stats & weapons…", self.own_values, "own_values")]),
+                            ("⚔ Own Overload, evilities, stats & weapons…", self.own_values, "own_values")]),
                 ("Colors ▾", [("🖌 Edit parts (part painter)…", self.paint_parts, "paint_parts"),
                               ("🎨 Edit outfit colors (Sprites & Colors)", self.edit, "edit"),
                               ("🔄 Re-derive color presets from the character", self.presets, "presets"), None,

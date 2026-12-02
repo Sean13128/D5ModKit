@@ -198,7 +198,13 @@ def stage(installed, out_mods, recs_by_pack):
         shutil.copytree(Path(installed) / pack, dest, copy_function=shutil.copy2)
         mod = modsys.Mod(str(dest))
         for r in recs:
-            outfits.set_own_fields(mod, r["slot"], r["groups"] or None)
+            # OUTFITOVL1: the groups this tool computes replace the slot's (a leftover test value is cleared), but an
+            # own Overload the importer declared (`create_drpg_outfit`: a DRPG costume does not inherit its donor's)
+            # is not the tool's to drop.
+            keep = outfits.load_own_fields(mod).get(int(r["slot"]), {})
+            groups = {"overload": keep["overload"]} if "overload" in keep else {}
+            groups.update(r["groups"] or {})
+            outfits.set_own_fields(mod, r["slot"], groups or None)
 
 
 # ------------------------------------------------------------------------------------------- report

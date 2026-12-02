@@ -1,9 +1,9 @@
-"""Outfits › Edit › Own evilities, stats & weapons… (OUTFITOWN1).
+"""Outfits › Edit › Own Overload, evilities, stats & weapons… (OUTFITOWN1; Overload OUTFITOVL1).
 
 An outfit is its character in other clothes: by default its char.dat row follows the character's (outfits._follow_base),
-so a mod that changes the character changes every outfit.  Here a group (evilities, base stats, aptitudes, weapon
-mastery, movement, resistances) can be given values of the outfit's own instead; they are stored in the outfit pack's
-outfits.json (`own_fields`) and applied at install.  An unticked group keeps following the character."""
+so a mod that changes the character changes every outfit.  Here a group (Overload, evilities, base stats, aptitudes,
+weapon mastery, movement, resistances) can be given values of the outfit's own instead; they are stored in the outfit
+pack's outfits.json (`own_fields`) and applied at install.  An unticked group keeps following the character."""
 from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import (QDialog, QDialogButtonBox, QGridLayout, QGroupBox, QHBoxLayout, QLabel, QPushButton,
                              QScrollArea, QSpinBox, QComboBox, QVBoxLayout, QWidget)
@@ -45,10 +45,10 @@ class OwnFieldsDialog(QDialog):
         schema = {f.name: f for f in database.get_schema(CHAR).fields}
         saved = outfits.load_own_fields(mod).get(self.slot, {})
         lay = QVBoxLayout(self)
-        note = QLabel(f"By default the outfit has {who}'s values, and changes to {who} apply to it too. Tick a group "
-                      "to give this outfit values of its own; untick it to follow the character again. Install to "
-                      "apply. A unit takes the outfit's values as soon as it switches to it and gives them back "
-                      "when it switches away; each group says how.")
+        note = QLabel(f"By default the outfit has {who}'s values (same as the character), and changes to {who} apply "
+                      "to it too. Tick a group to give this outfit values of its own; untick it to follow the "
+                      "character again. Install to apply. A unit takes the outfit's values as soon as it switches to "
+                      "it and gives them back when it switches away; each group says how.")
         note.setWordWrap(True)
         lay.addWidget(note)
         # start from another character's values (Discord request, 2026-12-01): fills every group and ticks it
@@ -74,6 +74,7 @@ class OwnFieldsDialog(QDialog):
         il = QVBoxLayout(inner)
         self.groups, self.widgets = {}, {}
         evil = None
+        ovl = None
         for gname, (label, fields) in outfits.OWN_GROUPS.items():
             box = QGroupBox(f"Own {label.lower()}")
             box.setCheckable(True)
@@ -104,6 +105,18 @@ class OwnFieldsDialog(QDialog):
                     w.set_value(v)
                     w.setToolTip(HELP["evility"])
                     lab = f"Evility {i + 1}"
+                elif gname == "overload":
+                    # OUTFITOVL1: the game's Overloads and the mod's new ones (OverlordSkill.dat as the mods leave
+                    # it, new ids 300+); 0 = the outfit has no Overload.  Unticked = the character's own.
+                    if ovl is None:
+                        ovl = sorted(table_names(svc, "OverlordSkill.dat").items())
+                        set_choice_tips(ovl, svc.ref_tooltips("OverlordSkill.dat"))
+                    w = SearchCombo(ovl)
+                    w.setMinimumWidth(240)
+                    w.set_value(v)
+                    w.setToolTip("The Overload this outfit has in place of " + who + "'s; 0 · (none) = no Overload "
+                                 "while this outfit is worn. Untick the box to have " + who + "'s again.")
+                    lab = "Overload"
                 elif gname == "weapon_mastery":
                     w = QComboBox()
                     for t, rv in RANKS:
@@ -159,7 +172,7 @@ class OwnFieldsDialog(QDialog):
         return True
 
     def _value(self, gname, w):
-        if gname == "evilities":
+        if gname in ("evilities", "overload"):
             return int(w.value() or 0)
         if gname == "weapon_mastery":
             band, raw = int(w.currentData()), int(w.property("raw") or 0)

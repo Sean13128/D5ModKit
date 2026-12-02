@@ -546,6 +546,17 @@ def _apply(mod, mapping, log=print, vanilla_char=None):
             od["icons"] = {str(c(k)): [I.get(int(a), int(a)), I.get(int(b), int(b))] for k, (a, b) in od["icons"].items()}
         if "portraits" in od:
             od["portraits"] = {str(c(k)): v for k, v in od["portraits"].items()}
+        if "own_fields" in od:
+            # own values are keyed by the outfit's class id (they followed nowhere before: a shared pack kept the
+            # old slot and _finalize dropped them)
+            od["own_fields"] = {str(c(k)): groups for k, groups in od["own_fields"].items()}
+            if O:
+                # OUTFITOVL1: an outfit's own Overload is an overload id like any other claim: it moves with the
+                # Overload it names (its own pack's new one, or one this pack shares)
+                for groups in (od["own_fields"] or {}).values():
+                    ov = ((groups or {}).get("overload") or {})
+                    if "overload_id" in ov:
+                        ov["overload_id"] = O.get(int(ov["overload_id"]), int(ov["overload_id"]))
         mod.save_patch("outfits", "outfits.json", od)
     if I:
         tp = _patch(mod, TEXPATCH)
