@@ -418,6 +418,7 @@ HANDLER_MODULES = ["d5lib.dbpatch", "d5lib.textpatch", "d5lib.scriptpatch", "d5l
                    "d5lib.subclassguard",  # Assembly sub-class panel guard (.d5sv): every build, the save outlives mods
                    "d5lib.unlockpatch", "d5lib.weaponlevels", "d5lib.spellgrowth", "d5lib.enemyitems", "d5lib.musiclist", "d5lib.standins", "d5lib.customcolors", "d5lib.fxpool",
                    "d5lib.learned",        # learned-evility capacity (.d5lc): after dbpatch's final Skill.dat and .d5el
+                   "d5lib.skillgate",      # outfit-owned skills (.d5sg): after .d5el, whose can_use_skill wrap it chains to
                    "d5lib.runtime", "d5lib.autobattle",     # the runtime DLL (auto-battle: only where it exists)
                    "d5lib.exebytes",       # mods' own exe bytes after every kit exe patch: the mod is the one refused on an overlap
                    "d5lib.grips"]                           # grips last: its finalizer edits the final sprites

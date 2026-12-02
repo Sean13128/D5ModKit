@@ -620,10 +620,12 @@ def _finalize(ctx):
         exe = identitypatch.patch(exe, identitypatch.class_map(records, bases), log=ctx.log)
         # OUTFITSKILL1: an outfit's own skills are usable only while it is worn (nothing is built without them)
         own_fields = {int(k): v for k, v in getattr(ctx, "_outfit_own_fields", {}).items()}
+        # (the table is made here, where the final rows are; d5lib.skillgate's own finalizer patches the exe after
+        # the evility extension, which redirects the same can_use_skill call and checks it is the game's own)
         if any("skills" in (g or {}) for g in own_fields.values()):
             from . import skillgate
             magic = {int(r["id"]): r for r in database.load_table("magic.dat", ctx.get(MAGIC)).rows}
-            exe = skillgate.patch(exe, skillgate.hidden_pairs(records, bases, rows, own_fields, magic), log=ctx.log)
+            ctx._skill_gate = skillgate.hidden_pairs(records, bases, rows, own_fields, magic)
     # own animation blocks numbered 10000+ would be drawn at the portraits' 0.67 size
     from . import scalepatch
     own_all = set(getattr(ctx, "_outfit_own", set())) | class_sprites | {m for n in filled for m in (n, n + 1)}

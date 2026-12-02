@@ -377,3 +377,37 @@ class DialogTests(unittest.TestCase):
                 dlg.groups["overload"].setChecked(False)
             dlg.save()
             self.assertEqual(outfits.load_own_fields(mod)[WARRIOR_OUTFIT]["skills"]["learn6_skill"], OWN[0])
+
+
+def test_runs_after_the_evility_wrapper_and_chains_to_it():
+    """list_skills' can_use_skill call is also the evility extension's (D4SIG10, which refuses a site that no longer
+    calls the game's function): the gate's finalizer runs after it and its stub jumps on to the evility wrapper"""
+    if not EXE.exists():
+        pytest.skip("needs the clean Disgaea 5 exe")
+    import capstone
+    import pefile
+    from d5lib import evility, exemap, modsys
+    modsys.load_handlers(log=lambda *a: None)
+    order = [f.__module__ for f in modsys.ordered_finalizers()]
+    assert order.index("d5lib.outfits") < order.index("d5lib.evility") < order.index("d5lib.skillgate")
+    assert order.index("d5lib.skillgate") < order.index("d5lib.exebytes")
+    data = EXE.read_bytes()
+    old = exemap.ACTIVE
+    try:
+        exemap.use(exemap.translator_for(data))
+        exemap.reset_ledger()
+        e1 = evility.build_patch(data, {}, None)
+        wrapped = skillgate.sites(e1)["list_skills"][2]
+        assert wrapped != CAN_USE
+        e2 = skillgate.patch(e1, [(KILLIA, OWN[0])], log=lambda *a: None)
+        claimed = {(e["start"], e["end"]) for e in exemap.LEDGER}
+    finally:
+        exemap.reset_ledger()
+        exemap.use(old)
+    found = skillgate.sites(e2)
+    assert {(found[k][0], found[k][0] + 5) for k in found} <= claimed      # both sites in the site ledger
+    stub = found["list_skills"][2]
+    pe = pefile.PE(data=e2, fast_load=True)
+    md = capstone.Cs(capstone.CS_ARCH_X86, capstone.CS_MODE_64)
+    jumps = [int(i.op_str, 16) for i in md.disasm(pe.get_data(stub - 0x140000000, 96), stub) if i.mnemonic == "jmp"]
+    assert jumps == [wrapped]

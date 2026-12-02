@@ -59,6 +59,10 @@ sets `learn_count`. Level, EXP and weapon training stay shared by every outfit. 
   0x1402D0820 -> its `call 0x140155280` can_use_skill). Both stubs answer for a hidden (class, skill) pair and hand
   every other skill to the game's own test. This is how the game hides its own story-form skills already
   (skill_slots lets 0x2926, 0x294B.. through only for class 0x30C, 0x23A ...).
+  The table is made in the outfits finalizer (final rows); the exe is patched by `skillgate`'s own finalizer after
+  `evility`'s, whose D4SIG10 wrapper redirects the same `can_use_skill` call and refuses a site that no longer calls
+  the game's function: the gate finds its sites by the code around the call and jumps on to whatever the call reached
+  (the evility wrapper when there is one). Both sites are claimed in the exe site ledger.
 * **Never hidden:** the character's own skills, spells and weapon skills (magic.dat `skill_type` 1/2 or learned by
   weapon mastery, `learn_level` != 0), Magichange skills (`skill_group` 10), anything that is not a character/class
   skill (`skill_type` != 0).

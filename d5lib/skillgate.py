@@ -23,6 +23,12 @@ some outfit of the character owns, that the class worn does not learn.  The entr
 level and EXP come back exactly when the outfit is worn again.  The Skills screen of the status menu still lists it
 (with its level); its show/hide toggle (entry +14, 0x1402A0930) is the player's and is left alone.
 
+Install order: d5lib.outfits makes the table (ctx._skill_gate) where the final char.dat rows are; this module's
+finalizer patches the exe after d5lib.evility (HANDLER_MODULES), whose D4SIG10 wrapper redirects the same
+can_use_skill call in list_skills and refuses a site that no longer calls the game's function.  The site is found by
+the code around the call, so the stub jumps on to whatever the call reached before (the evility wrapper when there
+is one, else can_use_skill).
+
 Never gated: skills the character learns itself (its own learnset), spells and weapon skills (magic.dat skill_type
 1/2, or learned by mastery: learn_level != 0), Magichange skills (skill_group 10) and anything that is not a
 character/class skill (skill_type != 0).
@@ -30,6 +36,8 @@ character/class skill (skill_type != 0).
 import re
 
 from . import exepatch
+from .gamefs import EXE_FILE
+from .modsys import register_finalizer
 
 SECTION = b".d5sg"
 LEARN_SLOTS = 16
@@ -140,6 +148,7 @@ def patch(exe: bytes, pairs, log=print) -> bytes:
     """exe with the skill gate (only when some outfit owns a skill: otherwise the exe is returned unchanged)"""
     if not pairs:
         return exe
+    from . import exemap
     found = sites(exe)
     hooks = []
     for name, make in (("skill_slots", _slots_src), ("list_skills", _list_src)):
@@ -147,9 +156,18 @@ def patch(exe: bytes, pairs, log=print) -> bytes:
             log(f"  skill gate: {name} call not found in this exe: outfit skills stay usable there")
             continue
         va, orig, target = found[name]
-        hooks.append((va, orig, make(target), 0xE8))
+        hooks.append((exemap.Native(va), orig, make(target), 0xE8))     # claimed in the site ledger like .d5id's
     if not hooks:
         return exe
     log(f"  skill gate: {len(pairs)} outfit skill(s) usable only in their outfit "
         f"({len({c for c, _ in pairs})} classes hide some)")
-    return exepatch.add_hook_section(exe, SECTION, [], _shared(pairs), native_hooks=hooks)
+    return exepatch.add_hook_section(exe, SECTION, hooks, _shared(pairs))
+
+
+def _finalize(ctx):
+    pairs = getattr(ctx, "_skill_gate", None)
+    if pairs:
+        ctx.put(EXE_FILE, patch(ctx.get(EXE_FILE), pairs, log=ctx.log))
+
+
+register_finalizer(_finalize)
