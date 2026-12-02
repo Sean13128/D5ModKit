@@ -654,6 +654,15 @@ def look_own_overload(van_rows, base_id):
     return 0
 
 
+def new_character_overload(overload=None):
+    """OUTFITOVL2: the Overload a new DRPG character (a row the game does not have) starts with.
+
+    create_drpg_character builds the row on a motion donor's body fields, and overload_id is one of them, so the row
+    used to carry the donor's Overload (Zed's row 102 showed Seraphina's, 2).  The same rule as look_own_overload:
+    0 (none) unless the caller maps a source special to an Overload id."""
+    return int(overload) if overload else 0
+
+
 def _follow_base(rows, pairs, own_voice=(), own_fields=None):
     """An outfit is its character in other clothes: its char.dat row (a copy of the character's, made when the outfit
     was) follows the character's row as all the mods left it -- stats, aptitudes, skills, evilities, Overload, names
@@ -1417,7 +1426,7 @@ HUMANOID_FIELDS = ("body_type", "size_radius", "height", "height2", "magichange_
 
 
 def create_drpg_character(fs, mod, source_id, template, uid, name, title=None, skills=None, desc=(), quest=None,
-                          log=print, roots=None, stats_from=None):
+                          log=print, roots=None, stats_from=None, overload=None):
     """A new recruitable unique character (an id below 1000 from slots.unique_pool) drawn from Disgaea RPG unit `uid`:
     a copy of character `source_id`'s row (stats, aptitudes, evilities ...) made a HUMANOID unit (body type, size and
     height of `template`), with the complete animation set of vanilla character sprite `template` drawn by the
@@ -1426,6 +1435,7 @@ def create_drpg_character(fs, mod, source_id, template, uid, name, title=None, s
     quest (quest = dict(title, client, text); objective copied from 'Combat Lecture').
     skills: [(skill id, level)] replacing the learnset (None: keep the source's).
     stats_from: character whose base stats and aptitudes the new one gets (an NPC source is too weak to play).
+    overload: Overload id of a mapped source special; None/0 = none (never the donor's, OUTFITOVL2).
     Returns dict(id, sprite, quest, report)."""
     from . import colorvariants, drpg, drpgmap, newchars, ownanim, slots
     van, ed = _char_tables(fs, mod)
@@ -1450,6 +1460,7 @@ def create_drpg_character(fs, mod, source_id, template, uid, name, title=None, s
     r.set("sprite_id", N)
     for f in HUMANOID_FIELDS + tuple(k for k in tpl.keys() if k.startswith("mastery_")):
         r.set(f, tpl[f])
+    r.set("overload_id", new_character_overload(overload))      # not the motion donor's (OUTFITOVL2)
     if stats_from is not None:
         sf = next(x for x in van.rows if x["id"] == stats_from)
         for f in (k for k in sf.keys() if k.startswith(("base_", "apt_"))):
