@@ -411,3 +411,31 @@ def test_runs_after_the_evility_wrapper_and_chains_to_it():
     md = capstone.Cs(capstone.CS_ARCH_X86, capstone.CS_MODE_64)
     jumps = [int(i.op_str, 16) for i in md.disasm(pe.get_data(stub - 0x140000000, 96), stub) if i.mnemonic == "jmp"]
     assert jumps == [wrapped]
+
+
+def test_the_switch_grants_the_outfits_skills_at_once(tmp_path):
+    """OUTFITOWN2's rig (outfit_pick's own sequence + outfit_apply on the clean exe): an outfit that owns skills makes
+    the switch run unit_recalc, whose refresh grants its skills; switching back keeps the entry as it was"""
+    if not EXE.exists():
+        pytest.skip("needs the clean Disgaea 5 exe")
+    sys.path.insert(0, str(KIT / "tests"))
+    import test_outfitown2 as own2
+    learn = {}
+    for k, (s, lv) in enumerate(OUTFIT_ROWS[WARRIOR_OUTFIT], 1):
+        learn[f"learn{k}_skill"], learn[f"learn{k}_level"] = s, lv
+    learn["learn_count"] = len(OUTFIT_ROWS[WARRIOR_OUTFIT])
+    masks = outfitapply.masks({WARRIOR_OUTFIT: OWN_GROUP})
+    rig = own2.Rig(tmp_path, masks, {WARRIOR_OUTFIT: learn, PLAIN: {}})
+    own2.start_unit(rig)
+    u0 = rig.unit()
+    assert entry(u0, OWN[0]) is None
+    n0 = rig.recalcs
+    u1 = rig.switch(WARRIOR_OUTFIT)
+    assert rig.recalcs == n0 + 1                       # the skills bit: the switch recomputes
+    e = entry(u1, OWN[0])
+    assert e is not None and e[8] == 1 and entry(u1, OWN[1]) is not None
+    u2 = rig.switch(KILLIA)
+    assert rig.recalcs == n0 + 2
+    assert entry(u2, OWN[0]) == e                      # kept with its level and EXP; the gate hides it (above)
+    u3 = rig.switch(PLAIN)                             # plain -> plain owner-less switch: nothing to do
+    assert entry(u3, OWN[0]) == e and rig.recalcs == n0 + 2
