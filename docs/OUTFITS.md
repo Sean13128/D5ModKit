@@ -17,11 +17,11 @@ humanoid outfit of a monster-type character also its body fields and weapon mast
 row. A change any mod makes to the character -- stats, skills, evilities, Overload, names -- applies whatever outfit
 it wears (verified in game: Killia in a DRPG outfit got her new evility and skill). Before, outfit rows kept the
 values of the moment they were made.
-**Own values** (OUTFITOWN1, 2026-11-18; OUTFITOVL1 added the Overload, 2026-12-01; Outfits › Edit › *Own evilities,
+**Own values** (OUTFITOWN1, 2026-11-18; OUTFITOVL1 added the Overload, 2026-12-01; OUTFITSKILL1 learned skills, 2026-12-02; Outfits › Edit › *Own evilities,
 stats & weapons…*): an outfit can keep values of its own for whole groups instead of following its character --
 Overload, evilities, base stats, aptitudes, weapon mastery, movement (MOV/JMP/counter/throw/crit), elemental
-resistances, weapon resistances. **Copy values from** (1.6.5) at the top of that window fills every group
-with a searched character's values and ticks it. They are stored in
+resistances, weapon resistances, learned skills. **Copy values from** (1.6.5) at the top of that window fills every
+group with a searched character's values and ticks it. They are stored in
 `outfits.json` `own_fields` `{"<slot>": {"<group>": {"<char.dat field>": value}}}` (groups: `outfits.OWN_GROUPS`) and
 `_follow_base` writes them after following (own evilities are packed to the front, `evility_count` follows). An
 outfit without the key behaves exactly as before.
@@ -36,6 +36,44 @@ Own values) lists the game's Overloads and the mod's new ones (OverlordSkill.dat
 DRPG costume of a character the game does not have starts with 0 · (none): such rows are built on a motion donor and
 carried the donor's Overload (Zed's costume showed Seraphina's, K6). Sharing a pack moves the id with the other
 Overload claims (`d5lib/modshare.py`).
+
+Learned skills (OUTFITSKILL1, 2026-12-02; `own_fields` group `skills`, fields `learn1..16_skill` / `learn1..16_level`):
+an outfit with its own learnset is a role of its character (a warrior Pleinair and a support Pleinair). The own
+learnset is the WHOLE learnset: `_follow_base` empties the slots it does not give, packs the rest to the front and
+sets `learn_count`. Level, EXP and weapon training stay shared by every outfit. In game:
+
+* **What the game does on its own.** The unit's skill list is in its record (unit +0xCC0, 16-byte entries: +0 EXP,
+  +4 skill id, +8 kind, +9 level, +14 "show in battle", count +0x2CC0, at most 512). The skill refresh
+  (`unit_stats_skills_refresh` 0x1401D4F30, run by `unit_recalc` 0x14021BFB0) grants the learnset of the class row the
+  unit CURRENTLY wears (kind 1, level 1, once the unit's level reaches the slot's level) and never removes a kind 1
+  skill again. So without more, a unit that once wore the outfit keeps its skills in every outfit.
+* **The switch.** `outfit_apply` (`OWN_BITS["skills"]`) runs `unit_recalc` when the unit switches to or from an outfit
+  that owns skills, so the outfit's skills are granted at the switch instead of at the next recompute (nothing is
+  copied).
+* **The gate** (`d5lib/skillgate.py`, exe section `.d5sg`): a skill some outfit of the character owns (in its own
+  learnset and not in the character's) is left out while the unit wears a class that does not learn it -- the
+  character itself, an outfit without own skills, another outfit with other own skills. It is HIDDEN, never removed:
+  the entry keeps its level and EXP, so switching back gives it back as it was. Two call sites are redirected:
+  the battle Skill menu's list (`cmdmenu_env_stat_row_skill_slots` 0x1401D68A0 -> its `call 0x1401CB080` "leave
+  out?" test; the quick commands and the command controller use the same list) and the AI's list (`list_skills`
+  0x1402D0820 -> its `call 0x140155280` can_use_skill). Both stubs answer for a hidden (class, skill) pair and hand
+  every other skill to the game's own test. This is how the game hides its own story-form skills already
+  (skill_slots lets 0x2926, 0x294B.. through only for class 0x30C, 0x23A ...).
+* **Never hidden:** the character's own skills, spells and weapon skills (magic.dat `skill_type` 1/2 or learned by
+  weapon mastery, `learn_level` != 0), Magichange skills (`skill_group` 10), anything that is not a character/class
+  skill (`skill_type` != 0).
+* **Still listed** on the status menu's Skills screen (with its level), where the player's own show/hide toggle
+  (entry +14, 0x1402A0930) is left alone; the gate does not use that byte. A hidden skill can still be levelled
+  there or in the skill shop.
+* A unit that already learned an outfit's skills before the gate was installed has them hidden from the next battle
+  menu on (nothing to migrate: the gate reads the class worn every time).
+* Proof (offline, Unicorn on the clean Steam exe with Killia's real record, `tests/test_outfitskill1.py`): the game's
+  own refresh grants the outfit's skill, the entry (level 7, EXP 1000) survives outfit -> plain outfit -> Killia ->
+  outfit, and the game's own skill_slots leaves it out in the other classes only with the gate, and nothing else
+  changes; the AI stub answers "no" for a hidden pair and asks can_use_skill for every other skill.
+* The dialog's skills box is the Characters page's *Learned skills* editor (`characters.learned_skills_grid`), and its
+  Overload picker is the Characters page's (`characters.overload_field`). Sharing a pack moves own skill ids with the
+  skill claims (`d5lib/modshare.py`). Packs whose outfits own no skills build exactly the exe they built before.
 
 What a switch does with them in game.  The game keeps its own copies of a class row's values in the unit record,
 filled when the unit is made (`unit_construct` 0x14021B510, `unit_init_stats` 0x140218590), ranks up (0x14021EEE0)
@@ -58,6 +96,7 @@ and packs without `own_fields`, build exactly the exe they built before.
 | evilities | innate slots +0x2EEE (u16 x5, count +0x2EF8, 9999 empty) | see below |
 | weapon_resistances | none: read from the current row on every damage calculation (0x14015C490) | changes at once |
 | overload | none: read from the current row whenever the Overload is asked for (0x14015DBF0 -> +0xCC) | changes at once |
+| skills | none written: the switch runs `unit_recalc` (the refresh grants the worn row's learnset); `.d5sg` hides other outfits' skills | at once; levels kept |
 
 Evilities: those both rows have stay where they are.  The character's own evilities the outfit lacks give their
 slot to the outfit's own ones, pair by pair in row order; one the unit does not hold (a story-gated one such as
@@ -137,6 +176,7 @@ the game's own. Idle frames are pinned to one place (no jitter).
 | 0x14014d354 | outfit sprites animate with their own block |
 | 0x1402ae881 / 0x14043088e | status panel / Status screen face → animation 10000 + outfit class |
 | 0x14021e9d0 | graphics id of outfits with a face = their class id (battle face) |
+| 0x1401d6c03 / 0x1402d0a90 (`.d5sg`, `d5lib/skillgate.py`; built only when an outfit owns skills) | an outfit's own skills are left out of the battle Skill menu and the AI's list while another class of the character is worn (Own values, above) |
 | 95 sites + the story title override (`.d5id`, `d5lib/identitypatch.py`) | "is this unit character X?" checks see an outfit as its character (below) |
 | 0x1402f1a6f / 0x1402f200f (`.d5sc`, `d5lib/scalepatch.py`) | own sprites numbered 10000+ drawn at full size, their portraits 20000+ at portrait size (below) |
 | 0x140159f37 / 0x14014e0f1 (`.d5hm`, `scalepatch.humanoid_patch`) | own humanoid sprites numbered above 2000 are not monsters (below) |

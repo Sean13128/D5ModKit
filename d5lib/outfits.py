@@ -703,6 +703,9 @@ def _follow_base(rows, pairs, own_voice=(), own_fields=None):
             keep |= set(HUMANOID_FIELDS) | {k for k in A.keys() if k.startswith("mastery_")}
         own = own_fields.get(b) or {}
         values = {f: v for g in own.values() for f, v in g.items()}
+        if "skills" in own:
+            # OUTFITSKILL1: an own learnset is the whole learnset: slots it does not give are empty
+            values = {**{f: 0 for f in OWN_GROUPS["skills"][1]}, **values}
         keep |= set(values)
         if "evilities" in own:
             keep.add("evility_count")
