@@ -15,7 +15,11 @@ exe as before.  Weapon resistances need nothing: the game reads them from the cu
 
 CHAR_TABLE = 0x140A31880   # pointer to the char.dat rows (0x38C each; unit+0x2E0A = row index); Steam 0x140A03880
 UNIT_RECALC = 0x14021B430  # unit_recalc(unit, 0, 0); Steam 0x14021BFB0
-OWN_BITS = {"evilities": 1, "base_stats": 2, "aptitudes": 4, "weapon_mastery": 8, "movement": 16, "resistances": 32}
+OWN_BITS = {"evilities": 1, "base_stats": 2, "aptitudes": 4, "weapon_mastery": 8, "movement": 16, "resistances": 32,
+            # OUTFITSKILL1: nothing to copy (the game grants the learnset of the row worn, d5lib.skillgate hides
+            # what another outfit owns); the bit only makes the switch run unit_recalc, whose skill refresh
+            # (0x1401D4F30) grants the outfit's skills at once instead of at the next recompute
+            "skills": 64}
 MARKER = b"D5OAPPLY"       # 8 bytes in the outfit section; outfit_apply starts at the next 16-byte boundary
 
 # unit fields the routine writes (for tests and docs): (unit offset, size, count, stride)
@@ -94,6 +98,12 @@ def src(class_masks):
         mov edx, dword ptr [rsp+0x20]
         mov r8d, dword ptr [rsp+0x24]
         call outfit_apply"""
+    # OUTFITSKILL1: emitted only when some outfit owns skills, so every other pack builds the same routine as before
+    skills = """
+        test bl, 64
+        je oa_bs0
+        mov dword ptr [rsp+0x58], 1
+    oa_bs0:""" if any(m & OWN_BITS["skills"] for m in class_masks.values()) else ""
     movement = nl.join(f"""        mov ecx, {r:#x}
         mov edx, {u:#x}
         call oa_ub
@@ -139,7 +149,7 @@ def src(class_masks):
         movsxd rsi, r14d
         imul rsi, rsi, 0x38c
         add rsi, rcx
-        mov dword ptr [rsp+0x58], 0
+        mov dword ptr [rsp+0x58], 0{skills}
         test bl, 2
         je oa_apt
         xor r15d, r15d

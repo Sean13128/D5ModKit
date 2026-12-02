@@ -550,6 +550,13 @@ def _apply(mod, mapping, log=print, vanilla_char=None):
             # own values are keyed by the outfit's class id (they followed nowhere before: a shared pack kept the
             # old slot and _finalize dropped them)
             od["own_fields"] = {str(c(k)): groups for k, groups in od["own_fields"].items()}
+            if K:
+                # OUTFITSKILL1: an outfit's own learnset names magic.dat ids: they move with the skill claims, as
+                # the char.dat learnN_skill fields do
+                for groups in (od["own_fields"] or {}).values():
+                    sk = ((groups or {}).get("skills") or {})
+                    for f in [f for f in sk if f.endswith("_skill")]:
+                        sk[f] = K.get(int(sk[f]), int(sk[f]))
             if O:
                 # OUTFITOVL1: an outfit's own Overload is an overload id like any other claim: it moves with the
                 # Overload it names (its own pack's new one, or one this pack shares)

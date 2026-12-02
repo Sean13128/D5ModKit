@@ -69,6 +69,55 @@ HELP = {
 }
 
 
+LEARNED_TITLE = "Learned skills  ·  skill and level learned"
+LEARN_SLOTS = 16
+
+
+def name_lists(svc):
+    """{"magic", "evility", "overload": sorted [(id, name)] with hover descriptions} (the Characters page's pickers;
+    the outfit dialog uses the same lists)"""
+    out = {"magic": sorted(table_names(svc, "magic.dat").items()),
+           "evility": sorted(table_names(svc, "Skill.dat").items()),
+           "overload": sorted(table_names(svc, "OverlordSkill.dat").items())}
+    for key, member in (("magic", "magic.dat"), ("evility", "Skill.dat"), ("overload", "OverlordSkill.dat")):
+        set_choice_tips(out[key], svc.ref_tooltips(member))
+    return out
+
+
+def overload_field(choices):
+    """the Overload picker as the Characters page shows it: (label, SearchCombo over `choices`)"""
+    return _label("Overload", HELP["overload_id"]), SearchCombo(choices)
+
+
+def learned_skills_grid(make_skill, make_level, browse):
+    """the 16 learnset rows (number, skill picker, 📂 grouped browser, level) as a ResponsiveGrid.
+    make_skill(k) -> SearchCombo, make_level(k) -> QSpinBox, browse(k, combo): the 📂 button (k = 1..16)"""
+    rg = ResponsiveGrid(min_cell=330, max_cols=2)
+    for k in range(1, LEARN_SLOTS + 1):
+        c = make_skill(k)
+        c.setMinimumWidth(150)
+        lv = make_level(k)
+        lv.setPrefix("Lv ")
+        lv.setMinimumWidth(78)
+        lv.setMaximumWidth(96)
+        cell = QHBoxLayout()
+        cell.setSpacing(4)
+        num = QLabel(f"{k}")
+        num.setObjectName("slotNumber")
+        num.setFixedWidth(18)
+        cell.addWidget(num)
+        cell.addWidget(c, 1)
+        pick = QPushButton("📂")
+        pick.setFixedWidth(34)
+        pick.setToolTip("Choose from the skills in groups: weapon skills by weapon, spells by element, each "
+                        "character's and class's own skills, the skills your mods add")
+        pick.clicked.connect(lambda _, k=k, c=c: browse(k, c))
+        cell.addWidget(pick)
+        cell.addWidget(lv)
+        rg.add_cell(cell)
+    return rg
+
+
 def _label(text, tip):
     lab = QLabel(text)
     lab.setToolTip(tip)
@@ -249,13 +298,7 @@ class CharactersPage(QWidget):
         if self._names is None:
             QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
             try:
-                self._names = {"magic": sorted(table_names(self.svc, "magic.dat").items()),
-                               "evility": sorted(table_names(self.svc, "Skill.dat").items()),
-                               "overload": sorted(table_names(self.svc, "OverlordSkill.dat").items())}
-                # hover descriptions of skills, evilities and Overloads
-                for key, member in (("magic", "magic.dat"), ("evility", "Skill.dat"),
-                                    ("overload", "OverlordSkill.dat")):
-                    set_choice_tips(self._names[key], self.svc.ref_tooltips(member))
+                self._names = name_lists(self.svc)
             finally:
                 QApplication.restoreOverrideCursor()
         return self._names
@@ -563,8 +606,8 @@ class CharactersPage(QWidget):
         self.widgets[name] = ("text", e)
         return e
 
-    def _combo(self, name, choices, setter=None):
-        c = SearchCombo(choices)
+    def _combo(self, name, choices, setter=None, combo=None):
+        c = combo if combo is not None else SearchCombo(choices)
         fn = setter or self._set
         c.activated.connect(lambda _, n=name, c=c: self._loading or fn(n, c.value()))
         c.lineEdit().editingFinished.connect(lambda n=name, c=c: self._loading or fn(n, c.value()))
@@ -823,7 +866,8 @@ class CharactersPage(QWidget):
         f = QFormLayout(g)
         for k in range(1, 5):
             f.addRow(_label(f"Evility {k}", HELP["evility"]), self._combo(f"evility{k}", lk["evility"]))
-        f.addRow(_label("Overload", HELP["overload_id"]), self._combo("overload_id", lk["overload"]))
+        lab, c = overload_field(lk["overload"])
+        f.addRow(lab, self._combo("overload_id", None, combo=c))
         b = QPushButton("✨ New evility of their own…")
         b.setToolTip("An evility with this character's own name and description that works like an evility you "
                      "choose (its numbers are that evility's). It goes into one of the four evility slots.")
@@ -831,32 +875,12 @@ class CharactersPage(QWidget):
         f.addRow("", b)
         self.form_lay.addWidget(g)
 
-        g = QGroupBox("Learned skills  ·  skill and level learned")
+        g = QGroupBox(LEARNED_TITLE)
         gl = QVBoxLayout(g)
-        rg = ResponsiveGrid(min_cell=330, max_cols=2)
-        for k in range(1, 17):
-            c = self._combo(f"learn{k}_skill", lk["magic"], self._set_skill)
-            c.setMinimumWidth(150)
-            lv = self._spin(f"learn{k}_level", 0, 9999, "Level at which the skill is learned")
-            lv.setPrefix("Lv ")
-            lv.setMinimumWidth(78)
-            lv.setMaximumWidth(96)
-            cell = QHBoxLayout()
-            cell.setSpacing(4)
-            num = QLabel(f"{k}")
-            num.setObjectName("slotNumber")
-            num.setFixedWidth(18)
-            cell.addWidget(num)
-            cell.addWidget(c, 1)
-            pick = QPushButton("📂")
-            pick.setFixedWidth(34)
-            pick.setToolTip("Choose from the skills in groups: weapon skills by weapon, spells by element, each "
-                            "character's and class's own skills, the skills your mods add")
-            pick.clicked.connect(lambda _, n=f"learn{k}_skill", c=c: self._browse_skill(n, c))
-            cell.addWidget(pick)
-            cell.addWidget(lv)
-            rg.add_cell(cell)
-        gl.addWidget(rg)
+        gl.addWidget(learned_skills_grid(
+            lambda k: self._combo(f"learn{k}_skill", lk["magic"], self._set_skill),
+            lambda k: self._spin(f"learn{k}_level", 0, 9999, "Level at which the skill is learned"),
+            lambda k, c: self._browse_skill(f"learn{k}_skill", c)))
         row = QHBoxLayout()
         b = QPushButton("✨ New skill of their own…")
         b.setToolTip("A new skill for this character: a copy of any skill (numbers and animation) with its own name "

@@ -1,17 +1,20 @@
-"""Outfits › Edit › Own Overload, evilities, stats & weapons… (OUTFITOWN1; Overload OUTFITOVL1).
+"""Outfits › Edit › Own Overload, evilities, stats & weapons… (OUTFITOWN1; Overload OUTFITOVL1; skills OUTFITSKILL1).
 
 An outfit is its character in other clothes: by default its char.dat row follows the character's (outfits._follow_base),
 so a mod that changes the character changes every outfit.  Here a group (Overload, evilities, base stats, aptitudes,
-weapon mastery, movement, resistances) can be given values of the outfit's own instead; they are stored in the outfit
-pack's outfits.json (`own_fields`) and applied at install.  An unticked group keeps following the character."""
+weapon mastery, movement, resistances, learned skills) can be given values of the outfit's own instead; they are stored
+in the outfit pack's outfits.json (`own_fields`) and applied at install.  An unticked group keeps following the
+character.  The Overload picker and the learned-skills editor are the Characters page's own (pages.characters
+overload_field / learned_skills_grid)."""
 from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import (QDialog, QDialogButtonBox, QGridLayout, QGroupBox, QHBoxLayout, QLabel, QPushButton,
                              QScrollArea, QSpinBox, QComboBox, QVBoxLayout, QWidget)
 
 from d5lib import database, outfits
-from .dbservice import char_names, table_names
-from .pages.characters import HELP, RANKS, STATS, WEAPONS, rank_of
-from .pages.stages import SearchCombo, set_choice_tips
+from .dbservice import char_names
+from .pages.characters import (HELP, LEARNED_TITLE, RANKS, STATS, WEAPONS, learned_skills_grid, name_lists,
+                               overload_field, rank_of)
+from .pages.stages import SearchCombo
 
 CHAR = "char.dat"
 WEAPON_LABEL = dict(WEAPONS)
@@ -73,10 +76,11 @@ class OwnFieldsDialog(QDialog):
         inner = QWidget()
         il = QVBoxLayout(inner)
         self.groups, self.widgets = {}, {}
-        evil = None
-        ovl = None
+        self.base_row = base_row
+        self._lk = lk = name_lists(svc)
         for gname, (label, fields) in outfits.OWN_GROUPS.items():
-            box = QGroupBox(f"Own {label.lower()}")
+            box = QGroupBox(f"Own {LEARNED_TITLE[0].lower() + LEARNED_TITLE[1:]}" if gname == "skills"
+                            else f"Own {label.lower()}")
             box.setCheckable(True)
             box.setChecked(gname in saved)
             timing = outfits.OWN_TIMING.get(gname)
@@ -91,32 +95,27 @@ class OwnFieldsDialog(QDialog):
                 grid.addWidget(t, 0, 0, 1, 8)
                 row0 = 1
             have = saved.get(gname, {})
+            if gname == "skills":
+                grid.addWidget(self._skills_grid(have, base_row), row0, 0, 1, 8)
+                self.groups[gname] = box
+                il.addWidget(box)
+                continue
             cols = 2 if gname == "evilities" else 4
             for c in range(cols):
                 grid.setColumnStretch(2 * c + 1, 1)
             for i, f in enumerate(fields):
                 v = int(have.get(f, base_row[f]))
                 if gname == "evilities":
-                    if evil is None:
-                        evil = sorted(table_names(svc, "Skill.dat").items())
-                        set_choice_tips(evil, svc.ref_tooltips("Skill.dat"))
-                    w = SearchCombo(evil)
+                    w = SearchCombo(lk["evility"])
                     w.setMinimumWidth(150)
                     w.set_value(v)
                     w.setToolTip(HELP["evility"])
                     lab = f"Evility {i + 1}"
                 elif gname == "overload":
-                    # OUTFITOVL1: the game's Overloads and the mod's new ones (OverlordSkill.dat as the mods leave
-                    # it, new ids 300+); 0 = the outfit has no Overload.  Unticked = the character's own.
-                    if ovl is None:
-                        ovl = sorted(table_names(svc, "OverlordSkill.dat").items())
-                        set_choice_tips(ovl, svc.ref_tooltips("OverlordSkill.dat"))
-                    w = SearchCombo(ovl)
-                    w.setMinimumWidth(240)
+                    # OUTFITOVL1: the Characters page's Overload box (the game's Overloads and the mod's new ones,
+                    # ids 300+); 0 = the outfit has no Overload.  Unticked = the character's own.
+                    lab, w = overload_field(lk["overload"])
                     w.set_value(v)
-                    w.setToolTip("The Overload this outfit has in place of " + who + "'s; 0 · (none) = no Overload "
-                                 "while this outfit is worn. Untick the box to have " + who + "'s again.")
-                    lab = "Overload"
                 elif gname == "weapon_mastery":
                     w = QComboBox()
                     for t, rv in RANKS:
@@ -135,7 +134,8 @@ class OwnFieldsDialog(QDialog):
                                  else HELP["wres"])
                     lab = FIELD_LABEL.get(f, f)
                 r, c = divmod(i, cols)
-                grid.addWidget(QLabel(lab), row0 + r, 2 * c, Qt.AlignmentFlag.AlignRight)
+                grid.addWidget(lab if isinstance(lab, QWidget) else QLabel(lab), row0 + r, 2 * c,
+                               Qt.AlignmentFlag.AlignRight)
                 grid.addWidget(w, row0 + r, 2 * c + 1)
                 self.widgets[f] = (gname, w)
             self.groups[gname] = box
@@ -152,7 +152,7 @@ class OwnFieldsDialog(QDialog):
         lay.addWidget(bb)
 
     def _set(self, gname, w, v):
-        if gname == "evilities":
+        if gname in ("evilities", "overload") or isinstance(w, SearchCombo):
             w.set_value(v)
         elif gname == "weapon_mastery":
             w.setCurrentIndex(w.findData(next(rv for _t, rv in RANKS if rank_of(rv) == rank_of(v))))
@@ -171,8 +171,34 @@ class OwnFieldsDialog(QDialog):
             box.setChecked(True)
         return True
 
+    def _skills_grid(self, have, base_row):
+        """the Characters page's learned-skills rows, prefilled with the own learnset (or the character's)"""
+        lk = self._lk
+
+        def skill(k):
+            w = SearchCombo(lk["magic"])
+            w.set_value(int(have.get(f"learn{k}_skill", base_row[f"learn{k}_skill"])))
+            self.widgets[f"learn{k}_skill"] = ("skills", w)
+            return w
+
+        def level(k):
+            w = QSpinBox()
+            w.setRange(0, 9999)
+            w.setValue(int(have.get(f"learn{k}_level", base_row[f"learn{k}_level"])))
+            w.setToolTip("Level at which the skill is learned")
+            self.widgets[f"learn{k}_level"] = ("skills", w)
+            return w
+
+        def browse(k, combo):
+            from .skillbrowser import SkillBrowser
+            dlg = SkillBrowser(self, self.svc, current=combo.value(), me=(base_row["id"], base_row["name_EN"]))
+            if dlg.exec() == QDialog.DialogCode.Accepted and dlg.value() is not None:
+                combo.set_value(dlg.value())
+
+        return learned_skills_grid(skill, level, browse)
+
     def _value(self, gname, w):
-        if gname in ("evilities", "overload"):
+        if gname in ("evilities", "overload") or isinstance(w, SearchCombo):
             return int(w.value() or 0)
         if gname == "weapon_mastery":
             band, raw = int(w.currentData()), int(w.property("raw") or 0)

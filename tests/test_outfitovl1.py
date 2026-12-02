@@ -188,7 +188,7 @@ class DialogTests(unittest.TestCase):
         from unittest.mock import patch
         from d5gui import outfitown
         names = {1: "Killia's", 300: "Zed's Own"}
-        with patch.object(outfitown, "table_names", lambda svc, m: names):
+        with patch("d5gui.pages.characters.table_names", lambda svc, m: names):
             return outfitown.OwnFieldsDialog(self.svc, self.mod, 10, 470, "Hero", "Awakened")
 
     def test_the_picker_lists_the_overloads_and_starts_on_the_characters(self):

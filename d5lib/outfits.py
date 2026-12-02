@@ -38,6 +38,7 @@ MORE_ID = 40009         # "More outfits" (the next page of a long list, exepatch
 NAME_BASE = 40010       # outfit names: 40010, 40011, ...
 STRINGS = "Database/Database_0.dat/StringListDataBase.dat"
 CHAR = "Database/Database_0.dat/char.dat"
+MAGIC = "Database/Database_0.dat/magic.dat"
 RESIDENT = ("Anime/ANM_HI_JP.dat/anm_resident.lzs", "Anime/ANM_HI_EN.dat/anm_resident.lzs")
 LANGS = ("JP", "EN", "FR", "CHN", "KOR")
 LABELS = {"JP": "衣装", "EN": "Outfit", "FR": "Tenue", "CHN": "服裝", "KOR": "의상"}
@@ -149,6 +150,10 @@ OWN_GROUPS = {
     "resistances": ("Elemental resistances", ("res_fire", "res_wind", "res_ice", "res_star")),
     "weapon_resistances": ("Weapon resistances", ("wres_fist", "wres_sword", "wres_spear", "wres_bow", "wres_gun",
                                                   "wres_axe", "wres_staff", "wres_monster")),
+    # OUTFITSKILL1: the outfit's own learnset (skill + level learned, packed to the front; learn_count follows).  The
+    # game grants the learnset of the row worn; d5lib.skillgate hides the skills only an outfit owns while another
+    # class of the character is worn (the skill list entry, with its level and EXP, is never removed).
+    "skills": ("Learned skills", tuple(f"learn{k}_{x}" for k in range(1, 17) for x in ("skill", "level"))),
 }
 
 # what a switch to the outfit does with each group in game (shown in the GUI; OUTFITOWN1 research, OUTFITOWN2 switch
@@ -171,6 +176,12 @@ OWN_TIMING = {
     "overload": "Changes as soon as the unit switches outfit: the game reads a unit's Overload from the class row "
                 "it currently wears every time (0x14015DBF0, the game's Overload sites all go through it), so no "
                 "value is copied into the unit and switching back gives the character's Overload again.",
+    "skills": ("The unit learns this outfit's skills while it wears the outfit (at the switch, when it has reached "
+               "the level given). A skill only this outfit has can be used only while it is worn: in another outfit "
+               "or as the character it is left out of the battle Skill menu and the AI's choices, but the unit keeps "
+               "it with its level and EXP, so switching back gives it back as it was (the status Skills screen "
+               "still lists it). The character's own skills, spells, weapon skills and Magichange are never "
+               "hidden."),
 }
 
 
@@ -607,6 +618,12 @@ def _finalize(ctx):
         from . import identitypatch
         records, _, bases, _, _ = _groups(pairs, {}, rows)
         exe = identitypatch.patch(exe, identitypatch.class_map(records, bases), log=ctx.log)
+        # OUTFITSKILL1: an outfit's own skills are usable only while it is worn (nothing is built without them)
+        own_fields = {int(k): v for k, v in getattr(ctx, "_outfit_own_fields", {}).items()}
+        if any("skills" in (g or {}) for g in own_fields.values()):
+            from . import skillgate
+            magic = {int(r["id"]): r for r in database.load_table("magic.dat", ctx.get(MAGIC)).rows}
+            exe = skillgate.patch(exe, skillgate.hidden_pairs(records, bases, rows, own_fields, magic), log=ctx.log)
     # own animation blocks numbered 10000+ would be drawn at the portraits' 0.67 size
     from . import scalepatch
     own_all = set(getattr(ctx, "_outfit_own", set())) | class_sprites | {m for n in filled for m in (n, n + 1)}
@@ -689,6 +706,8 @@ def _follow_base(rows, pairs, own_voice=(), own_fields=None):
         keep |= set(values)
         if "evilities" in own:
             keep.add("evility_count")
+        if "skills" in own:
+            keep.add("learn_count")
         changed = False
         for f in A.keys():
             if f not in keep and A[f] != B[f]:
@@ -709,6 +728,19 @@ def _follow_base(rows, pairs, own_voice=(), own_fields=None):
             cnt = sum(1 for v in evs if v)
             if B["evility_count"] != cnt:
                 B.set("evility_count", cnt)
+                changed = True
+        if "skills" in own:
+            # OUTFITSKILL1: the game reads learn1..learn_count: own skills are packed to the front, the count follows
+            pairs_ = [(B[f"learn{k}_skill"], B[f"learn{k}_level"]) for k in range(1, 17) if B[f"learn{k}_skill"]]
+            pairs_ += [(0, 0)] * (16 - len(pairs_))
+            for k, (sk, lv) in enumerate(pairs_, 1):
+                for f, v in ((f"learn{k}_skill", sk), (f"learn{k}_level", lv)):
+                    if B[f] != v:
+                        B.set(f, v)
+                        changed = True
+            cnt = sum(1 for sk, _ in pairs_ if sk)
+            if B["learn_count"] != cnt:
+                B.set("learn_count", cnt)
                 changed = True
         n += changed
     return n

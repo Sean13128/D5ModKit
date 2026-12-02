@@ -119,7 +119,7 @@ class DialogTests(unittest.TestCase):
     def dialog(self):
         from unittest.mock import patch
         from d5gui import outfitown
-        with patch.object(outfitown, "table_names", lambda svc, m: {0: "0: (none)", 101: "101: A", 333: "333: B"}):
+        with patch("d5gui.pages.characters.table_names", lambda svc, m: {0: "0: (none)", 101: "101: A", 333: "333: B"}):
             return outfitown.OwnFieldsDialog(self.svc, self.mod, 10, 470, "Hero", "Swimsuit")
 
     def test_untouched_dialog_saves_nothing(self):
