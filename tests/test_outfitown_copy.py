@@ -21,7 +21,8 @@ class Row(dict):
 def _row(cid, k):
     r = Row({f: 0 for f in FIELDS})
     r.update(id=cid, **{f"base_{s}": 10 * k for s in outfitown.STATS}, MOV=k, JMP=k, res_fire=-k,
-             mastery_sword=40 * k, mastery_gun=k, evility1=k, evility2=0)
+             mastery_sword=40 * k, mastery_gun=k, evility1=k, evility2=0, overload_id=k, learn1_skill=k,
+             learn1_level=5 * k)
     return r
 
 
@@ -74,6 +75,8 @@ def test_copy_fills_and_ticks_every_group(dlg):
     assert v["movement"]["MOV"] == 2 and v["resistances"]["res_fire"] == -2
     assert v["evilities"]["evility1"] == 2
     assert v["weapon_mastery"]["mastery_sword"] == 80 and v["weapon_mastery"]["mastery_gun"] == 2
+    assert v["overload"] == {"overload_id": 2}
+    assert v["skills"]["learn1_skill"] == 2 and v["skills"]["learn1_level"] == 10
     dlg.groups["aptitudes"].setChecked(False)          # unticked: follows the character again
     assert "aptitudes" not in dlg.values()
 

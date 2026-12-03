@@ -135,6 +135,7 @@ def set_own_voice(mod, slots):
 # OUTFITOWN1: field groups an outfit may keep values of its own for (`outfits.json` `own_fields`), instead of following
 # its character's row.  {group: (label, char.dat fields)}; the order is the GUI's.
 _STATS = ("HP", "SP", "ATK", "DEF", "INT", "RES", "HIT", "SPD")
+LEARN_SLOTS = 16          # char.dat learn1..learn16 (skill id, level), learn_count = slots used
 OWN_GROUPS = {
     "evilities": ("Evilities", tuple(dbpatch.EVILITIES)),
     "base_stats": ("Base stats", tuple(f"base_{s}" for s in _STATS)),
@@ -146,6 +147,10 @@ OWN_GROUPS = {
     "resistances": ("Elemental resistances", ("res_fire", "res_wind", "res_ice", "res_star")),
     "weapon_resistances": ("Weapon resistances", ("wres_fist", "wres_sword", "wres_spear", "wres_bow", "wres_gun",
                                                   "wres_axe", "wres_staff", "wres_monster")),
+    # OUTFITSET1: the outfit's own Overload and learned skills (skill and level pairs, in the GUI's order)
+    "overload": ("Overload", ("overload_id",)),
+    "skills": ("Learned skills", tuple(f for k in range(1, LEARN_SLOTS + 1)
+                                       for f in (f"learn{k}_skill", f"learn{k}_level"))),
 }
 
 # what a switch to the outfit does with each group in game (shown in the GUI; OUTFITOWN1 research, OUTFITOWN2 switch
@@ -165,6 +170,12 @@ OWN_TIMING = {
     "resistances": _SWITCH,
     "weapon_resistances": "Changes as soon as the unit switches outfit (the game reads it from the outfit every "
                           "time damage is worked out).",
+    "overload": ("Changes as soon as the unit switches outfit: the game reads a unit's Overload from the row of the "
+                 "outfit it wears, and switching back gives the character's Overload back."),
+    "skills": ("The unit learns the outfit's skills the way it learns any character's: while it wears the outfit, "
+               "the next time the game refreshes the unit (changing equipment, for one) it learns each skill whose "
+               "level it has reached. Learned skills stay when it switches back, as they do in the game "
+               "(a learn list only adds skills)."),
 }
 
 
@@ -641,7 +652,8 @@ def _follow_base(rows, pairs, own_voice=(), own_fields=None):
     -- so a change to the character applies whatever it wears.  Its own: the look (sprite, colour id) and, for a
     humanoid outfit of a monster-type character, the body fields it got from its humanoid template; its voice_id
     ONLY when its pack declares it in `own_voice` (a source costume with its own voice bank); and the field groups
-    its pack gives values for in `own_fields` (OUTFITOWN1: own evilities, stats, weapon mastery ...).
+    its pack gives values for in `own_fields` (OUTFITOWN1: own evilities, stats, weapon mastery ...; OUTFITSET1: own
+    Overload, own learned skills).
     -> rows changed"""
     own_fields = own_fields or {}
     n = 0
@@ -660,6 +672,8 @@ def _follow_base(rows, pairs, own_voice=(), own_fields=None):
         keep |= set(values)
         if "evilities" in own:
             keep.add("evility_count")
+        if "skills" in own:
+            keep.add("learn_count")
         changed = False
         for f in A.keys():
             if f not in keep and A[f] != B[f]:
@@ -680,6 +694,20 @@ def _follow_base(rows, pairs, own_voice=(), own_fields=None):
             cnt = sum(1 for v in evs if v)
             if B["evility_count"] != cnt:
                 B.set("evility_count", cnt)
+                changed = True
+        if "skills" in own:
+            # learn1..learn_count are read: own skills (with their levels) are packed to the front, the count follows
+            ks = range(1, LEARN_SLOTS + 1)
+            pairs_ = [(B[f"learn{k}_skill"], B[f"learn{k}_level"]) for k in ks if B[f"learn{k}_skill"]]
+            pairs_ += [(0, 0)] * (LEARN_SLOTS - len(pairs_))
+            for k, (sk, lv) in zip(ks, pairs_):
+                for f, v in ((f"learn{k}_skill", sk), (f"learn{k}_level", lv)):
+                    if B[f] != v:
+                        B.set(f, v)
+                        changed = True
+            cnt = sum(1 for sk, _ in pairs_ if sk)
+            if B["learn_count"] != cnt:
+                B.set("learn_count", cnt)
                 changed = True
         n += changed
     return n

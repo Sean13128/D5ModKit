@@ -200,8 +200,8 @@ BUTTON_TIPS = {
     "replace": "Convert a new sprite sheet into the selected outfit's sprite (the old sprite is replaced; face and "
                "cut-in stay).",
     "rename": "Change the name shown in the in-game Outfit list.",
-    "own_values": "Give the outfit its own evilities, base stats, aptitudes, weapon mastery, movement or "
-                  "resistances. Groups you don't tick keep following the character.",
+    "own_values": "Give the outfit its own evilities, base stats, aptitudes, weapon mastery, movement, "
+                  "resistances, Overload or learned skills. Groups you don't tick keep following the character.",
     "face": "Set the square face picture (status panel, Status screen, battle, character list).",
     "cutin": "Set the tall cut-in portrait (special attacks, Status screen). White backgrounds are removed.",
     "fix_cutin": "Choose what of the cut-in portrait is see-through: click a white area or paint (left: transparent, "
@@ -398,7 +398,7 @@ class OutfitsPage(QWidget):
                             ("🖼 Set cut-in portrait…", self.cutin, "cutin"),
                             ("🧽 Fix cut-in background…", self.fix_cutin, "fix_cutin"),
                             ("Replace outfit sprite from sheet…", self.replace, "replace"), None,
-                            ("⚔ Own evilities, stats & weapons…", self.own_values, "own_values")]),
+                            ("⚔ Own stats, evilities, Overload & skills…", self.own_values, "own_values")]),
                 ("Colors ▾", [("🖌 Edit parts (part painter)…", self.paint_parts, "paint_parts"),
                               ("🎨 Edit outfit colors (Sprites & Colors)", self.edit, "edit"),
                               ("🔄 Re-derive color presets from the character", self.presets, "presets"), None,

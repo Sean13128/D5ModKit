@@ -17,14 +17,15 @@ class Row(dict):
 def char_row(cid, **kw):
     r = {f: 0 for g in outfits.OWN_GROUPS.values() for f in g[1]}
     r.update(id=cid, sprite_id=cid, color_id=cid, body_type=0, voice_id=0, evility_count=0, name_EN=f"row{cid}",
-             learn1_skill=0)
+             learn1_skill=0, learn_count=0)
     r.update(kw)
     return Row(r)
 
 
 def rows():
     base = char_row(10, base_HP=50, apt_HP=110, mastery_sword=20, mastery_gun=5, evility1=101, evility2=102,
-                    evility_count=2, MOV=5, res_fire=10, learn1_skill=7)
+                    evility_count=2, MOV=5, res_fire=10, learn1_skill=7, learn1_level=1, learn2_skill=8,
+                    learn2_level=30, learn_count=2, overload_id=5)
     a = char_row(470, sprite_id=14600, color_id=470)
     b = char_row(480, sprite_id=14610, color_id=480)
     return {10: base, 470: a, 480: b}
@@ -55,6 +56,31 @@ class FollowTests(unittest.TestCase):
         r = rows()
         outfits._follow_base(r, [[10, 470]], (), {470: {"base_stats": {"base_HP": 99}}})
         self.assertEqual((r[470]["base_HP"], r[470]["base_ATK"]), (99, 0))
+
+    def test_own_overload_and_skills(self):
+        """OUTFITSET1: own Overload kept; own skills packed to the front with their levels, learn_count follows"""
+        r = rows()
+        own = {470: {"overload": {"overload_id": 107},
+                     "skills": {"learn1_skill": 0, "learn1_level": 0, "learn2_skill": 9001, "learn2_level": 12,
+                                "learn3_skill": 1401, "learn3_level": 40}}}
+        outfits._follow_base(r, [[10, 470], [10, 480]], (), own)
+        a, b = r[470], r[480]
+        self.assertEqual(a["overload_id"], 107)
+        self.assertEqual([(a[f"learn{k}_skill"], a[f"learn{k}_level"]) for k in (1, 2, 3)],
+                         [(9001, 12), (1401, 40), (0, 0)])
+        self.assertEqual(a["learn_count"], 2)
+        self.assertEqual(a["base_HP"], 50)                                      # the rest follows
+        self.assertEqual((b["overload_id"], b["learn1_skill"], b["learn2_level"], b["learn_count"]), (5, 7, 30, 2))
+
+    def test_overload_alone_leaves_skills_following(self):
+        r = rows()
+        outfits._follow_base(r, [[10, 470]], (), {470: {"overload": {"overload_id": 0}}})
+        self.assertEqual((r[470]["overload_id"], r[470]["learn2_skill"], r[470]["learn_count"]), (0, 8, 2))
+
+    def test_new_groups_need_no_switch_code(self):
+        from d5lib import outfitapply
+        self.assertEqual(outfitapply.masks({470: {"overload": {"overload_id": 1}, "skills": {"learn1_skill": 1}}}),
+                         {})
 
     def test_every_group_field_exists_in_char_dat(self):
         names = {f.name for f in database.get_schema("char.dat").fields}
@@ -145,3 +171,21 @@ class DialogTests(unittest.TestCase):
         self.assertEqual(d2.widgets["evility2"][1].value(), 333)
         from d5gui import outfitown
         self.assertEqual(outfitown.summary(self.mod, 470), "own evilities, own weapon mastery")
+
+    def test_overload_and_skills_pickers_save(self):
+        d = self.dialog()
+        self.assertEqual(d.widgets["overload_id"][1].value(), 5)            # starts from the character
+        self.assertEqual(d.widgets["learn2_level"][1].value(), 30)
+        d.groups["overload"].setChecked(True)
+        d.widgets["overload_id"][1].set_value(333)
+        d.groups["skills"].setChecked(True)
+        d.widgets["learn3_skill"][1].set_value(101)
+        d.widgets["learn3_level"][1].setValue(77)
+        kept = d.save()
+        self.assertEqual(kept["overload"], {"overload_id": 333})
+        self.assertEqual((kept["skills"]["learn1_skill"], kept["skills"]["learn3_skill"],
+                          kept["skills"]["learn3_level"]), (7, 101, 77))
+        self.assertEqual(len(kept["skills"]), 2 * outfits.LEARN_SLOTS)
+        d2 = self.dialog()
+        self.assertTrue(d2.groups["skills"].isChecked())
+        self.assertEqual(d2.widgets["learn3_level"][1].value(), 77)

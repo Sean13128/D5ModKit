@@ -1,8 +1,8 @@
-"""Outfits › Edit › Own evilities, stats & weapons… (OUTFITOWN1).
+"""Outfits › Edit › Own values: evilities, stats, Overload, skills… (OUTFITOWN1, OUTFITSET1).
 
 An outfit is its character in other clothes: by default its char.dat row follows the character's (outfits._follow_base),
 so a mod that changes the character changes every outfit.  Here a group (evilities, base stats, aptitudes, weapon
-mastery, movement, resistances) can be given values of the outfit's own instead; they are stored in the outfit pack's
+mastery, movement, resistances, Overload, learned skills) can be given values of the outfit's own instead; they are stored in the outfit pack's
 outfits.json (`own_fields`) and applied at install.  An unticked group keeps following the character."""
 from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import (QDialog, QDialogButtonBox, QGridLayout, QGroupBox, QHBoxLayout, QLabel, QPushButton,
@@ -24,7 +24,10 @@ FIELD_LABEL = {**{f"base_{s}": s for s in STATS}, **{f"apt_{s}": f"{s} %" for s 
 FIELD_HELP = {**{f"base_{s}": f"{HELP[s]}\n\n{HELP['base']}" for s in STATS},
               **{f"apt_{s}": f"{HELP[s]}\n\n{HELP['apt']}" for s in STATS},
               **{f: HELP[f] for f in ("MOV", "JMP", "counter", "throw", "crit")},
-              **{f"res_{e}": HELP["res"] for e in ("fire", "wind", "ice", "star")}}
+              **{f"res_{e}": HELP["res"] for e in ("fire", "wind", "ice", "star")},
+              "overload_id": HELP["overload_id"]}
+# tables the pickers of a group list (the other groups are numbers)
+PICKS = {"evilities": "Skill.dat", "overload": "OverlordSkill.dat", "skills": "magic.dat"}
 
 
 def _row(svc, cid):
@@ -73,7 +76,17 @@ class OwnFieldsDialog(QDialog):
         inner = QWidget()
         il = QVBoxLayout(inner)
         self.groups, self.widgets = {}, {}
-        evil = None
+        choices = {}
+
+        def picker(gname, v):
+            if gname not in choices:
+                member = PICKS[gname]
+                choices[gname] = sorted(table_names(svc, member).items())
+                set_choice_tips(choices[gname], svc.ref_tooltips(member))
+            w = SearchCombo(choices[gname])
+            w.setMinimumWidth(150)
+            w.set_value(v)
+            return w
         for gname, (label, fields) in outfits.OWN_GROUPS.items():
             box = QGroupBox(f"Own {label.lower()}")
             box.setCheckable(True)
@@ -90,20 +103,30 @@ class OwnFieldsDialog(QDialog):
                 grid.addWidget(t, 0, 0, 1, 8)
                 row0 = 1
             have = saved.get(gname, {})
-            cols = 2 if gname == "evilities" else 4
+            cols = 2 if gname in ("evilities", "skills") else 4
             for c in range(cols):
                 grid.setColumnStretch(2 * c + 1, 1)
             for i, f in enumerate(fields):
                 v = int(have.get(f, base_row[f]))
                 if gname == "evilities":
-                    if evil is None:
-                        evil = sorted(table_names(svc, "Skill.dat").items())
-                        set_choice_tips(evil, svc.ref_tooltips("Skill.dat"))
-                    w = SearchCombo(evil)
-                    w.setMinimumWidth(150)
-                    w.set_value(v)
+                    w = picker(gname, v)
                     w.setToolTip(HELP["evility"])
                     lab = f"Evility {i + 1}"
+                elif gname == "overload":
+                    w = picker(gname, v)
+                    w.setToolTip(HELP["overload_id"])
+                    lab = "Overload"
+                elif gname == "skills" and f.endswith("_skill"):
+                    w = picker(gname, v)
+                    w.setToolTip(HELP["learn"])
+                    lab = f"Skill {i // 2 + 1}"
+                elif gname == "skills":
+                    w = QSpinBox()
+                    w.setRange(0, 9999)
+                    w.setPrefix("Lv ")
+                    w.setValue(v)
+                    w.setToolTip("Level at which the skill is learned")
+                    lab = "learned at"
                 elif gname == "weapon_mastery":
                     w = QComboBox()
                     for t, rv in RANKS:
@@ -139,7 +162,7 @@ class OwnFieldsDialog(QDialog):
         lay.addWidget(bb)
 
     def _set(self, gname, w, v):
-        if gname == "evilities":
+        if isinstance(w, SearchCombo):
             w.set_value(v)
         elif gname == "weapon_mastery":
             w.setCurrentIndex(w.findData(next(rv for _t, rv in RANKS if rank_of(rv) == rank_of(v))))
@@ -159,7 +182,7 @@ class OwnFieldsDialog(QDialog):
         return True
 
     def _value(self, gname, w):
-        if gname == "evilities":
+        if isinstance(w, SearchCombo):
             return int(w.value() or 0)
         if gname == "weapon_mastery":
             band, raw = int(w.currentData()), int(w.property("raw") or 0)
