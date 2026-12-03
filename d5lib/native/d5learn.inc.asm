@@ -44,6 +44,14 @@
 //   section data (`lc_fn_put` / `lc_fn_clear`) so the store's hash, probe and capacity live in exactly one
 //   place (here) and the C side cannot drift from it.
 //
+// RELOCATION (1.6.6)
+//   lc_pkey, lc_pmax, lc_savedir, lc_fn_put and lc_fn_clear are plain 64-bit addresses for an image loaded at
+//   its preferred base 0x140000000.  The exe's .reloc table does not cover them, so when Windows loads the
+//   game elsewhere (mandatory ASLR, "Force randomization for images") they would point at nothing.  Every
+//   reader therefore adds the load delta first: `lea reg, [rip + lc_put]` (where lc_put is now) minus
+//   `lc_fn_put` (where it was assembled).  The delta is 0 at the preferred base, so nothing changes there.
+//   The runtime (d5learn.inc.c, lc_va) does the same.  docs/WINDOWS.md section 2 has the history.
+
 // ENDPOINTS
 //   lc_get (rcx = unit record, edx = evility id)          -> rax low byte 1/0, the native answer's shape
 //      entered by `call` at every static call site of FUN_14015e630 (20 sites).  It calls the original first:
@@ -178,9 +186,12 @@ lc_verify:
     push rcx
     push rdx
     mov eax, 2
+    lea r11, [rip + lc_put]             // load delta: where lc_put is now minus where it was assembled
+    sub r11, qword ptr [rip + lc_fn_put] // (0 at the preferred base; see RELOCATION above)
     mov r8, qword ptr [rip + lc_pmax]
     test r8, r8
     jz lc_vf_bad
+    add r8, r11
     movzx r9d, word ptr [r8]
     inc r9d                             // live row count
     mov r10d, dword ptr [rip + lc_base_count]
@@ -189,6 +200,7 @@ lc_verify:
     mov r8, qword ptr [rip + lc_pkey]
     test r8, r8
     jz lc_vf_bad
+    add r8, r11
     mov r8, qword ptr [r8]              // the live key array itself
     test r8, r8
     jz lc_vf_bad
@@ -217,15 +229,19 @@ lc_vf_exit:
 // lc_position: the game's own lower-bound search over the live key array (edx = id -> eax = position/-1)
 lc_position:
     mov r11d, 0xE80004
+    lea r10, [rip + lc_put]             // load delta (see RELOCATION above)
+    sub r10, qword ptr [rip + lc_fn_put]
     mov r8, qword ptr [rip + lc_pkey]
     test r8, r8
     jz lc_ps_none
+    add r8, r10
     mov r8, qword ptr [r8]
     test r8, r8
     jz lc_ps_none
     mov r9, qword ptr [rip + lc_pmax]
     test r9, r9
     jz lc_ps_none
+    add r9, r10
     movzx r9d, word ptr [r9]            // max index (signed search over 0..max)
     xor r10d, r10d                      // lo
     mov r11d, r9d                       // hi

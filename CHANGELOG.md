@@ -1,5 +1,12 @@
 # D5 Mod Kit — changes
 
+## Unreleased (1.6.6)
+
+* **Fixed: the save/load crash came back on Windows with "Force randomization for images" turned on** (Windows
+  Security › Exploit protection, off by default). The kit's code in the game program now works wherever Windows
+  loads the game, so that setting no longer has to be turned off. Install once after updating. Not run on a
+  Windows machine: checked offline by running the kit's code at a random address (`docs/WINDOWS.md` section 3).
+
 ## 1.6.5 (2026-12-01)
 
 * **Outfits › Own values: Copy values from another character.** Search for any character and press **Copy**:

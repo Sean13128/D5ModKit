@@ -141,10 +141,12 @@ int main(int argc, char **argv) {
         fprintf(stderr, "no section found\n");
         return 3;
     }
-    /* the game addresses the section carries, repointed at this test's fixtures */
-    *(unsigned long long *)(g_lc + LC_O_PKEY) = (unsigned long long)(uintptr_t)&g_keys;
-    *(unsigned long long *)(g_lc + LC_O_PMAX) = (unsigned long long)(uintptr_t)&g_max;
-    *(unsigned long long *)(g_lc + LC_O_SAVEDIR) = (unsigned long long)(uintptr_t)g_savedir;
+    /* the game addresses the section carries, repointed at this test's fixtures.  They are stored the way the
+     * exe stores them, as addresses for an image at the preferred base 0x140000000; this synthetic image sits
+     * wherever calloc put it, so the runtime's lc_va() has to rebase every one of them (mandatory ASLR). */
+    *(unsigned long long *)(g_lc + LC_O_PKEY) = (unsigned long long)(uintptr_t)&g_keys - g_lc_delta;
+    *(unsigned long long *)(g_lc + LC_O_PMAX) = (unsigned long long)(uintptr_t)&g_max - g_lc_delta;
+    *(unsigned long long *)(g_lc + LC_O_SAVEDIR) = (unsigned long long)(uintptr_t)g_savedir - g_lc_delta;
     /* host stand-ins for the two x86 routines the section publishes (see above) */
     host_cap = lcu(LC_O_CAP);
     host_mask = host_cap - 1;

@@ -141,6 +141,17 @@ static unsigned int lcuv(long long off) { return *(volatile unsigned int *)(g_lc
 static void lcuset(long long off, unsigned int v) { *(unsigned int *)(g_lc + off) = v; }
 static unsigned long long lcu64(long long off) { return *(unsigned long long *)(g_lc + off); }
 
+/* The section's address fields (key array, max index, save folder, lc_put, lc_clear) are assembled for the
+ * preferred base 0x140000000 and no .reloc entry covers them.  Windows can still load the game elsewhere
+ * (mandatory ASLR), so every one is read through lc_va(): it adds how far the image actually moved, which is
+ * 0 at the preferred base.  d5learn.inc.asm does the same (RELOCATION); docs/WINDOWS.md section 2. */
+#define LC_PREFERRED_BASE 0x140000000ull
+static unsigned long long g_lc_delta;        /* loaded image base - LC_PREFERRED_BASE */
+static unsigned long long lc_va(long long off) {
+    unsigned long long v = lcu64(off);
+    return v ? v + g_lc_delta : 0;
+}
+
 /* --------------------------------------------------------------------------------------------- init */
 static void learn_init(void) {
     unsigned char *image;
@@ -153,6 +164,7 @@ static void learn_init(void) {
     g_lc_looked = 1;
     image = LC_IMAGE();
     if (!image) return;
+    g_lc_delta = (unsigned long long)(uintptr_t)image - LC_PREFERRED_BASE;
     dos = (LC_DOS *)image;
     if (dos->e_magic != 0x5A4D) return;
     nt = (LC_NT *)(image + dos->e_lfanew);
@@ -185,8 +197,11 @@ static void learn_init(void) {
                 g_lc_prefix = LC_A16(LC_O_PREFIX);
                 g_lc_store = LC_A16(g_lc_prefix + 4ull * base_count);
                 g_lc_ev = LC_A16(g_lc_store + 16ull * lcu(LC_O_CAP));
-                g_lc_put = (lc_fn2_t)(void *)lcu64(LC_O_FN_PUT);
-                g_lc_clear = (lc_fn0_t)(void *)lcu64(LC_O_FN_CLEAR);
+                g_lc_put = (lc_fn2_t)(void *)(uintptr_t)lc_va(LC_O_FN_PUT);
+                g_lc_clear = (lc_fn0_t)(void *)(uintptr_t)lc_va(LC_O_FN_CLEAR);
+                if (g_lc_delta)
+                    logf_("learn: the game is not at its preferred base (moved by %+lld bytes): "
+                          "the section's addresses are rebased", (long long)g_lc_delta);
                 if (!g_lc_put || !g_lc_clear)
                     logf_("learn: WARNING the section publishes no store entry points: a load cannot be applied");
                 logf_("learn: .d5lc found (table %u rows base, %u slots, %u live, generation %08x)",
@@ -681,7 +696,7 @@ static int lc_file_exists(const char *path) {
 
 /* the same guard the wrappers use, decided here so nothing is written for a table we cannot interpret */
 static int learn_guard_ok(void) {
-    unsigned long long pkey = lcu64(LC_O_PKEY), pmax = lcu64(LC_O_PMAX);
+    unsigned long long pkey = lc_va(LC_O_PKEY), pmax = lc_va(LC_O_PMAX);
     unsigned int *keys;
     unsigned int base_count = lcu(LC_O_BASE_COUNT), i;
     unsigned int *prefix = (unsigned int *)(g_lc + g_lc_prefix);
@@ -698,7 +713,7 @@ static int learn_guard_ok(void) {
 
 /* the live table position of an id, or -1 (mirrors lc_position in d5learn.inc.asm) */
 static int learn_position(unsigned int id) {
-    unsigned long long pkey = lcu64(LC_O_PKEY), pmax = lcu64(LC_O_PMAX);
+    unsigned long long pkey = lc_va(LC_O_PKEY), pmax = lc_va(LC_O_PMAX);
     unsigned int *keys;
     int lo = 0, hi;
     if (!pkey || !pmax) return -1;
@@ -768,7 +783,7 @@ static int lc_is_slot_file(const unsigned char *raw, size_t size) {
 static void learn_on_save(unsigned int slot) {
     int npairs = 0, i, n;
     char save[LC_MAX_PATH], sidecar[LC_MAX_PATH + 32], prev[LC_MAX_PATH + 48], tmp[LC_MAX_PATH + 48];
-    const char *dir = (const char *)(uintptr_t)lcu64(LC_O_SAVEDIR);
+    const char *dir = (const char *)(uintptr_t)lc_va(LC_O_SAVEDIR);
     unsigned char *raw = NULL;
     size_t size = 0;
     char sha[65];
@@ -812,7 +827,7 @@ static void learn_on_save(unsigned int slot) {
         logf_("learn: out of memory reading the store: no companion for %s", save);
         return;
     }
-    rows = (unsigned int)(*(unsigned short *)(uintptr_t)lcu64(LC_O_PMAX)) + 1;
+    rows = (unsigned int)(*(unsigned short *)(uintptr_t)lc_va(LC_O_PMAX)) + 1;
     if (!npairs && !lc_file_exists(sidecar)) {
         free(pairs);
         logf_("learn: save %s written, nothing beyond the bitmap to carry", save);
@@ -926,7 +941,7 @@ static const char *lc_keep_rejected(const char *sidecar, const char *rejected) {
 
 static void learn_on_load(int slot, int ok) {
     char save[LC_MAX_PATH], sidecar[LC_MAX_PATH + 32], rejected[LC_MAX_PATH + 48];
-    const char *dir = (const char *)(uintptr_t)lcu64(LC_O_SAVEDIR);
+    const char *dir = (const char *)(uintptr_t)lc_va(LC_O_SAVEDIR);
     int n;
     unsigned char *raw = NULL, *text = NULL;
     size_t size = 0, tsize = 0;

@@ -1,8 +1,8 @@
 # Windows: what differs from where the kit is developed
 
 The kit is developed on macOS with Disgaea 5 under Proton/Wine. Most players run it on native Windows 10/11.
-Two failures reached players in 1.6.0 to 1.6.3 because Windows behaves differently from Wine. Both were fixed
-without access to a Windows machine: players reported them on Discord, the causes were proved offline and the
+Two failures reached players in 1.6.0 to 1.6.3 because Windows behaves differently from Wine, and one setting
+kept the second open until 1.6.6. All were fixed without access to a Windows machine: players reported them on Discord, the causes were proved offline and the
 fixes were checked offline. After 1.6.4 a player reported the kit working.
 
 When you change the installer or the kit's code inside the game program, check this list first.
@@ -63,16 +63,39 @@ does. Restore original game puts the original flags back, because the whole exe 
 `tests/test_fixed_base.py` checks that the flags go from `0x8160` to `0x8100`, including after a second feature
 grows the section.
 
-**Limit.** Windows Security › Exploit protection › "Force randomization for images" (mandatory ASLR, off by
-default) still relocates the exe and brings the crash back. Players who turned it on must turn it off for
-`disgaea5.exe`. The complete fix is to make the kit's code relocatable: emit DIR64 relocations for those
-pointers, or rebase them at runtime as `d5auto.c` does. That fix should be tested by loading the exe at a forced
-different base.
+**Limit (closed in 1.6.6).** Windows Security › Exploit protection › "Force randomization for images" (mandatory
+ASLR, off by default) relocates the exe even without DYNAMIC_BASE. Under 1.6.4 and 1.6.5 that brought the crash
+back for players who had turned it on.
+
+## 3. Mandatory ASLR still relocated the game — fixed in 1.6.6
+
+**Cause.** The same 5 unrelocated pointers as section 2. The fixed base only asks Windows for `0x140000000`;
+mandatory ASLR ignores the request.
+
+**Fix (1.6.6).** The kit's code is now relocatable on its own. Every reader of those pointers adds the load
+delta (where the image is minus where it was assembled), which is 0 at the preferred base:
+- `d5learn.inc.asm` (`lc_verify`, `lc_position`): `lea reg, [rip + lc_put]` minus the stored `lc_fn_put`.
+- `d5learn.inc.c`: `lc_va()` adds `image base - 0x140000000` to `lc_pkey`, `lc_pmax`, `lc_savedir`,
+  `lc_fn_put` and `lc_fn_clear`. The log says "not at its preferred base" when it rebases.
+
+The section layout and its version (3) are unchanged, so an older exe with a newer runtime, or the reverse, still
+works at the fixed base. `fixed_base` stays as a second line of defence. Install once after updating so the exe
+gets the new section.
+
+**Tests.** `tests/test_learned_relocated.py` runs the real assembled section in Unicorn with the game at a random
+high base and nothing mapped at the preferred-base addresses: the key-array search and the guard work, and the
+same test faults on the 1.6.5 code. The host harness in `tests/test_evcap3.py` (`evility/evcap3_host.c`) stores
+the pointers as preferred-base addresses in an image that never sits there, so every C path goes through
+`lc_va()`.
+
+**Not yet proved on Windows.** The 1.6.4 scan found no other unrelocated address in kit sections. Re-run that
+scan on a release build before relying on mandatory ASLR for new sections.
 
 ## Rules for new work
 
-- **Exe code:** any absolute game address in kit code works only because of the fixed base. Prefer RIP-relative
-  addressing. Never assume an exe built under Wine behaves the same under Windows' loader.
+- **Exe code:** prefer RIP-relative addressing. An absolute game address stored in kit code must be read with the
+  load delta added (`lc_va()` in C, `lea [rip + label]` minus the label's stored address in asm), or it breaks
+  under mandatory ASLR. Never assume an exe built under Wine behaves the same under Windows' loader.
 - **Files:** never replace, rename or delete a file the kit or the game may still hold open without releasing it
   first. Windows refuses where Wine allows it. Wrap replaces in `_replace_retrying`.
 - **Testing:** no native Windows machine is available. Simulate the Windows behaviour in a test (`os.name = "nt"`,
