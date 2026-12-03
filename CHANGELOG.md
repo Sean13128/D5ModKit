@@ -1,5 +1,14 @@
 # D5 Mod Kit — changes
 
+## Unreleased
+
+* **Outfits › Own values: Overload and learned skills.** The window (now *Own stats, evilities, Overload &
+  skills…*) has two more groups. **Own Overload**: the outfit gets an Overload of its own; a unit has it while it
+  wears the outfit and gets the character's back when it switches back. **Own learned skills**: up to 16 skills
+  with their learn levels; a unit wearing the outfit learns them as it learns any character's skills (at the next
+  refresh, once its level is reached) and keeps them afterwards, as the game always does with learned skills.
+  **Copy values from** fills these two as well, so an outfit can take an imported character's Overload and skills.
+
 ## 1.6.5 (2026-12-01)
 
 * **Outfits › Own values: Copy values from another character.** Search for any character and press **Copy**:

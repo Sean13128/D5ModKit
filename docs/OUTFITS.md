@@ -17,13 +17,22 @@ humanoid outfit of a monster-type character also its body fields and weapon mast
 row. A change any mod makes to the character -- stats, skills, evilities, Overload, names -- applies whatever outfit
 it wears (verified in game: Killia in a DRPG outfit got her new evility and skill). Before, outfit rows kept the
 values of the moment they were made.
-**Own values** (OUTFITOWN1, 2026-11-18; Outfits › Edit › *Own evilities, stats & weapons…*): an outfit can keep
+**Own values** (OUTFITOWN1, 2026-11-18; Outfits › Edit › *Own stats, evilities, Overload & skills…*): an outfit can keep
 values of its own for whole groups instead of following its character -- evilities, base stats, aptitudes, weapon
 mastery, movement (MOV/JMP/counter/throw/crit), elemental resistances, weapon resistances. **Copy values from** (1.6.5) at the top of that window fills every group with a searched character's
 values and ticks it. They are stored in
 `outfits.json` `own_fields` `{"<slot>": {"<group>": {"<char.dat field>": value}}}` (groups: `outfits.OWN_GROUPS`) and
 `_follow_base` writes them after following (own evilities are packed to the front, `evility_count` follows). An
 outfit without the key behaves exactly as before.
+
+**Own Overload and learned skills** (OUTFITSET1): two more groups in the same window. `overload` (`overload_id`)
+needs no switch code: the game reads a unit's Overload from the row of its current class (0x140160810 -> char.dat
++0xCC via 0x14015ce30, unless the unit's override +0x309c is set), so it changes with the outfit and back. Outfit
+rows are modded rows, so `unlockpatch` lifts the story lock on it. `skills` (`learn1..16_skill` / `_level`): own
+skills are packed to the front and `learn_count` follows. A learn list only grants (docs/IMPORT_GATES.md,
+`unit_stats_skills_refresh` 0x1401d4f30): a unit wearing the outfit learns its skills at the next unit refresh once
+its level reaches the learn level, and keeps them after switching back. Neither group has an `outfitapply` bit, so
+they build the same exe as before. Not yet checked in game (no game install in the build sandbox).
 
 What a switch does with them in game.  The game keeps its own copies of a class row's values in the unit record,
 filled when the unit is made (`unit_construct` 0x14021B510, `unit_init_stats` 0x140218590), ranks up (0x14021EEE0)
