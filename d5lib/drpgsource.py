@@ -273,6 +273,31 @@ def _custom_meta(root):
         return "", ""
 
 
+LAST_FILE = "last_unit.txt"          # the highest number ever handed out (kept when its sheets are deleted)
+
+
+def _last_custom():
+    try:
+        with open(os.path.join(CUSTOM_DIR, LAST_FILE), encoding="utf-8") as f:
+            return int(f.read().strip() or 0)
+    except (OSError, ValueError):
+        return 0
+
+
+def delete_custom(uid):
+    """delete hand-picked sheet set `uid` (state/drpg_custom/<uid>).  The game never reads these: a character or
+    outfit made from them keeps its own copy in its mod; only making another one from this set needs them.  Its
+    number is never handed out again (LAST_FILE), so nothing that remembers it can find other art under it."""
+    uid = int(uid)
+    root = os.path.join(CUSTOM_DIR, str(uid))
+    if uid < CUSTOM_FIRST or not os.path.isdir(root):
+        raise ValueError(f"{uid} is not one of your own sheet sets (state/drpg_custom)")
+    last = max(_last_custom(), uid)
+    with open(os.path.join(CUSTOM_DIR, LAST_FILE), "w", encoding="utf-8") as f:
+        f.write(str(last))
+    shutil.rmtree(root)
+
+
 def stage_custom(files, name="", extras=None):
     """four sheet files picked by hand ({sheet key: path}; extras {'icon'/'cutin': path}) -> (uid, root): copied
     under a unit number of their own so every builder finds them like a DRPG folder's unit"""
@@ -281,9 +306,7 @@ def stage_custom(files, name="", extras=None):
         raise ValueError("these sheets are missing: " + ", ".join(missing))
     os.makedirs(CUSTOM_DIR, exist_ok=True)
     taken = {int(d) for d in os.listdir(CUSTOM_DIR) if d.isdigit()}
-    uid = CUSTOM_FIRST
-    while uid in taken:
-        uid += 1
+    uid = max(taken | {_last_custom(), CUSTOM_FIRST - 1}) + 1     # never a deleted set's number again
     root = os.path.join(CUSTOM_DIR, str(uid))
     sub, dirs = LAYOUTS[0]
     for k, _, _, fname in SHEETS:

@@ -1,5 +1,21 @@
 # D5 Mod Kit — changes
 
+## 1.6.7 (2026-12-04)
+
+* **Disgaea RPG outfits for a character a mod adds** (for example a "Future Usalia" made with ✨ New character).
+  Outfits › New outfit › Disgaea RPG sprites used to refuse them. Now it asks which of the game's characters the
+  character **moves like** (the one picked when it was made; the kit preselects its best guess).
+* **Delete a custom voice.** In the custom voice editor (**🗑 Delete voice…**) or from the Voice box (**🗑 Delete a
+  custom voice…**, also for a voice no character uses). Its recordings go with it, and characters that used it get
+  the voice it was made from. Save, then Install.
+* **Delete your own Disgaea RPG sheets.** The unit picker's **🗑 Delete these sheets** removes a set you added with
+  *Use my own sheet files…* (`state\drpg_custom`). Characters and outfits made from it keep their own copy, and its
+  number is never given to new sheets.
+* **Voice situations explained.** The Situations… checkboxes show what each situation is for, and `docs/VOICES.md`
+  lists the evidence for each, from the game's own code where it was found: 15 is level up, 22 Netherworld talk,
+  23/25/27 particular conversations, 30 the talk of some units, and 34 (a byte the kit kept as it was) the
+  Netherworld menus. 16, 24, 26, 28 and 29 are still unknown.
+
 ## 1.6.6 (2026-12-03)
 
 * **Outfits can have an Overload of their own** (Outfits › Edit › *Own evilities, stats & weapons…*, group

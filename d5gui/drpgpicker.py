@@ -216,6 +216,12 @@ class DrpgPicker(QDialog):
                        "pick each file, the kit checks it and keeps a copy.")
         own.clicked.connect(self.own_sheets)
         brow.addWidget(own)
+        self.del_btn = QPushButton("🗑 Delete these sheets")
+        self.del_btn.setToolTip("Delete the selected set of your own sheets (state\\drpg_custom). The game never "
+                                "reads them: characters and outfits made from them keep their own copy.")
+        self.del_btn.clicked.connect(self.delete_sheets)
+        self.del_btn.setEnabled(False)
+        brow.addWidget(self.del_btn)
         brow.addStretch(1)
         self.bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
         self.bb.button(QDialogButtonBox.StandardButton.Ok).setText("Use this unit")
@@ -320,6 +326,7 @@ class DrpgPicker(QDialog):
             return
         u = self.units.get(it.data(Qt.ItemDataRole.UserRole))
         self.unit = u
+        self.del_btn.setEnabled(bool(u is not None and u.custom))
         self.name.setText(u.name or f"Unit {u.uid}")
         kind = {"unique": "Unique character", "generic": "Generic class", "unique monster": "Unique monster",
                 "generic monster": "Monster class", "monster": "Monster"}.get(u.group, "Unit")
@@ -402,6 +409,29 @@ class DrpgPicker(QDialog):
         for i in range(self.list.count()):
             if self.list.item(i).data(Qt.ItemDataRole.UserRole) == dlg.uid:
                 self.list.setCurrentRow(i)
+
+    def delete_sheets(self):
+        u = self.unit
+        if u is None or not u.custom:
+            return
+        ans = QMessageBox.question(
+            self, "Delete these sheets",
+            f"Delete your sheet set {u.uid} “{u.name or 'My sheets'}”?\n\nThe game never reads it: a character or "
+            "outfit you made from it keeps its own copy in its mod. You only need the set to make another one from "
+            "the same sheets. Its number is not reused.\n\nThis can't be undone.",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel, QMessageBox.StandardButton.Cancel)
+        if ans != QMessageBox.StandardButton.Yes:
+            return
+        try:
+            ds.delete_custom(u.uid)
+        except Exception as e:
+            QMessageBox.critical(self, "Delete these sheets", str(e))
+            return
+        self.ws.log(f"own DRPG sheet set {u.uid} deleted (state/drpg_custom)")
+        self.units = ds.scan(self.ws.settings.get(ds.SETTING) or None)
+        self.unit = None
+        self.del_btn.setEnabled(False)
+        self.fill()
 
     def done(self, r):
         if self._thumbs:

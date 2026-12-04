@@ -125,6 +125,11 @@ class VoiceBox(QGroupBox):
                                    "recordings (WAV; MP3 / OGG / FLAC with ffmpeg), add or remove lines.")
         self.custom_btn.clicked.connect(self._custom)
         row.addWidget(self.custom_btn)
+        self.delete_btn = QPushButton("🗑 Delete a custom voice…")
+        self.delete_btn.setToolTip("Delete one of your custom voices and its recordings. Characters that use it get "
+                                   "the voice it was made from.")
+        self.delete_btn.clicked.connect(self._delete)
+        row.addWidget(self.delete_btn)
         row.addStretch(1)
         lay.addLayout(row)
         self.note = QLabel()
@@ -268,9 +273,57 @@ class VoiceBox(QGroupBox):
         self.page.ws.log(f"custom voice {new} '{name}' made from voice {src} for {r['name_EN']}")
         self.edit(new, mod)
 
+    def _moved_off(self, vid, template):
+        """custom voice `vid` is gone: the characters that used it speak with `template` (unsaved, like any edit)"""
+        users = [x for x in self.page.table().rows if int(x["voice_id"]) == int(vid)]
+        for x in users:
+            x.set("voice_id", int(template))
+        if users:
+            self.page.svc.mark_dirty(CHAR)
+            self.page.status.setText("● unsaved changes")
+        self.page.ws.log(f"custom voice {vid} deleted; {len(users)} character row(s) moved to voice {template}"
+                         + (": press Save, then Install" if users else ". Install to apply"))
+        return users
+
+    def _delete(self):
+        from PyQt6.QtWidgets import QInputDialog
+        cust = self.vs.custom()
+        if not cust:
+            info_box(self, "Delete a custom voice", "The enabled mods have no custom voices.")
+            return
+        items = [f"{vid} · {v.get('name') or 'custom voice'} ({m.name})" for vid, (v, m) in sorted(cust.items())]
+        pick, ok = QInputDialog.getItem(self, "Delete a custom voice", "Custom voice to delete:", items, 0, False)
+        if not ok:
+            return
+        vid = int(pick.split(" ", 1)[0])
+        v, m = cust[vid]
+        t = int((v.get("template") or [0])[0])
+        users = [x for x in self.page.table().rows if int(x["voice_id"]) == vid]
+        ans = QMessageBox.question(
+            self, "Delete a custom voice",
+            f"Delete custom voice {vid} “{v.get('name') or 'custom voice'}” from '{m.name}', with all its "
+            f"recordings?\n\n" + (f"{len(users)} character row(s) use it; they get the voice it was made from "
+                                   f"({self.vs.catalog().label(t)}). Press Save, then Install.\n\n" if users
+                                   else "No character uses it. Install afterwards.\n\n") + "This can't be undone.",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel, QMessageBox.StandardButton.Cancel)
+        if ans != QMessageBox.StandardButton.Yes:
+            return
+        try:
+            t = voices.delete_voice(m, vid)
+        except Exception as e:
+            error_box(self, "Delete a custom voice", e)
+            return
+        self._moved_off(vid, t)
+        self.vs.changed()
+        self.combo.setModel(choice_model(self.vs.choices))
+        if self.page.row_index is not None:
+            self.load(self.page._row())
+
     def edit(self, vid, mod):
         dlg = VoiceEditor(self, self.vs, mod, vid)
         dlg.exec()
+        if dlg.deleted is not None:
+            self._moved_off(vid, dlg.deleted)
         self.vs.changed()
         self.combo.setModel(choice_model(self.vs.choices))
         self.load(self.page._row())
@@ -316,8 +369,10 @@ class SituationsDialog(QDialog):
         for c in range(voices.SITUATIONS):
             b = QCheckBox(str(c))
             b.setChecked(c in cats)
+            note = voices.SITUATION_NOTES.get(c, "")
+            b.setToolTip(note)
             if c not in usual:
-                b.setToolTip("not used by this kind of line in the game's voices")
+                b.setToolTip((note + "\n" if note else "") + "not used by this kind of line in the game's voices")
                 b.setStyleSheet("color: gray")
             self.boxes.append(b)
             g.addWidget(b, c // 9, c % 9)
@@ -397,7 +452,12 @@ class VoiceEditor(QDialog):
         bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel)
         bb.accepted.connect(self.save)
         bb.rejected.connect(self.reject)
+        delete = bb.addButton("🗑 Delete voice…", QDialogButtonBox.ButtonRole.DestructiveRole)
+        delete.setToolTip("Delete this custom voice and its recordings from the mod. Characters that use it get "
+                          "the voice it was made from.")
+        delete.clicked.connect(self.delete)
         lay.addWidget(bb)
+        self.deleted = None
         self._syncing = False
         self.fill()
 
@@ -581,6 +641,24 @@ class VoiceEditor(QDialog):
         voices.save(self.mod, self.data)
         self.vs.ws.log(f"custom voice {self.vid} '{self.voice['name']}' saved in '{self.mod.name}' "
                        f"({len(self.voice['lines'])} lines). Install to hear it in game.")
+        self.accept()
+
+    def delete(self):
+        t = (self.voice.get("template") or [0, 0])[0]
+        ans = QMessageBox.question(
+            self, "Delete custom voice",
+            f"Delete custom voice {self.vid} “{self.voice.get('name') or 'Custom voice'}” from '{self.mod.name}', with "
+            f"all its recordings?\n\nCharacters that use it get the voice it was made from "
+            f"({self.vs.catalog().label(int(t))}); press Save on the Characters page, then Install.\n\n"
+            "This can't be undone.",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel, QMessageBox.StandardButton.Cancel)
+        if ans != QMessageBox.StandardButton.Yes:
+            return
+        try:
+            self.deleted = voices.delete_voice(self.mod, self.vid)
+        except Exception as e:
+            error_box(self, "Delete custom voice", e)
+            return
         self.accept()
 
     def reject(self):

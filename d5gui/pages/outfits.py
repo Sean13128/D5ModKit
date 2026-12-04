@@ -266,6 +266,14 @@ class NewOutfitDialog(QDialog):
         self.drpg_note.setWordWrap(True)
         self.drpg_note.setObjectName("muted")
         f.addRow("", self.drpg_note)
+        # a character a mod adds (Future Usalia ...): its sprite is the mod's own, so the outfit needs the game
+        # character whose moves it copies -- the same 'Moves like' the character was made with
+        self.moves = SearchCombo(sorted((c, self._names.get(c, str(c))) for c in self.drpg_ok))
+        self.moves.setToolTip("A character a mod adds moves like one of the game's characters (the 'Moves like' "
+                              "chosen when it was made). The outfit gets that character's moves: pick the same one.")
+        self.moves_label = _tip_label("Moves like", self.moves.toolTip())
+        f.addRow(self.moves_label, self.moves)
+        self._modchars = {}
         f.addRow(self.sheet)
         f.addRow(self.copy)
         self.sheet_file = _FileRow("Sprite sheet", "Images (*.png)")
@@ -308,14 +316,44 @@ class NewOutfitDialog(QDialog):
         self.drpg_label.setEnabled(d)
         self.sheet_file.setEnabled(self.sheet.isChecked())
         base = self.char.value()
+        modchar = bool(d and base and self.mod_character(base))
+        self.moves.setVisible(modchar)
+        self.moves_label.setVisible(modchar)
         if not d:
             self.drpg_note.setText("")
+        elif modchar:
+            self.drpg_note.setText("A character a mod adds: choose below which of the game's characters it moves "
+                                   "like (the one picked when it was made). The kit picked its best guess.")
         elif base and base not in self.drpg_ok:
             self.drpg_note.setText("⚠ This character can't take Disgaea RPG sprites yet (the kit hasn't learned its "
                                    "poses). Characters that can: " + self._drpg_names() + ".")
         else:
             self.drpg_note.setText("The unit's face and cut-in are used when the folder has them; pictures chosen "
                                    "below replace them.")
+
+    def mod_character(self, base):
+        """True for a character a mod adds (cached; the 'Moves like' box preset with the kit's guess)"""
+        if base in self._modchars:
+            return self._modchars[base]
+        ok = False
+        ws = self.ws
+        mod = ws.active_mod if ws is not None else None
+        if mod is not None and base < 1000:
+            try:
+                ok = outfits.needs_template(ws.fs, mod, base)
+                if ok:
+                    g = outfits.guess_template(ws.fs, mod, base, self.drpg_ok)
+                    if g is not None:
+                        self.moves.set_value(g)
+            except Exception:
+                ok = False
+        self._modchars[base] = ok
+        return ok
+
+    def template(self):
+        """the 'Moves like' character for create_drpg_outfit, or None (a game character: its own moves)"""
+        base = self.char.value()
+        return self.moves.value() if base and self.mod_character(base) else None
 
     def _drpg_names(self):
         return ", ".join(sorted(self._names.get(c, str(c)) for c in self.drpg_ok))
@@ -334,7 +372,11 @@ class NewOutfitDialog(QDialog):
             QMessageBox.warning(self, "New outfit", "Choose a character.")
             return
         if self.drpg.isChecked():
-            if self.char.value() not in self.drpg_ok:
+            if self.mod_character(self.char.value()):
+                if not self.moves.value():
+                    QMessageBox.warning(self, "New outfit", "Choose which game character it moves like.")
+                    return
+            elif self.char.value() not in self.drpg_ok:
                 QMessageBox.warning(self, "New outfit", "This character can't take Disgaea RPG sprites yet. "
                                     "Characters that can: " + self._drpg_names() + ".")
                 return
@@ -652,6 +694,7 @@ class OutfitsPage(QWidget):
         base = dlg.char.value()
         seqs = dlg.seqs
         unit = dlg.drpg_unit if dlg.drpg.isChecked() else None
+        template = dlg.template() if unit is not None else None
         oname = dlg.name.text().strip() or "Outfit"
         face, mirror, cut = dlg.face_file.value(), dlg.mirror.isChecked(), dlg.cut_file.value()
         self.ws.log("Creating outfit… (the first time this reads the resident sprite pack, ~15 s)"
@@ -661,7 +704,8 @@ class OutfitsPage(QWidget):
             if unit is not None:
                 from d5lib import drpgsource
                 with drpgsource.using(self.ws.settings.get(drpgsource.SETTING)):
-                    r = outfits.create_drpg_outfit(self.ws.fs, mod, base, unit.uid, oname, log=self.ws.log)
+                    r = outfits.create_drpg_outfit(self.ws.fs, mod, base, unit.uid, oname, log=self.ws.log,
+                                                   template=template)
             else:
                 r = outfits.create_outfit(self.ws.fs, mod, base, seqs, log=self.ws.log, name=oname)
             if face:

@@ -17,6 +17,10 @@ Characters & Classes page → **Voice** box (below Sprite):
   * Lines you don't replace keep the original voice's audio — in English for the English dub and in Japanese for
     the Japanese one. Your recordings play in both.
 
+* **🗑 Delete voice…** (in the editor) or **🗑 Delete a custom voice…** (in the Voice box, for one no character
+  uses any more) deletes the custom voice and its recordings from its mod. Characters that used it get the voice
+  it was made from; press Save, then Install.
+
 Save the character (💾) and Install as usual.
 
 ## Personalities
@@ -35,7 +39,11 @@ that copies it for all three personalities — otherwise units of personality 2 
 | sound | file `%09d.vag` (line id) in pack `voice_en/%06d.dat` (group; `voice_jp/` for Japanese) of `Data/Sound_Voice/Sound_Voice_0.dat` |
 
 Line table row (48 bytes): u32 line id (= group × 1000 + n), u32 group, u16 volume (%), 34 × u8 situation flags at
-+0x0a, 4 bytes kept as they are (+0x2c). The game also looks rows up by id with a binary search (0x1400adf00), so the
++0x0a, 4 bytes kept as they are (+0x2c). The game reads the flag of situation *n* at row + 0x0a + *n* with no limit
+(`sound_voice_play_random_for_set` 0x1402277b0), so the first of the 4 kept bytes is situation **34**: it is 1 in
+almost every row of the game's table, and the Netherworld pause menu and dismiss screens play situation 34 of kind 0
+(0x14046d970, 0x140658cf0, 0x140479f60), i.e. any battle line. A custom voice keeps those bytes from the voice it
+copies (`tail`), so it answers there too. The game also looks rows up by id with a binary search (0x1400adf00), so the
 kit writes the table sorted by id.
 
 `Sound_Voice_0.dat` ('FAFULLFS', d5lib/fafs.py): header {magic, u32 count, u64 name table offset, u64 name table size,
@@ -74,3 +82,43 @@ All referenced locale files survive normal mod save/export. This is a mod-data
 API; locale authoring controls in the custom voice editor are not added here.
 
 Explicit locale records are validated before saving changes or pruning recordings. A declared fallback must name a present file even when both locales already have files; `file`/`src` cannot be mixed with `files`.
+
+## Situations
+
+What each situation is for, as far as it is known. **Game code** = a call in disgaea5.exe passes that number
+(decompiled; the situation is the second argument of `sound_voice_play_random_for_set` 0x1402277b0, and skill /
+event scripts pass `operand / 10000` through `unit_voice_play` 0x14018c650). **Recordings** = D5 stores there the
+clips that Disgaea RPG names by cue (docs/SOURCE_VOICES.md). Nothing here was checked by ear in the game, and no
+community write-up of these numbers was found (2026-12). The Situations… dialog shows the same notes as tooltips
+(`voices.SITUATION_NOTES`).
+
+| Situation | Kind | Evidence |
+|---:|---|---|
+| 0, 1, 2 | 0 (and 3) | recordings: attack shout, attack / skill shout, heavy attack |
+| 3 | 0 | recordings: spell cast; game code: the unit picked on the deploy screen (`deploy_select_s0_update`) |
+| 4 | 0 | recordings: spell cast; game code: a unit's turn (`turn_ctl_s3_update`), the caster of an attack spell |
+| 5, 7, 17 | 0 | recordings: taking a turn |
+| 6 | 0 | recordings: special skill shout |
+| 8, 9, 12 | 0 | recordings: healing (skill scripts: 9 heal on an ally, 8 support casts) |
+| 10 | 0 | recordings: lift |
+| 11 | 0 | game code: the throw (`throw_ctl_s0_update`) |
+| 13 | 0 | game code: a unit walking (`turn_unit_auto_walk_step`) |
+| 14 | 0 | recordings: joy |
+| 15 | 0 | game code: played for each unit right after its stats are recalculated with the level-up effect (`specials_fieldfx_tick` 0x1404a7be0): **level up** |
+| 16 | 0 | **not identified**: 647 rows carry it, but no call in the game code passes 16 (maybe a script) |
+| 18 | 0 | recordings: joy; game code: a successful steal (`forecast_steal_attempt` 0x14062bdb0). "Victory" is not traced |
+| 19, 20 | 0 (20 also 3) | recordings: taking damage; game code passes 20 in base and map routines |
+| 21 | 0 (and 3) | recordings: KO |
+| 22 | 1 | game code: talking to a unit in the Netherworld (`base_interact_start_talk` 0x1406a74c0, 0x140840b00); most of a voice's spoken lines |
+| 23, 25, 27 | 1 | game code: the same talk routine picks them for particular conversations (talk ids 2,004,000 / 2,004,100 → 23; 2,002,000 / 2,070,000 → 25; 2,005,000 → 27) |
+| 24, 26, 28 | 1 | **not identified** (hundreds of rows each; no literal call found) |
+| 29 | 2 | **not identified** |
+| 30 | 2 | game code: the Netherworld talk of a unit whose byte +0x2e32 is 1 (instead of 22) |
+| 31 | 3 | recordings: joy; game code plays it in map events (0x14082efe0, 0x140834dc0) |
+| 32 | 3 | recordings: pain; game code 0x140835b50 |
+| 33 | 3 | game code: a unit at 0 HP on a defeat path (0x14080c420); its recordings matched joy, so unclear |
+| 34 | 0 | the first "kept" byte (see above): Netherworld pause / dismiss screens, any line |
+
+Kind 1 calls also pass 2, 4, 5, 15 and 20 (0x140495a50, 0x14049b250, 0x1404933f0), but kind 1 rows almost never
+carry those flags, so those calls are mostly silent.
+

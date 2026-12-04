@@ -62,6 +62,31 @@ KIND_HELP = {
 }
 
 
+# what each situation is for, as far as it is known (docs/VOICES.md "Situations"): "game code" = a call in
+# disgaea5.exe passes that number; "recordings" = D5 stores there the clips Disgaea RPG names by that cue.  Not
+# checked by ear in game.
+SITUATION_NOTES = {
+    0: "attack shout (recordings; also used for 1, 10, 11, 13)", 1: "attack / skill shout (recordings)",
+    2: "heavy attack shout (recordings)", 3: "spell cast (recordings); game code: a unit picked on the deploy screen",
+    4: "spell cast (recordings; game code: the caster of an attack spell, a unit's turn)",
+    5: "taking a turn (recordings)", 6: "special skill shout (recordings)", 7: "taking a turn (recordings)",
+    8: "healing / support cast (recordings, skill scripts)", 9: "heal cast on an ally (recordings, skill scripts)",
+    10: "lift (recordings)", 11: "throw (game code: the throw)", 12: "healing (recordings)",
+    13: "move / landing (game code: a unit walking)", 14: "joy (recordings)",
+    15: "joy: level up (game code: played right after a unit's stats are recalculated, with the level-up effect)",
+    16: "not identified (no call in the game code passes 16; maybe skill or event scripts)",
+    17: "taking a turn (recordings)", 18: "joy (recordings); game code: a successful steal",
+    19: "taking damage (recordings)", 20: "taking damage (recordings, game code)", 21: "KO (recordings)",
+    22: "kind 1: Netherworld talk (game code: talking to the unit; most of a voice's spoken lines)",
+    23: "kind 1: talk lines of particular Netherworld conversations (game code)", 24: "kind 1: not identified",
+    25: "kind 1: talk lines of particular Netherworld conversations (game code)", 26: "kind 1: not identified",
+    27: "kind 1: talk lines of a particular Netherworld conversation (game code)", 28: "kind 1: not identified",
+    29: "kind 2: not identified", 30: "kind 2: Netherworld talk of a unit flagged +0x2e32 (game code)",
+    31: "kind 3: joy (recordings); game code plays it in map events", 32: "kind 3: pain (recordings)",
+    33: "kind 3: game code plays it for a unit at 0 HP (a defeat path); its recordings matched joy, so unclear",
+}
+
+
 def set_of(kind, voice_id, personality=0):
     return kind * 100000 + int(voice_id) * 10 + personality
 
@@ -198,6 +223,18 @@ def new_voice(catalog, mod, mods, name, template, personality=0):
                                 "tail": max(tails, key=tails.get) if tails else DEFAULT_TAIL, "lines": lines}
     save(mod, data)
     return vid
+
+
+def delete_voice(mod, vid):
+    """remove custom voice `vid` from the mod (its voices.json entry and the recordings only it used); returns the
+    voice id it was made from, the one to give its characters instead.  Characters still set to `vid` speak nothing
+    until they get another voice (the caller moves them: VoiceBox.edit)."""
+    data = load(mod)
+    v = data["voices"].pop(str(int(vid)), None)
+    if v is None:
+        raise KeyError(f"custom voice {vid} is not in mod '{getattr(mod, 'name', mod)}'")
+    save(mod, data)                                     # (also deletes the recordings no line uses any more)
+    return int((v.get("template") or [0])[0])
 
 
 def import_line(mod, vid, path, normalize=True, trim=True):

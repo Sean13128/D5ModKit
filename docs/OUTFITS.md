@@ -145,6 +145,11 @@ called from the outfit switch hook).
 * `partmap_<sprite>/painter.json` (+ `override_k.png`) — the part painter's state (see docs/COLORS.md).
 
 ## Sprite sheets
+**A character a mod adds** (1.6.7): its sprite is the mod's own (`char.dat sprite_id` differs from the game's row,
+`outfits.needs_template`), so a DRPG outfit of it is drawn on a game character's moves: New outfit shows *Moves like*
+(preset by `outfits.guess_template`: the candidate whose body fields and weapon masteries the character copied when
+`create_drpg_character` made it) and passes it as `create_drpg_outfit(template=...)`, as the DRPG importer already did.
+
 Two kinds of input:
 * **Labelled sheets** (`SpriteSheet/<char>/<char>_<outfit>_SS.png`): rows of labelled poses.
 * **DRPG atlases** (`DRPG Assets (Updated)/Characters/Sprites/{front,back,wait_front,wait_back}/<id>.png`, or the

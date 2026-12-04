@@ -1462,6 +1462,37 @@ HUMANOID_FIELDS = ("body_type", "size_radius", "height", "height2", "magichange_
                    "overload_id", "unk_0CA")
 
 
+def needs_template(fs, mod, base_id):
+    """True when character `base_id` is one a mod adds (its sprite is the mod's own, not one of the game's), so a
+    DRPG outfit of it needs a 'Moves like' template: create_drpg_outfit(template=...)"""
+    van, ed = _char_tables(fs, mod)
+    row = next((r for r in ed.rows if r["id"] == int(base_id)), None)
+    if row is None or int(base_id) >= 1000:
+        return False
+    vrow = next((r for r in van.rows if r["id"] == int(base_id)), None)
+    return vrow is None or int(vrow["sprite_id"]) != int(row["sprite_id"])
+
+
+def guess_template(fs, mod, base_id, candidates):
+    """the 'Moves like' character a mod-added character was most likely made with: create_drpg_character copies the
+    template's body fields (HUMANOID_FIELDS but the Overload) and weapon masteries, so the candidate (game character
+    ids whose poses the kit knows) matching most of them; None when nothing matches the body type"""
+    van, ed = _char_tables(fs, mod)
+    row = next((r for r in ed.rows if r["id"] == int(base_id)), None)
+    if row is None:
+        return None
+    best, score = None, -1
+    for c in candidates:
+        t = next((r for r in van.rows if r["id"] == int(c)), None)
+        if t is None or t["body_type"] != row["body_type"]:
+            continue
+        keys = [f for f in HUMANOID_FIELDS if f != "overload_id"] + [k for k in t.keys() if k.startswith("mastery_")]
+        s = sum(1 for k in keys if k in row and row[k] == t[k])
+        if s > score:
+            best, score = int(c), s
+    return best
+
+
 def create_drpg_character(fs, mod, source_id, template, uid, name, title=None, skills=None, desc=(), quest=None,
                           log=print, roots=None, stats_from=None, overload=None):
     """A new recruitable unique character (an id below 1000 from slots.unique_pool) drawn from Disgaea RPG unit `uid`:
