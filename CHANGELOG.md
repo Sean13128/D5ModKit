@@ -1,7 +1,18 @@
 # D5 Mod Kit — changes
 
-## Unreleased (1.6.6)
+## 1.6.6 (2026-12-03)
 
+* **Outfits can have an Overload of their own** (Outfits › Edit › *Own evilities, stats & weapons…*, group
+  Overload). The picker lists the game's Overloads and the mod's new ones; "(none)" gives the outfit no Overload;
+  unticked, the outfit follows its character. Switching back shows the character's own Overload again.
+* **Outfits can have learned skills of their own** (same window, group Learned skills, the same editor as the
+  Characters page). The unit learns them while it wears the outfit. In any other outfit, or as the character, they
+  are left out of the battle Skill menu and the AI's choices but keep their level and EXP, so switching back gives
+  them back as they were. The character's own skills, spells, weapon skills and Magichange are never hidden.
+* **New Disgaea RPG outfits of characters the game does not have** no longer show their motion donor's Overload
+  (Zed's costume showed Seraphina's); they start with none. Outfit packs you already built change only when rebuilt.
+* **Copy values from** also fills the new Overload and Learned skills groups.
+* Sharing a pack moves an outfit's own Overload and skill ids with the rest of its claims.
 * **Fixed: the save/load crash came back on Windows with "Force randomization for images" turned on** (Windows
   Security › Exploit protection, off by default). The kit's code in the game program now works wherever Windows
   loads the game, so that setting no longer has to be turned off. Install once after updating. Not run on a
