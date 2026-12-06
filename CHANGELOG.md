@@ -1,6 +1,6 @@
 # D5 Mod Kit — changes
 
-## Unreleased
+## 1.6.9 (2026-12-06)
 
 **Install**
 * **"Changes not in the game yet" now says what changed.** The status panel and the log name the files that differ
