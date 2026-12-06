@@ -396,10 +396,12 @@ def test_runs_after_the_evility_wrapper_and_chains_to_it():
     try:
         exemap.use(exemap.translator_for(data))
         exemap.reset_ledger()
-        e1 = evility.build_patch(data, {}, None)
+        with exemap.owner("evility"):          # the installer runs each finalizer under its own ledger owner
+            e1 = evility.build_patch(data, {}, None)
         wrapped = skillgate.sites(e1)["list_skills"][2]
         assert wrapped != CAN_USE
-        e2 = skillgate.patch(e1, [(KILLIA, OWN[0])], log=lambda *a: None)
+        with exemap.owner("skillgate"):        # OUTFITSET1: used to raise SiteClash here (install left the gate out)
+            e2 = skillgate.patch(e1, [(KILLIA, OWN[0])], log=lambda *a: None)
         claimed = {(e["start"], e["end"]) for e in exemap.LEDGER}
     finally:
         exemap.reset_ledger()

@@ -5,13 +5,14 @@ import importlib.util
 import copy
 import json
 import os
+import re
 import sys
 import traceback
 import tempfile
 from pathlib import Path
 from .drpg import KIT, PENDING_ART_LEASES, remove_created, record_created
-from . import drpg_leases, _drpg_source, _drpg_text
-from .. import database, dbpatch, drpg, drpgmap, gamefs, modsys, outfits, slots, sprites
+from . import drpg_leases, _drpg_source, _drpg_text, _drpg_fields, _drpg_langtext
+from .. import database, dbpatch, drpg, drpgmap, gamefs, modsys, outfits, ownanim, slots, sprites
 from ..importcore import NO_YIELD_FIELD_NOTE, donor_yield, sha256, wheel_gate
 
 _PLAN = {}
@@ -193,7 +194,7 @@ def distinct_looks(c, best, data):
     return out
 
 
-def stage_assets(looks, work, data):
+def stage_assets(looks, work, data, idle_dir=None):
     """Copy the verified bytes of every needed file into this build's own asset folder (read once, hash-checked)."""
     root=work/'assets'; mappings={'front':'Sprites/front','back':'Sprites/back','wait_front':'Sprites/wait_front','wait_back':'Sprites/wait_back','icon':'Icons','cutin':'Cut-Ins'}
     remove_created(root, strict=True)   # only the files an earlier run of this importer staged; nothing stale can be read
@@ -228,11 +229,13 @@ def stage_assets(looks, work, data):
                 raw=Path(v['own']).read_bytes()
                 if hashlib.sha256(raw).hexdigest()!=v['sha256']: raise ValueError(f'{v["own"]} changed while the build ran')
                 p.symlink_to(Path(v['own']).resolve())
+    if idle_dir:
+        _drpg_fields.stage_idle_sources(idle_dir, uids, root)     # DRPGFIELDS1: the exported source idle clocks, found by rpgidle.source_for
     record_created(root)
     return str(root)
 
 
-def apply_source_stats(mod, fs, base_id, options, notes):
+def apply_source_stats(mod, fs, base_id, options, notes, master=None):
     """STATORACLE1 flag (options drpg_stats='source', DECISION PENDING for Sean; default 'donor' = unchanged):
     every char row of the pack gets the RPG character's lv1 profile scaled onto the row's own (donor) stats,
     d5lib.statfidelity.drpg_map.  Needs options drpg_master_cache (the JSON tools/stat_oracle.py --drpg-cache
@@ -240,7 +243,10 @@ def apply_source_stats(mod, fs, base_id, options, notes):
     if options.get('drpg_stats', 'donor') != 'source':
         return 'donor'
     from .. import statfidelity as sf
-    rpg = sf.drpg_rows(options['drpg_master_cache'])
+    if options.get('drpg_master_cache'):
+        rpg = sf.drpg_rows(options['drpg_master_cache'])
+    else:                                              # DRPGFIELDS1: the verified prepared masters, no UnityPy
+        rpg = sf.drpg_rows_from_master(list(master.values()))
     if base_id not in rpg:
         notes.append(f'Stats: donor (no RPG master row {base_id})')
         return 'donor'
@@ -254,7 +260,7 @@ def apply_source_stats(mod, fs, base_id, options, notes):
         maps.append(dict(row=row['id'], donor=donor, base=new))
     patch_rows(mod, fs, fields)
     mod.meta.setdefault('source_import', {})['stat_mapping'] = dict(
-        method='statfidelity.drpg_map v1 (STATORACLE1; decision pending)', source_id=base_id,
+        method='statfidelity.drpg_map v1 (STATORACLE1 A2; kept by Sean 2026-11-18)', source_id=base_id,
         medians={sf.STATS[int(k)]: v for k, v in ctx['medians'].items()}, rows=maps,
         labels='HP ATK DEF INT RES SPD scaled; SP HIT aptitudes donor')
     mod.save_meta()
@@ -269,7 +275,11 @@ def run(request):
     os.environ['TMPDIR']=str(scratch)
     tempfile.tempdir=str(scratch)
     data=source_data(ctx)
-    root=stage_assets(looks,work,data);drpg.ROOTS[:]=[root]
+    options=dict(ctx.get('options') or {})
+    if _drpg_fields.enabled(options): options.setdefault('drpg_stats','source')
+    root=stage_assets(looks,work,data,options.get('drpg_idle_sources'));drpg.ROOTS[:]=[root]
+    idle_events=[]
+    if options.get('drpg_idle_sources'): _drpg_fields.lenient_idle(idle_events,options.get('drpg_idle_shape')=='allow')
     from .. import runtime
     cache=Path(ctx["output_root"])/"cache";cache.mkdir(exist_ok=True)
     sprites.CACHE_DIR=runtime.CACHE=str(cache)
@@ -305,18 +315,46 @@ def run(request):
         outfits._free_quest=lambda *args:(a["quest_id"], a["quest_slot"])
         monster_ids={l['id'] for l in looks if l['type']=='monster'}
         base_monster = looks[0]['type']=='monster'
+        source_monster = bool(options.get('drpg_monster_roles') or options.get('drpg_monster_timeline'))
+        if source_monster:
+            # DRPGPIC2: every bank of this pack keeps the texture-page count of the bank it replaces (hire-wheel rule): the source
+            # drawings can need more shelf pages than the donor art did, so ownanim.assemble packs into the recorded count
+            from . import _drpg_roster
+            from ..importcore import APPROVED_SHAPE_CHANGES
+            ownanim.PAGE_BUDGET.clear(); ownanim.PAGE_HEIGHTS.clear()
+            for rel,v in (_drpg_roster.bank_shapes().get(e['mod_folder']) or {}).items():
+                m=re.fullmatch(r'Anime/ANM_HI_JP\.dat/anm(\d{5})\.lzs',rel)
+                if m: ownanim.PAGE_BUDGET[int(m.group(1))]=int(v[0])
+            # DRPGMONTL1: a bank with an owner-declared page shape (ASAGI4P: the 4th page 1024x512) must not get a taller page
+            for (folder, rel), decl in APPROVED_SHAPE_CHANGES.items():
+                if folder == e['mod_folder']:
+                    m=re.fullmatch(r'Anime/ANM_HI_JP\.dat/anm(\d{5})\.lzs',rel)
+                    if m and decl.get('pages'): ownanim.PAGE_HEIGHTS[int(m.group(1))]=tuple(decl['pages'])
         original_build=drpgmap.build
-        monster_reports={}
+        monster_reports={};source_roles=[];humanoid_timelines=[];monster_timelines=[]
         def build(fs_,uid,tmpl,N,**kw):
-            if uid not in monster_ids: return original_build(fs_,uid,tmpl,N,**kw)
+            if uid not in monster_ids:
+                if options.get('drpg_humanoid_timeline') and kw.get('timeline') is None:
+                    tl=drpgmap.load_timeline(uid)       # DRPGHUM1: the source clips' own drawings and ticks
+                    if tl is not None: kw['timeline']=tl;humanoid_timelines.append(uid)
+                return original_build(fs_,uid,tmpl,N,**kw)
             from .. import monstermap
             mt=2010
-            if os.path.exists(monstermap.role_path(uid)):
+            timeline=None
+            if source_monster and os.path.exists(monstermap.source_role_path(uid)):
+                # DRPGFIELDS1: the role file read from the source's own clips (tools/drpg_monster_roles.py)
+                roles=monstermap.load_roles(monstermap.source_role_path(uid));pairs=monstermap.pairs_from_roles(fs_,mt,uid,roles,roots=[root])
+                source_roles.append(uid)
+            elif os.path.exists(monstermap.role_path(uid)):
                 roles=monstermap.load_roles(monstermap.role_path(uid));pairs=monstermap.pairs_from_roles(fs_,mt,uid,roles,roots=[root])
             else:
                 roles=monstermap.auto_roles(fs_,mt,uid,roots=[root]);pairs=monstermap.pairs_from_roles(fs_,mt,uid,roles,roots=[root])
-            out,rep=monstermap.build(fs_,uid,mt,N,pairs,roots=[root],roles=roles,log=log)
-            monster_reports[str(uid)]=dict(template=mt,method='Kit role map or auto_roles',report=rep)
+            if options.get('drpg_monster_timeline'):
+                # DRPGMONTL1: the source clips' own drawings and ticks for walk/attack/cast/hurt, not bounded by the template cells
+                timeline=monstermap.load_monster_timeline(uid)
+                if timeline is not None: monster_timelines.append(uid)
+            out,rep=monstermap.build(fs_,uid,mt,N,pairs,roots=[root],roles=roles,log=log,timeline=timeline)
+            monster_reports[str(uid)]=dict(template=mt,method='source clip role table (DRPGFIELDS1)' if uid in source_roles else 'Kit role map or auto_roles',report=rep)
             return out,rep
         drpgmap.build=build
         skills=[]
@@ -418,6 +456,7 @@ def run(request):
             notes.append('Monster normal/skip attacks and companion filter reuse Kit newclasses helpers; donor/adapted 2010.')
         notes.extend('Leader mapping omitted: '+json.dumps(x,ensure_ascii=False) for x in omitted)
         if monster_reports: notes.append('Monster motion pairing is automatic/adapted; native weapon behavior untested.')
+        if humanoid_timelines: notes.append('Humanoid walk/cast/weapon-attack timelines read from the source clips (DRPGHUM1) for looks '+', '.join(str(u) for u in humanoid_timelines)+'; native play untested.')
         # K2C (DECISIONS 2026-11-06): a look whose source has no cut-in keeps the base's portrait.  That is a labelled
         # donor in the pack (outfits.json "portraits") and here, never a silent approximation.
         declared_portraits=outfits.load_portraits(mod)
@@ -440,7 +479,21 @@ def run(request):
             mod.meta['source_import']['pose_reference']=list(reference_pins.values())
             mod.save_meta()
             notes.append('Silhouette fallback used the existing Kit learned pose cache, pinned separately: '+str(list(reference_pins.values())))
-        stats_label=apply_source_stats(mod,fs,c['base_id'],ctx.get('options') or {},notes)
+        fields_master=_drpg_fields.master_rows(data) if (_drpg_fields.enabled(options) or _drpg_langtext.enabled(options) or options.get('drpg_stats')=='source') else None
+        stats_label=apply_source_stats(mod,fs,c['base_id'],options,notes,fields_master)
+        field_labels={};own_rows=[]
+        if _drpg_fields.enabled(options):
+            field_labels=_drpg_fields.apply(dest,c['base_id'],fields_master,notes)
+            own_rows=_drpg_fields.own_skill_names(dest,c['base_id'])
+            mod.meta.update(json.loads((dest/'mod.json').read_text()))
+            _drpg_fields.declare(mod,field_labels,stats_label,own_rows,_drpg_fields.idle_label(idle_events,options))
+        if _drpg_langtext.enabled(options):      # DRPGTEXT1: one text per language slot (names, titles, description lines), labelled
+            intro=_drpg_langtext.intro_rows(data)
+            if not intro: raise ValueError('prepared folder has no masters/characterintroduction.json (DRPGTEXT1): re-run tools/prep_source.py --drpg ... --drpg-masters ...')
+            _drpg_langtext.apply(dest,c['base_id'],fields_master,intro,options)
+            text_bad=_drpg_langtext.check(dest,c['base_id'],fields_master,intro,options)
+            if text_bad: raise ValueError('text slots: '+'; '.join(text_bad[:3]))
+            mod.meta.update(json.loads((dest/'mod.json').read_text()))
         # Full Kit finalize (in memory) exercises rows, hooks, portraits and scripts.
         system=outfit_system(work)
         mods=[modsys.Mod(str(system)),mod]
@@ -449,7 +502,7 @@ def run(request):
         skipped=list(getattr(finalized,'skipped_features',[]))
         if skipped: notes.append('Skipped Kit features: '+str(skipped))
         char=database.load_table('char.dat',finalized.get(DB+'char.dat'))
-        row=char.find(a['row']);readback=bool(row and row['name_EN']==c['name'])
+        row=char.find(a['row']);readback=bool(row and _drpg_langtext.strip_tag(row['name_EN'],_drpg_langtext.tag_of(options) if _drpg_langtext.enabled(options) else '')==c['name'])
         # K2 art contract: every id a declared costume claims must resolve to art this build wrote.
         from . import drpg_art
         icon_cells=getattr(finalized,'_icon_cells',{})
@@ -486,11 +539,20 @@ def run(request):
         notes.append('Own evilities: '+evil_why)
         skill_ok,skill_why=drpg_skills.gate(dest,c['base_id'],vanilla=sk_vanilla)
         notes.append('Own skills: '+skill_why)
+        fields_ok=True
+        if _drpg_fields.enabled(options):
+            fields_ok,fields_why=_drpg_fields.gate([r for r in char.rows if r['id'] in {a['row']}|{x['row'] for x in a['costumes']}],fields_master,c['base_id'],_drpg_langtext.tag_of(options) if _drpg_langtext.enabled(options) else '')
+            notes.append('Source fields: '+(fields_why or 'rows carry the source values'))
         receipt=dict(ok=readback and wheel and monster_scripts and art_ok and title_ok and evil_ok and skill_ok and not skipped,gates=dict(own_skills=skill_ok,kit_finalize=not skipped,character_readback=readback,replacement_wheel=wheel,monster_attack_scripts=monster_scripts,art_contract=art_ok,class_title=title_ok,own_evilities=evil_ok),
             features={k:(stats_label if k=='stats' else 'donor' if k in ('voice','specials') else 'adapted' if k in ('skills','evilities','attack','hurt','carried') else 'own') for k in ('stand','walk','attack','hurt','carried','face','cutin','stats','skills','evilities','voice','specials','recruit')},
             notes=notes+([why] if why else []),character=res,costumes=costumes,assets=looks,anm_counts=counts,art_contracts=art_contracts,
             monster_reports=monster_reports,finalized_outputs=len(finalized.outputs),leased_ids=a)
         receipt['features']['ranks']='n/a'
+        if _drpg_fields.enabled(options):      # new path only: the old path's receipt stays byte-identical
+            receipt['gates']['source_fields']=fields_ok
+            receipt['ok']=receipt['ok'] and fields_ok
+            receipt['field_labels']=mod.meta.get('source_import',{}).get('field_labels')
+        if options.get('drpg_idle_sources'): receipt['idle_clock']=idle_events
         receipt['features']['face']='own' if all('icon' in l['assets']['files'] for l in looks) else 'donor'
         receipt['features']['cutin']='own' if all('cutin' in l['assets']['files'] for l in looks) else 'donor'
         if illus and receipt['features']['cutin']=='own': receipt['features']['cutin']='own (illustration)'
@@ -502,7 +564,9 @@ def run(request):
         (work/'receipt.json').write_text(json.dumps(receipt,indent=1,ensure_ascii=False,default=str)+'\n')
         (dest/'CORERPG1-receipt.json').write_text(json.dumps(receipt,indent=1,ensure_ascii=False,default=str)+'\n')
         return 0 if receipt['ok'] else 1
-    finally:fs.reset()
+    finally:
+        ownanim.PAGE_BUDGET.clear(); ownanim.PAGE_HEIGHTS.clear()
+        fs.reset()
 
 
 if __name__=='__main__':

@@ -307,8 +307,8 @@ pictures);
   yaw / roll, sprite animations and turns flip. `cmd_32f8` / `3cd0` / `3cd2` / `3cd4` / `65f0` / `66f8` … switch one
   family each (each command family reads its own byte of the skill's context).
 * **Cut-in**: `cmd_6411 a, b` (a = b's portrait: picture file 10000 + sprite, animations 8000-8100), `cmd_6460 a, 1`
-  (drawn on the screen), `cmd_6660` / `cmd_6664` (place / slide it, 1080p pixels from the screen centre), opacity
-  `cmd_6482`; while it shows, the battle dims and black bars close in (measured on Dazzling Eyes).
+  (drawn on the screen), `cmd_6660` / `cmd_6664` (place / slide it, tenths of 720p pixels from the screen centre: x / 10 + 640, y / 10 + 360), opacity
+  `cmd_6482`; while a portrait (picture file 10000+) shows, it is drawn at 2/3 and the battle dims and black bars close in (recorded on Dazzling Eyes, PREVIEWDIAG3); a scene sprite on the screen layer is drawn 1:1 with neither (Flonnezilla).
 * **Effects**: the show command's size IS the effect's size (size / 1000 on every axis at once, 0x140178750 →
   0x140089170) and `cmd_3c40` / `3c42` change that same value (percent; the later one wins); its 7th value is the
   frame step × 1000 (0 holds the frame — 3880 vanilla shows do); the play count hides it after its last run; played
@@ -616,6 +616,15 @@ round-trip byte-exactly):
 
 A node's matrix is parent × translate × rotate (z·y·x) × scale; alpha multiplies down the tree. Flipbooks are nodes
 fading in and out in turn (effect 106: 4 flame pictures over an 18-frame loop); magic circles spin and grow (1418).
+
+Units and colour, as the game draws them (D1CFX2, 2026-11-27; read from `obf_node_eval` 0x1402fd7b0 and the vertex
+build 0x1402fa0a0, the latter run under Unicorn by `fxarena.gpu_vertices`):
+- a node's translate is in **tenths** of vertex units: the game uses (x × 10, y × −10, z × 10). Vertex positions are
+  used as stored (y negated). The kit drew places × 1 until then (`fxanim.NODE_PLACE`, `D5_FX_NODE_PLACE=1` = old).
+- the four vertex colour floats are **A, R, G, B** (0.5 = 1.0): packed as bytes [c0, c3, c2, c1], read `.wzyx`
+  × 1.992188 by the shaders, each float through `(int)(c × 255) & 0xff`, so a value above 1.0 wraps to black.
+  Use `obf.vcol_rgba` / `obf.set_vcol_rgba`. Vanilla's first float is the alpha (0.5, or 0 at fading edges).
+- section 2's "loop" word is ObjectDef+0x10, the model's billboard mode (0 none, 1 spherical, 2 upright).
 `cmd_3c18` / `cmd_3c22` play the model from frame a to b (direction 1 / −1, 0 = still frame a); `cmd_3ca0` sets the
 speed.
 

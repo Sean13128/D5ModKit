@@ -52,7 +52,32 @@ def decode_member(raw: bytes) -> bytes:
     return raw
 
 
+_lzs_code = None
+LZS_CACHE_MIN = 1 << 16        # smaller inputs encode in milliseconds: not worth a cache file
+
+
 def lzs_compress(data: bytes, tag: bytes) -> bytes:
+    """LZS-encode `data`.  A large input's result is kept in the build cache (d5lib.buildcache), keyed by the bytes, the
+    tag and the encoder (the Python and C sources: the codec is deterministic, so equal input = equal bytes);
+    re-encoding the same sprites was 50 s of every install (INSTALLFAST1)."""
+    global _lzs_code
+    from . import buildcache
+    if len(data) < LZS_CACHE_MIN or buildcache.cache_dir() is None:
+        return _lzs_compress(data, tag)
+    if _lzs_code is None:
+        here = os.path.dirname(os.path.abspath(__file__))
+        try:
+            with open(os.path.join(here, "native_tools", "lzs.c"), "rb") as f:
+                c_source = f.read()
+        except OSError:
+            c_source = b""
+        from . import lzs_compress as _lc, lzs_native as _ln
+        _lzs_code = buildcache.code_hash(_lc, _ln, c_source, _lzs_compress, lzs_store)
+    return buildcache.cached("lzs", buildcache.make_key("lzs", _lzs_code, bytes(tag), bytes(data)),
+                             lambda: _lzs_compress(data, tag))
+
+
+def _lzs_compress(data: bytes, tag: bytes) -> bytes:
     try:
         from .lzs_compress import compress  # fast matcher (optional module)
         return compress(data, tag)

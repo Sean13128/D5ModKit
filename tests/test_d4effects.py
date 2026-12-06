@@ -80,6 +80,27 @@ class LegacyEffectsTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             fx.decode_texture(valid + b'\0')
 
+    def test_color32_with_marker_inside_last_pixels_matches_the_game_loader(self):
+        """SPECHELD1: D4 Big Splash / Cruel Shot textures: 16 bytes short, the end marker is the last four pixels
+        (the game reads width*height*4 bytes from the pixel start, 0x1404516d0 case 2)"""
+        def short(pixels, width=4, height=2, tail=bytes(16)):
+            header = bytes((2, 2, 0, 255, 0, 0)) + struct.pack('<3HI', width, height, 1, width * 4)
+            size = len(pixels)
+            return (b'\x6c\0\x0a\x02' + fx.MAGIC * 2 + struct.pack('<4I', 0, size, size, 0) + header + pixels + tail)
+        pixels = bytes(range(16)) + fx.FOOTER
+        t = fx.decode_texture(short(pixels))
+        self.assertEqual(t.rgba_layers[0][:8], bytes((2, 1, 0, 3, 6, 5, 4, 7)))
+        self.assertEqual(len(t.rgba_layers[0]), 32)
+        self.assertEqual(t.footer, fx.FOOTER + bytes(16))
+        # without the marker in the last pixels, or with another size, it is still refused
+        with self.assertRaises(ValueError):
+            fx.decode_texture(short(bytes(range(16)) + bytes(16)))
+        with self.assertRaises(ValueError):
+            fx.decode_texture(short(pixels) + b'\0')
+        # indexed layouts are not covered by this rule
+        with self.assertRaises(ValueError):
+            fx.decode_texture(texture()[:-16])
+
     def test_bad_footer_and_row_pitch_rejected(self):
         b = bytearray(texture())
         b[-32] = 0

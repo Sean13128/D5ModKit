@@ -291,6 +291,8 @@ def test_record_importer_options_writes_mod_json(tmp_path):
     assert doc["source_import"]["importer_options"] == rec
     assert rec == dict(source_voices=True, source_specials=False, d1c_faces="opaque",
                        d1c_hold_blank=False,                      # REPROFIX2: recorded like the other flags
+                       d1c_source_fields=False,                   # D1CFIELDS1: absent from the options = recorded false
+                       d1c_scene_poses=False,                     # D1CPOSES1: same rule
                        entry="tools/import_game.py d1c")
     assert doc["source_import"]["source_game"] == "d1c"
 

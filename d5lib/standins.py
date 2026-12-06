@@ -90,13 +90,22 @@ def tree(events, root):
     return out
 
 
-def tested(events, eids):
-    """the sprite numbers the events test $62199 against"""
+def tested(events, eids, memo=None):
+    """the sprite numbers the events test $62199 against.  memo: {event id: its set}, kept by a caller that asks about
+    many choreography trees sharing events over one unchanged event table (fork_all: the install disassembled the same
+    events again for every skill, INSTALLFAST1)"""
     out = set()
     for e in eids:
+        if memo is not None and e in memo:
+            out |= memo[e]
+            continue
+        one = set()
         for l in lines_of(events[e]):
             if l.lstrip().startswith("if ") and VAR in l:
-                out.update(int(m.group(2)) for m in TEST_RE.finditer(l))
+                one.update(int(m.group(2)) for m in TEST_RE.finditer(l))
+        if memo is not None:
+            memo[e] = one
+        out |= one
     return out
 
 
@@ -205,11 +214,11 @@ def wrapper_text(events, wrapper_id, root, fork_root, values):
     return f"event {wrapper_id}\n" + "\n".join(out) + "\n"
 
 
-def skill_owner(events, skill, root, magic, sprites):
+def skill_owner(events, skill, root, magic, sprites, memo=None):
     """(owner sprite, tested values) of a skill that singles out its own character, else None"""
     if not root:
         return None
-    vals = tested(events, tree(events, root))
+    vals = tested(events, tree(events, root), memo)
     if not vals:
         return None
     own = owner_sprite(skill, root, vals, magic, sprites)
@@ -265,10 +274,11 @@ def fork_all(sf, char_table, magic_table, vanilla_char, outfit_ids=(), log=print
     for r in char_table.rows:
         rows.setdefault(r["id"], r)
     texts, roots, done = {}, {}, []
+    memo = {}                                   # tested() per event: `events` is not changed until scriptpatch.apply below
     blocks = _blocks(set(events))
     for sk, users in sorted(learned(char_table, outfit_ids).items()):
         root = magic.get(sk, {}).get("root")
-        info = skill_owner(events, sk, root, magic, sprites)
+        info = skill_owner(events, sk, root, magic, sprites, memo)
         if info is None:
             continue
         own, vals = info

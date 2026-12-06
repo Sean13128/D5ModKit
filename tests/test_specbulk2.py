@@ -59,6 +59,20 @@ class LoopCounterArgument(unittest.TestCase):
         self.assertEqual(choreo.simulate(events, 900).length, 9)
 
 
+class FlagBits(unittest.TestCase):
+    def test_1414_sets_and_clears_the_bit_read_as_variable_10500_plus_i(self):
+        """SPECHELD1: D4 0x1414 (FUN_140149990) writes the bitmap that variable reads 0x2904..0x2967 read"""
+        def length(code, **context):
+            return choreo.simulate({900: script.Event(900, code)}, 900, choreo.Context(**context)).length
+        wait = script.Ins(choreo.WAIT, [script.Var(10503, 0x10)])
+        set_flag = [script.Ins(0x1414, [3, 1]), wait, script.Ins(0x0108)]
+        clear_flag = [script.Ins(0x1414, [3, 1]), script.Ins(0x1414, [3, 0]), wait, script.Ins(0x0108)]
+        base = length(set_flag)
+        self.assertEqual(length(clear_flag, flag_bits=True), length(set_flag))      # nothing waited: bit clear
+        self.assertEqual(length(set_flag, flag_bits=True), base + 1)               # wait 1: bit 3 is set
+        self.assertEqual(length(clear_flag, flag_bits=True), base)                 # cleared again
+
+
 class SharedModels(unittest.TestCase):
     def test_identical_models_stored_once(self):
         a, b = b"model-A" * 10, b"model-B" * 3

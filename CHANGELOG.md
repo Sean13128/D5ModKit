@@ -1,5 +1,43 @@
 # D5 Mod Kit — changes
 
+## Unreleased (after 1.6.7; source only, no packaged download yet)
+
+**Install**
+* **Installs are faster.** Compressed sprites, effect models and assembled script events are kept in a build cache
+  and reused when their input is unchanged (`docs/BUILD_CACHE.md`).
+* **Outfit skills with the evility extension.** The gate that hides an outfit's own skills was left out of the
+  install when the evility extension had already redirected the same place in the game's code. It now takes that
+  place over and chains to the extension.
+* **Sound effects that grow the sound archive's directory** no longer damage the first sound on a second install
+  (the game could hang at the title's Continue). Adding music tracks keeps working with this: a first track longer
+  than the saved backup prefix is read from the prefix and the game's file together.
+* **New (imported) characters join at level 100**, so they have their special skills when recruited. The game's own
+  characters are unchanged.
+
+**Importers (Disgaea 1 Complete, Disgaea D2, Disgaea 4, Disgaea RPG)**
+All of this reads the user's own copies of those games; no game files are part of the kit.
+* **Disgaea 1 Complete:** special-attack scenes and effects are converted from the source scripts
+  (`d5lib/d1cscene.py`, `d5lib/d1ceffects.py`), monsters use their source rig, and names, help text and battle
+  fields come from the source files. Some scene commands are carried only with their options switched on
+  (off by default).
+* **Disgaea RPG:** stats and fields from the prepared master files, fitted text, idle shapes, and monster and
+  humanoid motion sequences read from the source clips (`d5lib/data/*_timeline_src`, `monster_roles_src`).
+* **Disgaea D2:** monster and humanoid tracks, and the fixes below.
+* **Disgaea 4:** the skill preview models more scene commands, reads integer operands as the source engine does,
+  and binds a caster's copy to the sprite bank the game picks. A new import gate checks that such a copy's bank holds
+  the motions the scene plays (`docs/IMPORT_GATES.md`); the art of two unique characters moved to sprite numbers
+  where it does.
+
+**DD2 animation fixes (DD2FIX1)**
+* **Plume's sword.** DD2 draws the children of a node before the node's own first key; D5 hides them (`anm.evaluate`).
+  Plume's special 7001 (and the 1501 spawn that plays it) has a group node whose first key is at tick 10 and whose
+  children carry the sword on ticks 0..9, so the pack drew the body only for the wind-up. `dd2source.hold_late_group_keys`
+  gives such a node an identity key at time 0 (run in `_fixed_bank_pass`); it changes Plume's two banks only, none of the
+  other 11 DD2 packs has such a node.
+* **Stand ground under a scale node.** `standground.normalize_stand_ground(parent_scale=True)` (DD2 only) converts the
+  pixel shift into the drawing node's own units when an ancestor scales it (Unique 640: root > 40 % node > drawing),
+  where it used to move 2.5 times too little and left the monster 3..6 px below the donor's ground line.
+
 ## 1.6.7 (2026-12-04)
 
 * **Disgaea RPG outfits for a character a mod adds** (for example a "Future Usalia" made with ✨ New character).

@@ -86,6 +86,21 @@ def _shift_node(block, ni, dy, done=None):
     return moved
 
 
+def _node_scale(block, animation, ni):
+    """vertical scale (1.0 = 100 %) the node's ANCESTORS apply to it, from their first keys.
+
+    A monster body whose drawing hangs under a scale node (DD2 Unique 640: root > 40 % node > drawing) is drawn at
+    that scale, so a transform y of the drawing node is worth `scale` pixels, not one."""
+    parent = {i: p for i, _d, p in block.walk(animation.root)}
+    scale, cur = 1.0, parent.get(ni, -1)
+    while cur >= 0:
+        ks = block.node_keys(block.nodes[cur])
+        if ks and ks[0].xform < len(block.transforms):
+            scale *= block.transforms[ks[0].xform].sy / 100.0
+        cur = parent.get(cur, -1)
+    return scale
+
+
 def bound_reference(template, motion):
     """The donor as the game actually draws it: a humanoid donor's stand picture lives in the shared
     motion block, so measuring `template` raw would report "no stand picture" and fall back to the wheel
@@ -98,12 +113,16 @@ def bound_reference(template, motion):
     return anm.bind_motion_set(anm.AnmFile([motion], [], []), 0, template)
 
 
-def normalize_stand_ground(sprite, template, animations=STAND_IDS, report=None, log=None):
+def normalize_stand_ground(sprite, template, animations=STAND_IDS, report=None, log=None, parent_scale=False):
     """Move the stand animations of `sprite` so their ground line matches the donor `template`'s.
 
     Returns {animation id: shift} for the animations that moved.  A template without a stand picture falls
     back to its wheel idle (6001 / 1001 / 1007); when neither view has one the animation is left alone and
     the reason is recorded, never guessed.
+
+    parent_scale (DD2FIX1, off by default so every other importer's output is unchanged): the shift is measured in
+    pixels, so a drawing node that sits under a scale node takes it as dy / scale transform units (640 moved 7
+    units = 2.8 px instead of 7 px and stood 3..6 px below the donor's ground).
     """
     shifts = {}
     done = set()
@@ -134,7 +153,8 @@ def normalize_stand_ground(sprite, template, animations=STAND_IDS, report=None, 
         nodes = _top_drawing_nodes(block, animation)
         if not nodes:
             continue
-        keys = sum(_shift_node(block, ni, dy, done) for ni in nodes)
+        keys = sum(_shift_node(block, ni, int(round(dy / (_node_scale(block, animation, ni) or 1.0))) if parent_scale else dy, done)
+                   for ni in nodes)
         shifts[anim_id] = dict(dy=dy, keys=keys, nodes=len(nodes), reference_animation=ref_id,
                                built=built, template=ref)
         if log:

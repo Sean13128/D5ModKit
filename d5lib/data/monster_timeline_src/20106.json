@@ -1,0 +1,359 @@
+{
+ "_about": "read from the source clips of DRPG look 20106 (tools/drpg_monster_timeline.py, DRPGMONTL1): [tick, sheet, region number, sprite name]; a null region = a sprite that ties to no atlas piece (the build holds the previous drawing)",
+ "clips": {
+  "front_walk": {
+   "stop": 0.5167,
+   "loop": true,
+   "seq": [
+    [
+     0,
+     "front",
+     96014,
+     "walk01"
+    ],
+    [
+     5,
+     "front",
+     10035,
+     "walk02"
+    ],
+    [
+     10,
+     "front",
+     31014,
+     "walk03"
+    ],
+    [
+     15,
+     "front",
+     32035,
+     "walk04"
+    ],
+    [
+     20,
+     "front",
+     53035,
+     "walk05"
+    ],
+    [
+     25,
+     "front",
+     74035,
+     "walk06"
+    ],
+    [
+     30,
+     "front",
+     96014,
+     "walk01"
+    ]
+   ]
+  },
+  "front_attack": {
+   "stop": 2.0,
+   "loop": false,
+   "seq": [
+    [
+     0,
+     "front",
+     75013,
+     "stand"
+    ],
+    [
+     5,
+     "front",
+     53013,
+     "squat"
+    ],
+    [
+     10,
+     "front",
+     95034,
+     "jump01"
+    ],
+    [
+     30,
+     "front",
+     53013,
+     "squat"
+    ],
+    [
+     40,
+     "front",
+     75013,
+     "stand"
+    ],
+    [
+     50,
+     "front",
+     53013,
+     "squat"
+    ],
+    [
+     60,
+     "front",
+     75013,
+     "stand"
+    ],
+    [
+     80,
+     "front",
+     53013,
+     "squat"
+    ],
+    [
+     85,
+     "front",
+     95034,
+     "jump01"
+    ],
+    [
+     110,
+     "front",
+     53013,
+     "squat"
+    ],
+    [
+     115,
+     "front",
+     75013,
+     "stand"
+    ]
+   ]
+  },
+  "front_magic_start": {
+   "stop": 0.1833,
+   "loop": false,
+   "seq": [
+    [
+     0,
+     "front",
+     75013,
+     "stand"
+    ],
+    [
+     5,
+     "front",
+     53013,
+     "squat"
+    ],
+    [
+     10,
+     "front",
+     75013,
+     "stand"
+    ]
+   ]
+  },
+  "front_magic_end": {
+   "stop": 0.1833,
+   "loop": false,
+   "seq": [
+    [
+     0,
+     "front",
+     75013,
+     "stand"
+    ],
+    [
+     5,
+     "front",
+     53013,
+     "squat"
+    ],
+    [
+     10,
+     "front",
+     75013,
+     "stand"
+    ]
+   ]
+  },
+  "front_damage": {
+   "stop": 0.8833,
+   "loop": false,
+   "seq": [
+    [
+     0,
+     "front",
+     11013,
+     "damage"
+    ]
+   ]
+  },
+  "back_walk": {
+   "stop": 0.4333,
+   "loop": true,
+   "seq": [
+    [
+     0,
+     "back",
+     96013,
+     "walk01"
+    ],
+    [
+     5,
+     "back",
+     10035,
+     "walk02"
+    ],
+    [
+     10,
+     "back",
+     32013,
+     "walk03"
+    ],
+    [
+     15,
+     "back",
+     33035,
+     "walk04"
+    ],
+    [
+     20,
+     "back",
+     54035,
+     "walk05"
+    ],
+    [
+     25,
+     "back",
+     96013,
+     "walk01"
+    ]
+   ]
+  },
+  "back_attack": {
+   "stop": 1.9667,
+   "loop": false,
+   "seq": [
+    [
+     0,
+     "back",
+     54013,
+     "stand"
+    ],
+    [
+     5,
+     "back",
+     75014,
+     "squat"
+    ],
+    [
+     10,
+     "back",
+     76034,
+     "jump01"
+    ],
+    [
+     30,
+     "back",
+     75014,
+     "squat"
+    ],
+    [
+     40,
+     "back",
+     54013,
+     "stand"
+    ],
+    [
+     50,
+     "back",
+     75014,
+     "squat"
+    ],
+    [
+     60,
+     "back",
+     54013,
+     "stand"
+    ],
+    [
+     80,
+     "back",
+     75014,
+     "squat"
+    ],
+    [
+     85,
+     "back",
+     76034,
+     "jump01"
+    ],
+    [
+     110,
+     "back",
+     75014,
+     "squat"
+    ],
+    [
+     115,
+     "back",
+     54013,
+     "stand"
+    ]
+   ]
+  },
+  "back_magic_start": {
+   "stop": 0.1833,
+   "loop": false,
+   "seq": [
+    [
+     0,
+     "back",
+     54013,
+     "stand"
+    ],
+    [
+     5,
+     "back",
+     75014,
+     "squat"
+    ],
+    [
+     10,
+     "back",
+     54013,
+     "stand"
+    ]
+   ]
+  },
+  "back_magic_end": {
+   "stop": 0.1833,
+   "loop": false,
+   "seq": [
+    [
+     0,
+     "back",
+     54013,
+     "stand"
+    ],
+    [
+     5,
+     "back",
+     75014,
+     "squat"
+    ],
+    [
+     10,
+     "back",
+     54013,
+     "stand"
+    ]
+   ]
+  },
+  "back_damage": {
+   "stop": 0.8833,
+   "loop": false,
+   "seq": [
+    [
+     0,
+     "back",
+     10013,
+     "damage"
+    ]
+   ]
+  }
+ }
+}

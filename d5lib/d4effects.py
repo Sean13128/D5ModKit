@@ -92,9 +92,16 @@ def decode_texture(entry: bytes) -> LegacyTexture:
     pixel_bytes = pitch * height
     payload_end = 68 + palette_bytes + pixel_bytes
     footer_bytes = 32
+    overlap = False
     if payload_end + footer_bytes != len(entry):
-        raise ValueError("palette/pixel extent differs from texture length")
-    footer = entry[payload_end:]
+        # SPECHELD1: some colour32 textures (the D4 Big Splash and Cruel Shot effects) are 16 bytes short: the file
+        # ends with the 16-byte end marker plus its 16-byte tail, but the marker sits inside the last four pixels.
+        # The game's loader (0x1404516d0 case 2) reads width*height*4 bytes from the pixel start and so draws those
+        # four marker bytes as pixels; the same is kept here (same pixels as the game, bottom-right corner).
+        if not (fmt == 2 and payload_end + 16 == len(entry) and entry[payload_end - 16:payload_end] == FOOTER):
+            raise ValueError("palette/pixel extent differs from texture length")
+        overlap = True
+    footer = entry[payload_end - 16:] if overlap else entry[payload_end:]
     if footer[:16] != FOOTER:
         raise ValueError("legacy texture end marker mismatch")
     palettes = tuple(entry[68 + i * colors * 4:68 + (i + 1) * colors * 4] for i in range(npal))

@@ -1015,6 +1015,42 @@ def animation_info(b: AnmBlock, a: Animation) -> dict:
     return dict(length=length, loop=loop, control=ctl, layers=layers)
 
 
+def control_clock(control, steps: int, releases=(), start: int = 0) -> Tuple[int, int]:
+    """(time, steps held at a flag-5 key) of an animation after `steps` clock advances at 100 % speed, as the game's
+    anm_actor_advance (0x1402f4f70) steps it; D1C's FUN_71000ea448 is the same switch (D1C-ANM-09, Unicorn-checked).
+
+    control: [(time, command)] of the root node (animation_info()["control"]). On a control key at the current time:
+      1 marks a loop start; 2 seeks back to the nearest earlier flag-1 key (else 0); 3 does the same until the actor
+      is released, then goes on (a conditional loop: D5 casting poses 1501 loop until `cmd_6540` releases them);
+      4 holds until released, then goes on; 5 holds for good. Any other time: + 1.
+    releases: clock steps at which the actor was released (`cmd_6540`, script_cmd_unit_anim_end_wait 0x14016e040,
+      which sets actor +0x39 at a flag-3/4 key; D1C wait-anim 0x68 / FUN_71000e62c0 does the same). A release is
+      kept until a flag-3/4 key uses it (the kit does not block the script like the game's poll does).
+    start: the time the clock starts from (`cmd_6530` sets the time directly, 0x1402f5740).
+    D1CBULK1: the kit used to loop only on flag 2, so a flag-3 pose (Robo Attack's 1501) ran out and fell to idle."""
+    keys = {}
+    for t, c in control:
+        keys[int(t)] = int(c)              # several keys at one time: the last one acts (the game's pointer walks on)
+    starts = sorted(int(t) for t, c in control if int(c) == 1)
+    rel = sorted(int(r) for r in releases)
+    t, held, released, ri = int(start), 0, False, 0
+    for i in range(max(0, int(steps))):
+        while ri < len(rel) and rel[ri] <= i:
+            released, ri = True, ri + 1
+        c = keys.get(t)
+        if c == 2 or (c == 3 and not released):
+            ls = [s for s in starts if s < t] or [s for s in starts if s <= t]
+            t = ls[-1] if ls else 0
+            continue
+        if c == 5 or (c == 4 and not released):
+            held += 1
+            continue
+        if c in (3, 4):
+            released = False
+        t += 1
+    return t, held
+
+
 def _active_key(keys: List[Key], t: float):
     """(key, next_key_or_None, fraction) or None if t is before the first key."""
     if not keys or t < keys[0].time:
@@ -1107,6 +1143,27 @@ def has_animation(anm: AnmFile, anim_id) -> bool:
         return False
 
 
+def _live_child(keys: List[Key], t: float):
+    """The 0x100 key whose child actor is running at time t on a node: the last spawn (0x100) or despawn (0x200) key at or
+    before t, when it is a spawn (D1C-ANM-20: the child has its own clock and lives until a 0x200 key).  Both need a valid
+    parameter index (0 <= param < 0x8000) and neither looks at the key's cell (anm_node_dispatch_attachments 0x1402f9130,
+    D4ANIM1).  None when no child is alive."""
+    live = None
+    for k in keys:
+        if k.time > t:
+            break
+        hi = k.flags & 0xFF00
+        if hi == 0x200 and 0 <= k.param < 0x8000:
+            # D4ANIM1: anm_node_dispatch_attachments (0x1402f9130) despawns on byte +3 == 2 at the key's tick whatever
+            # the key's cell is (the importer's D4 banks carry the parent's cell on the despawn key) and when
+            # param >= 0; the old `not k.cell` test left the child alive (Gig 1021) and missed spawns on keys with an empty cell
+            # (Arsailles 1051 smoke).
+            live = None
+        elif hi == NESTED and 0 <= k.param < 0x8000:
+            live = k            # spawn on byte +3 == 1, also when the key carries a (usually empty) cell
+    return live
+
+
 def evaluate(anm: AnmFile, anim_index, time: float, nested: bool = False, _depth: int = 0,
              game: bool = False) -> List[DrawItem]:
     """Evaluate the node tree of an animation at `time` (frames). Returns draw items in
@@ -1114,12 +1171,15 @@ def evaluate(anm: AnmFile, anim_index, time: float, nested: bool = False, _depth
     keys name (the shared humanoid poses: a hurt / guard animation with a shake around it) -- for showing only:
     those items belong to the other animation (editing tools leave nested off).
     game: draw what the game draws -- node root+1 and its children only (see render_root_problems); the default
-    walks the root's own child/next links, which is the same picture for every native animation."""
+    walks the root's own child/next links, which is the same picture for every native animation.  With nested and
+    game, an ordinary (non-stub) animation also draws the child actors its 0x100 keys start (D1CANIM1, D1C-ANM-20:
+    the child runs on its own clock from the key's time, looping and holding by its control keys, until a 0x200 key)."""
     bi, ai = _resolve_anim(anm, anim_index)
     b = anm.blocks[bi]
     a = b.animations[ai]
     items: List[DrawItem] = []
     nest = nested and _depth < 3 and is_stub(anm, bi, ai)
+    children = bool(game and nested and not nest and _depth < 3)   # D1C-ANM-20: a 0x100 key starts a child actor
 
     def rec(ni, parent_m, depth, seen, siblings=True):
         while 0 <= ni < len(b.nodes) and ni not in seen:
@@ -1146,6 +1206,18 @@ def evaluate(anm: AnmFile, anim_index, time: float, nested: bool = False, _depth
                     sub_id = b.params[k.param] if 0 <= k.param < len(b.params) else None
                     if sub_id is not None and sub_id != a.id and has_animation(anm, sub_id):
                         sub = evaluate(anm, ("id", sub_id), max(0.0, time - k.time), True, _depth + 1, game)
+                        items.extend(reversed([DrawItem(it.node, it.depth + depth, it.key, it.cell, _apply(m, it.quad),
+                                                        it.color, it.tex_global, it.pal_local, it.block)
+                                               for it in sub]))
+            if children and ks and not n.id:        # anonymous nodes only: a named node's 0x100 key binds (body, weapon)
+                live = _live_child(ks, time)
+                if live is not None:
+                    sub_id = b.params[live.param] if 0 <= live.param < len(b.params) else None
+                    if sub_id is not None and sub_id != a.id and has_animation(anm, sub_id):
+                        sbi, sai = _resolve_anim(anm, ("id", sub_id))
+                        ctl = animation_info(anm.blocks[sbi], anm.blocks[sbi].animations[sai])["control"]
+                        st = control_clock(ctl, int(time - live.time))[0] if ctl else max(0.0, time - live.time)
+                        sub = evaluate(anm, ("id", sub_id), float(st), True, _depth + 1, game)
                         items.extend(reversed([DrawItem(it.node, it.depth + depth, it.key, it.cell, _apply(m, it.quad),
                                                         it.color, it.tex_global, it.pal_local, it.block)
                                                for it in sub]))

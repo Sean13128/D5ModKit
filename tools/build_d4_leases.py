@@ -54,6 +54,17 @@ RELEASED = {
             "character content unchanged)",
         evidence="P1OWN MANIFEST.md anm_id 853-999 ('Leased today: Shark King 931-933, Xenolith "
                  "941-943'); d5lib/slots.unique_sprite_pool; CORED4C report"),
+    # COPYBANK2 (2026-12-06): 922 ends in 2, so a caster copy binds the 3-animation stub anm00924; 586 ends in 6
+    # and is the art window released from the descoped D1C_Unique_3000 (IMPORT-EXCLUSIONS.json, 2026-11-22).
+    "D4_Unique_190": dict(
+        physical=586,
+        supersedes=922,
+        why="COPYBANK2 (2026-12-06): a caster copy of 922 binds anm 924, a 3-animation stub, so Electron "
+            "Explosion / Final Arm copies (poses 1001, 1007, 1521..1577) draw nothing; 586 ends in 6, so the "
+            "copy binds the base bank. 586-588 came from the released lease of D1C_Unique_3000 (descoped "
+            "2026-11-22); art row only, character content unchanged. 922-924 are released, not handed on",
+        evidence="Subprojects/Engine-Extensions/COPYBANK1-REPORT.md, COPYBANK2-REPORT.md; DECISIONS 2026-12-06; "
+                 "Research/class-registry/IMPORT-EXCLUSIONS.json (D1C_Unique_3000)"),
 }
 
 

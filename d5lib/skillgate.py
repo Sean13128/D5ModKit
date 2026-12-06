@@ -159,6 +159,12 @@ def patch(exe: bytes, pairs, log=print) -> bytes:
         hooks.append((exemap.Native(va), orig, make(target), 0xE8))     # claimed in the site ledger like .d5id's
     if not hooks:
         return exe
+    # OUTFITSET1: list_skills' call may already be redirected by the evility extension (another ledger owner).  The gate
+    # chains to that redirect, so it takes over the 5 bytes: drop the other owner's claim of exactly these sites, or
+    # the real install (owners differ) raises SiteClash and leaves the whole gate out.
+    for h in hooks:
+        va = int(h[0])
+        exemap.LEDGER[:] = [e for e in exemap.LEDGER if not (e["start"] == va and e["end"] == va + 5)]
     log(f"  skill gate: {len({s for _, s in pairs})} outfit skill(s) usable only in their outfit "
         f"({len(pairs)} class/skill pairs hidden over {len({c for c, _ in pairs})} classes)")
     return exepatch.add_hook_section(exe, SECTION, hooks, _shared(pairs))

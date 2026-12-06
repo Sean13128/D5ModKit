@@ -118,7 +118,17 @@ class Importer:
             result.notes.append('reviewed abilities emitted; see reviewed-abilities.json')
             (out_dir / 'reviewed-abilities.json').write_text(
                 json.dumps(additions, indent=2, ensure_ascii=False) + '\n')
-        if (ctx.get('options') or {}).get('dd2_hold_blank', True):
+        tracked = False
+        try:
+            tracked = bool((json.loads((pack / 'mod.json').read_text()).get('source_import') or {}).get('dd2_tracks'))
+        except (OSError, ValueError):
+            pass
+        if tracked:
+            # DD2TRACKS1: the held ids (held-blank-keys.json) were measured on the prepared-pose bank; a bank
+            # converted from the source tracks keeps the source's own key times, blank ones included.
+            result.notes.append('hold blank keys: not applied to the source-track bank (DD2TRACKS1; the recorded ids '
+                                'describe the prepared-pose bank)')
+        elif (ctx.get('options') or {}).get('dd2_hold_blank', True):
             # REPROFIX3: BLANKKEYS1's held pose (Pringer Z anm00676, Baal Slave anm00683)
             try:
                 held, hsource = self._hold_blank_keys(entry, pack, ctx)

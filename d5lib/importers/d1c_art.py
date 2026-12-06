@@ -38,6 +38,8 @@ from . import _d1c_source
 # --installed-reference fallback of CORED1CC); the default build reads only the verified source.
 
 CUTIN_SIZE = (336, 1080)
+CLASS_COLOUR_SLOTS = 10      # cut-in banks 10000 + physical + 0..9 of a D5 class
+PAD_SOURCE_COLOUR = 0        # slots past the source's colour count repeat this source colour (as the sprite palettes do)
 FACE_SIZE = 204
 
 # Dark Flonne's character record has palette byte 0 yet her authored cut-in is block 32, one block
@@ -429,7 +431,7 @@ def install_authored(mod_folder, *, kind: str, target: int, physical: int, body:
     mod_folder = Path(mod_folder)
     anime = mod_folder / 'files/Anime/ANM_HI_JP.dat'
     faces_dir = mod_folder / 'patches/characters'
-    written = dict(face=[], cutin=[], skipped=[], fallback=[])
+    written = dict(face=[], cutin=[], skipped=[], fallback=[], cutin_slots={})
 
     def face_ok(colour: int) -> bool:
         if kind == 'class':
@@ -482,12 +484,13 @@ def install_authored(mod_folder, *, kind: str, target: int, physical: int, body:
         written['face'].append(name)
         return True
 
-    def cutin_ok(colour: int, number: int) -> bool:
+    def cutin_ok(colour: int, number: int, source_colour: int | None = None) -> bool:
         path = anime / f'anm{number:05d}.lzs'
         if not path.is_file():
             written['skipped'].append(dict(kind='cutin', colour=colour, why='the build wrote no such anm'))
             return False
-        block, fell_back = resolve_block(body, min(colour, max(0, palettes - 1)), character_id)
+        source = min(colour, max(0, palettes - 1)) if source_colour is None else int(source_colour)
+        block, fell_back = resolve_block(body, source, character_id)
         if fell_back:
             written['skipped'].append(dict(kind='cutin', colour=colour,
                                            why=f'table palette has no picture; used block {block}'))
@@ -505,15 +508,24 @@ def install_authored(mod_folder, *, kind: str, target: int, physical: int, body:
             other.data = bytes(len(other.data))
         path.write_bytes(a.to_bytes())
         written['cutin'].append(path.name)
+        written['cutin_slots'][path.name] = dict(colour=colour, source_colour=source, block=int(block))
         return True
 
     if kind == 'class':
         # Faces are keyed to the class family (newclasses.set_face(family)); the ten cut-in
         # portraits are keyed to the class's *physical* sprite row (nativeimports._portrait ->
         # newclasses.set_portraits(fs, mod, physical, ...)), which is what the batch writes.
-        for colour in range(max(1, min(palettes, 10))):
+        own = max(1, min(palettes, CLASS_COLOUR_SLOTS))
+        for colour in range(own):
             face_ok(colour)
             cutin_ok(colour, 10000 + int(physical) + colour)
+        # D1CCUTINPAD1: a D5 class has ten colour slots and the build writes ten cut-in banks, each
+        # with a picture derived from the standing sprite.  The source has fewer colours (6 for the
+        # three D1C classes), and the sprite bank pads its palettes with copies of palette 0
+        # (D1CMONRIG1 / D1CCOLOR1), so the remaining slots carry the colour 0 authored cut-in:
+        # the picture that matches the sprite those slots draw.
+        for colour in range(own, CLASS_COLOUR_SLOTS):
+            cutin_ok(colour, 10000 + int(physical) + colour, source_colour=PAD_SOURCE_COLOUR)
     else:
         face_ok(int(palette or 0))
         cutin_ok(int(palette or 0), 10000 + int(physical))

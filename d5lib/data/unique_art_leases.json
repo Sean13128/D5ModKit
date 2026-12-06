@@ -102,14 +102,6 @@
    },
    "listing": 2615
   },
-  "D1C_Unique_3000": {
-   "physical": 586,
-   "identity": 10760,
-   "name": {
-    "@text": "68095a464c5811446ed4128ab8bf4a2fa0e53ba9da9883f72912119662c958bc"
-   },
-   "listing": 3000
-  },
   "D1C_Unique_3010": {
    "physical": 593,
    "identity": 10770,
@@ -499,6 +491,19 @@
     "@text": "351e7634bcc6947b61ab748df49225bb71cb2da5c1b7db2fbbac887507a151ef"
    },
    "listing": 20500
+  },
+  "D4_Unique_190": {
+   "physical": 586,
+   "identity": 10230,
+   "listing": 190,
+   "supersedes": 922,
+   "why": "re-leased 2026-12-06 (COPYBANK2): 922 ends in 2, so a caster copy binds anm 924 (a 3-animation stub) and Kurtis's Electron Explosion / Final Arm copies draw nothing; 586 ends in 6 and its window is the art lease released from the descoped D1C_Unique_3000 (Sean 2026-11-22). 922-924 are released, not handed on"
+  }
+ },
+ "released": {
+  "D1C_Unique_3000": {
+   "was": 586,
+   "why": "descoped for good (Sean 2026-11-22, Research/class-registry/IMPORT-EXCLUSIONS.json: 'Never build, stage or install these folders again'); art window released by COPYBANK2 (coordinator DECISIONS 2026-12-06) so a unique that needs a base bank with a free copy offset can use it; the character, help, quest and slot leases are unchanged"
   }
  }
 }

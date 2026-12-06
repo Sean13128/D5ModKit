@@ -221,13 +221,18 @@ def add_donor_slots(block,dblock):
     block.animations.sort(key=lambda a:a.id)
 
 
-def hybrid(body_raw,common_raw,donor,bank):
+def hybrid(body_raw,common_raw,donor,bank,*,humanoid=None):
+    """Direct conversion of the source tracks (DD2GEN).  ``humanoid``: None = the historical rule (only the
+    Masked Hero body 1210 is merged with the shared humanoid block anm00001); True = merge the shared block
+    with this body whatever its id (DD2TRACKS1, a unique humanoid whose body holds only 6001/6007 and its
+    specials: the shared stubs 1001/1007 name 6001/6007 by id, so they are left as the source has them)."""
     from .. import anm,d2anm,dd2source,standground
     from tools.anim_prototype.shared_tracks import build as shared
     from tools.anim_prototype.source_tracks import build as monster
     body=to_d5_images(decode_dd2(body_raw)); common=to_d5_images(decode_dd2(common_raw))
     for source in (body,common): d2anm.swap_pivots(source)
-    out=shared(body,common,bank_id=bank) if body.blocks[0].id==1210 else monster(body,bank_id=bank)
+    merged=body.blocks[0].id==1210 or bool(humanoid)
+    out=shared(body,common,bank_id=bank) if merged else monster(body,bank_id=bank)
     block=out.blocks[0]; add_donor_slots(block,donor.blocks[0])
     if body.blocks[0].id==1210:
         for aid,src in ((1001,1),(1007,7)):
@@ -235,7 +240,7 @@ def hybrid(body_raw,common_raw,donor,bank):
     dd2source.drop_unresolved_attachments(out)
     dd2source.normalize_control_flags(out); dd2source.normalize_image_byte_order(out)
     out=anm.parse(out.to_bytes())
-    standground.normalize_stand_ground(out,donor,log=lambda *a:None)
+    standground.normalize_stand_ground(out,donor,log=lambda *a:None,parent_scale=True)
     return out
 
 
@@ -383,7 +388,11 @@ def _worker(config):
             shutil.rmtree(build); shutil.rmtree(cache,ignore_errors=True)
             nativeimports.build_entry(**dict(kwargs,source_tracks=None))
             notes.append(f'DD2LEN1 source clock not applied ({why}); 6001/6007/7001 keep the template timing.')
-    if lease['kind']=='class':
+    # DD2TRACKS1: a unique goes through the same source-track converter as a class when its option is on
+    # (dd2_monster_tracks / dd2_humanoid_tracks); off = the prepared-pose bank build_entry wrote stays.
+    unique_tracks=lease['kind']=='unique' and bool(config.get(lease['body_kind']+'_tracks'))
+    tracks_record=None
+    if lease['kind']=='class' or unique_tracks:
         fs=original_fs(dict(game_path=Path(config['game_path']),state_root=Path(config['state_root'])))
         try:
             donor=anm.parse(fs.read(sprites.sprite_vpath(fs,lease['template'],'EN')))
@@ -394,11 +403,17 @@ def _worker(config):
                 # followed by the donor sprite file.
                 donor=anm.bind_motion_set(anm.AnmFile([motion], [], []),0,donor)
             common=nisfiles.expand(prep.archive_member(data,'ANM_HI','anm00001.lzs')[0])
-            body=hybrid(sample['_body_raw'],common,donor,lease['physical'])
             path=pack/'files/Anime/ANM_HI_JP.dat'
-            (path/f"anm{lease['physical']:05d}.lzs").write_bytes(anm.lzs_compress(body.to_bytes()))
+            names=[f"anm{lease['physical']+k:05d}.lzs" for k in (0,1)]
+            if unique_tracks:
+                old={n:(path/n).read_bytes() for n in names}
+                body=hybrid(sample['_body_raw'],common,donor,lease['physical'],humanoid=lease['body_kind']=='humanoid')
+                tracks_record=unique_track_bank(body,sample,lease)
+            else:
+                body=hybrid(sample['_body_raw'],common,donor,lease['physical'])
+            (path/names[0]).write_bytes(anm.lzs_compress(body.to_bytes()))
             companion=newclasses.monster_companion(fs,body,lease['template'],lease['physical']) if lease['body_kind']=='monster' else ownanim.with_id(body,lease['physical']+1)
-            (path/f"anm{lease['physical']+1:05d}.lzs").write_bytes(anm.lzs_compress(companion.to_bytes()))
+            (path/names[1]).write_bytes(anm.lzs_compress(companion.to_bytes()))
         finally: fs.reset()
     # The shipped DD2 packs carry three old ability fix passes (the class
     # alias rows and the two named-character special rows).  They are frozen
@@ -414,6 +429,15 @@ def _worker(config):
     finally:
         fs.reset()
     _fixed_passes(pack,lease,data,sources.frozen_patches(config['folder'], text=pool.get))
+    if tracks_record is not None:
+        why=declare_unique_tracks(pack,lease,tracks_record)
+        if why:
+            # a gate the new bank cannot pass: this pack keeps the prepared-pose bank, and says why
+            for n,raw in old.items(): (pack/'files/Anime/ANM_HI_JP.dat'/n).write_bytes(raw)
+            _fixed_bank_pass(pack)
+            notes.append(f"DD2TRACKS1 source tracks not applied ({why}); the prepared-pose bank is kept.")
+        else:
+            notes.append('DD2TRACKS1: body bank converted from the source tracks ('+tracks_record['summary']+'); bank shape declared in mod.json source_import.shape_changes.')
     dest=out/'native-mods'/config['folder']; dest.parent.mkdir(exist_ok=True); shutil.move(str(pack),dest)
     receipt=dict(source_pin=config['source_ref'],lease=lease,notes=['Replayed nativeimports and DD2GEN hybrid source tracks; source art/stat inputs decoded from the prepared DD2 source folder.']+notes,features={})
     (out/'baseline-receipt.json').write_text(json.dumps(receipt,indent=2)+'\n')
@@ -447,8 +471,23 @@ def _fixed_passes(pack,lease,data,frozen=None):
         sp=next((pack/'patches/classes').glob('*.json')); spec=json.loads(sp.read_text()); spec['wheel']='dd2'
         sp.write_text(json.dumps(spec,ensure_ascii=False,indent=1)+'\n')
         mp=pack/'mod.json'; meta=json.loads(mp.read_text()); meta['wheel']='dd2'; mp.write_text(json.dumps(meta,ensure_ascii=False,indent=2)+'\n')
+    _fixed_bank_pass(pack)
+    if frozen:
+        ids = set(frozen.get('reviewed_evility_ids') or ())
+        for rel, text in sorted((frozen.get('files') or {}).items()):
+            dst = pack / rel
+            if dst.exists():
+                continue
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            dst.write_text(text, encoding='utf-8')
+            _drop_reviewed_rows(dst, rel, ids)
+
+
+def _fixed_bank_pass(pack):
+    from .. import anm,dd2source
     for path in (pack/'files').rglob('*.lzs'):
         bank=anm.load(path); dd2source.normalize_control_flags(bank)
+        dd2source.hold_late_group_keys(bank)      # DD2FIX1: children of a late-starting group draw from tick 0, as in DD2
         # DD2WHEEL6's final pass also gave source-only monster roots an
         # explicit hold marker.  Some prepared monster roots have no high-byte
         # marker to move, so the generic normalizer alone cannot repair them.
@@ -462,15 +501,91 @@ def _fixed_passes(pack,lease,data,frozen=None):
         dd2source.normalize_image_byte_order(bank)
         blank_missing_pages(bank)
         path.write_bytes(anm.lzs_compress(bank.to_bytes()))
-    if frozen:
-        ids = set(frozen.get('reviewed_evility_ids') or ())
-        for rel, text in sorted((frozen.get('files') or {}).items()):
-            dst = pack / rel
-            if dst.exists():
-                continue
-            dst.parent.mkdir(parents=True, exist_ok=True)
-            dst.write_text(text, encoding='utf-8')
-            _drop_reviewed_rows(dst, rel, ids)
+
+
+UNIQUE_PALETTES = 10      # the palette count every installed DD2 unique bank has (the D5 template's, nativeimports)
+
+
+UNBOUND_PART_NODES = (21, 31)
+
+
+def blank_unbound_parts(bank,nodes=UNBOUND_PART_NODES):
+    """DD2TRACKS1: a shared-block layer on a named node 21 / 31 draws nothing from the body's own sheets.
+
+    In the source those nodes take their picture from a record other game code binds (reader rule DD2-ANM-02:
+    'named node with no bound record', never the body); their cell rectangles therefore describe that record's
+    sheet.  Copied into a pack bank they cut whatever the body has at that place on its page 0 (Barbara's stand:
+    a 64x40 piece of her boots above her head; 57 to 106 motions per body).  The kit already models these two
+    nodes as disabled for D4 (tools/animall2_tracks.disabled_view).  Each such key gets a zero-size copy of its
+    cell (a w=0 cell draws nothing), so the key stays a drawn key and the track keeps the source's shape.
+    -> number of keys changed."""
+    from .. import anm
+    n=0
+    for block in bank.blocks:
+        blank={}
+        for node in block.nodes:
+            if node.id not in nodes or node.first_key<0: continue
+            for key in block.keys[node.first_key:node.first_key+node.num_keys]:
+                if not key.cell or key.cell>=len(block.cells): continue
+                c=block.cells[key.cell]
+                if not (c.w and c.h): continue
+                if key.cell not in blank:
+                    block.cells.append(anm.Cell(0,c.pal,c.unk2,c.flags,0,0,0,0,c.unk8)); blank[key.cell]=len(block.cells)-1
+                key.cell=blank[key.cell]; n+=1
+    return n
+
+
+def unique_track_bank(body,sample,lease):
+    """DD2TRACKS1: what a unique needs on a hybrid() bank that a class does not.  In place; -> record.
+
+    A unique's char row has colour id == sprite id, so the game draws palette slot 0: the row's palette
+    (char.dat +0x28B; Virunga 5) is swapped into slot 0 (sourceimports.select_default_palette, the D1CCOLOR1
+    rule).  The palette list is padded to UNIQUE_PALETTES with copies of the source palettes in order, so the
+    bank keeps the palette count of the installed bank (only the page list changes shape)."""
+    from .. import anm,sourceimports
+    source_palettes=len(body.palettes)
+    block=body.blocks[0]
+    if len(body.blocks)!=1 or block.pal_base or len(block.palette_infos)!=source_palettes:
+        raise ValueError('DD2TRACKS1 expects one block that owns every palette of the bank')
+    while len(body.palettes)<UNIQUE_PALETTES:
+        k=len(body.palettes)%source_palettes
+        body.palettes.append(copy.deepcopy(body.palettes[k])); block.palette_infos.append(copy.copy(block.palette_infos[k]))
+    swapped=sourceimports.select_default_palette(body,sample['palette'],offsets=(0,))
+    ids=sorted(a.id for a in body.blocks[0].animations)
+    unbound=blank_unbound_parts(body) if lease['body_kind']=='humanoid' else 0
+    return dict(unbound_part_keys_blanked=unbound,body=sample['body'],body_kind=lease['body_kind'],source_palettes=source_palettes,
+                default_palette=int(sample['palette']),swapped=[list(p) for p in swapped],animations=len(ids),
+                converter=('tools/anim_prototype/shared_tracks (anm00001 block 1 + body)' if lease['body_kind']=='humanoid'
+                           else 'tools/anim_prototype/source_tracks (body)'),
+                summary=f"{len(ids)} animations, {len(body.textures)} page(s), {source_palettes} source palette(s) padded to {len(body.palettes)}")
+
+
+def declare_unique_tracks(pack,lease,record):
+    """Run the bank gates on the converted banks and, when they pass, declare the new bank shape in mod.json
+    (``source_import.shape_changes``, importcore.declared_shapes) with the conversion record
+    (``source_import.dd2_tracks``).  -> '' or the reason the bank must not ship."""
+    from .. import anm,importcore
+    checks=dict(idle_drawable=importcore.idle_drawable_gate(pack),cell_pages=importcore.cell_page_gate(pack),
+                render_root=importcore.render_root_gate(pack),palette_count=importcore.palette_count_gate(pack),
+                required_motions=importcore.required_motion_gate(pack))
+    failed={k:v[1] for k,v in checks.items() if not v[0]}
+    if failed: return '; '.join(f'{k}: {v}' for k,v in failed.items())
+    mp=pack/'mod.json'; meta=json.loads(mp.read_text()); si=meta.setdefault('source_import',{})
+    shapes={}
+    for k in (0,1):
+        rel=f"Anime/ANM_HI_JP.dat/anm{lease['physical']+k:05d}.lzs"; bank=anm.load(pack/'files'/rel)
+        shapes[rel]=dict(textures=len(bank.textures),palettes=len(bank.palettes),
+            pages=[[t.width,t.height] for t in bank.textures],
+            why=(f"DD2TRACKS1 source tracks: body {record['body']}'s own {len(bank.textures)} sheet page(s) and "
+                 f"{record['source_palettes']} palette(s) padded to {len(bank.palettes)}; owner approval and a live "
+                 'Hire-wheel check before install'))
+    si['shape_changes']=dict(si.get('shape_changes') or {},**shapes)
+    si['dd2_tracks']=dict({k:v for k,v in record.items() if k!='summary'},gates=sorted(checks))
+    si['adaptations']=[a for a in si.get('adaptations') or [] if not a.startswith('Empirical source pose composition')]+[
+        'Sprite: the DD2 source tracks converted key for key (DD2TRACKS1); Disgaea 5 motion ids the source lacks are '
+        'empty or alias slots, the stand 1/7 is moved to the donor ground line']
+    mp.write_text(json.dumps(meta,ensure_ascii=False,indent=2)+'\n')
+    return ''
 
 
 def drop_reviewed_evilities(reference, path, rel):
@@ -541,7 +656,9 @@ def build_baseline(entry,out_dir,ctx):
                 installed_reference=bool(ctx.get('installed_reference', True)),
                 forge_root=str(sources.forge_root()),
                 source_fields=bool((ctx.get('options') or {}).get('dd2_source_fields', True)),
-                cutin_fit=bool((ctx.get('options') or {}).get('dd2_cutin_fit', True)))
+                cutin_fit=bool((ctx.get('options') or {}).get('dd2_cutin_fit', True)),
+                monster_tracks=bool((ctx.get('options') or {}).get('dd2_monster_tracks', True)),
+                humanoid_tracks=bool((ctx.get('options') or {}).get('dd2_humanoid_tracks', True)))
     cp=out/'baseline-config.json'; cp.write_text(json.dumps(config,indent=2)+'\n')
     code='import json,sys; from d5lib.importers._dd2_baseline import _worker; _worker(json.load(open(sys.argv[1])))'
     env=dict(os.environ)

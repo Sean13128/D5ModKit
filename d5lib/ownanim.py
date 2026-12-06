@@ -26,6 +26,9 @@ from .frameconvert import recolor
 
 PAGE = 1024        # atlas page size (the game's own sprites use 1024 / 512 textures)
 PAD = 4
+PAGE_BUDGET = {}   # DRPGPIC2: {bank number: texture pages} the DRPG importer sets for the bank it replaces (hire-wheel rule)
+PAGE_HEIGHTS = {}  # DRPGMONTL1: {bank number: ((w, h), ...)} where the bank has an owner-declared page shape (ASAGI4P):
+                   # a binding with more drawings that would make a page taller than declared is held back, like a page count
 # animations whose sheet row is known: plain stand, the character's own idle / special poses
 OWN_ANIM_ROWS = {1: "stand", 7: "stand", 6001: "wait", 6007: "wait", 7001: "stand", 7007: "stand"}
 # a source's own special poses, when prepared, replace the stand those ids otherwise borrow (D5 scripts play them
@@ -51,7 +54,7 @@ CORNER_W, CORNER_H = 256, 392
 CORNER = CORNER_W
 
 
-def _pack_spread(sizes, pages, page=PAGE, pad=PAD, corner=None):
+def _pack_spread(sizes, pages, page=PAGE, pad=PAD, corner=None, exact=False):
     """_pack, but the frames are spread over exactly ``pages`` pages (one atlas page each).
 
     A rebuild that must keep the receiver bank's image-header count (the wheel-freeze rule) cannot
@@ -60,6 +63,9 @@ def _pack_spread(sizes, pages, page=PAGE, pad=PAD, corner=None):
     with the least used area (largest first), then each page is shelf-packed on its own; a
     partition that does not fit one page each is retried with one page fewer, and finally the
     natural ``_pack`` result is returned (the caller's shape check then reports the difference).
+
+    ``exact`` (DRPGPIC2): the page count is the receiver's and may not shrink, so no "one page fewer" retry: the shelf
+    partition at ``pages`` pages, then MaxRects at ``pages`` pages (balanced, then tightest), then the natural result.
     """
     n = len(sizes)
     if pages is None or pages <= 0 or n == 0:
@@ -67,6 +73,8 @@ def _pack_spread(sizes, pages, page=PAGE, pad=PAD, corner=None):
     order = sorted(range(n), key=lambda i: (-sizes[i][1] * sizes[i][0], -sizes[i][1]))
     corner_index = (corner if isinstance(corner, int) else corner[0]) if corner is not None else None
     for target in range(pages, 0, -1):
+        if exact and target < pages:
+            break
         if target > n and corner_index is None:
             continue                                   # more pages than frames: a blank page anyway
         bins = [[] for _ in range(target)]
@@ -95,7 +103,81 @@ def _pack_spread(sizes, pages, page=PAGE, pad=PAD, corner=None):
                 pos[i] = (p + k, x, y)
         if ok:
             return pos, target
+    for balanced in (True, False):
+        packed = _pack_maxrects(sizes, pages, page=page, pad=pad, corner=corner, balanced=balanced)
+        if packed is not None:
+            return packed, pages
     return _pack(sizes, page=page, pad=pad, corner=corner)
+
+
+def _split_free(free, x, y, w, h):
+    """MaxRects: cut the used block (x, y, w, h) out of every free rectangle, drop the rectangles another one contains."""
+    out = []
+    for fx, fy, fw, fh in free:
+        if x >= fx + fw or x + w <= fx or y >= fy + fh or y + h <= fy:
+            out.append((fx, fy, fw, fh))
+            continue
+        if x > fx:
+            out.append((fx, fy, x - fx, fh))
+        if x + w < fx + fw:
+            out.append((x + w, fy, fx + fw - x - w, fh))
+        if y > fy:
+            out.append((fx, fy, fw, y - fy))
+        if y + h < fy + fh:
+            out.append((fx, y + h, fw, fy + fh - y - h))
+    keep = []
+    for i, a in enumerate(out):
+        if not any(i != j and b[0] <= a[0] and b[1] <= a[1] and b[0] + b[2] >= a[0] + a[2] and b[1] + b[3] >= a[1] + a[3]
+                   and (b != a or j < i) for j, b in enumerate(out)):
+            keep.append(a)
+    return keep
+
+
+def _pack_maxrects(sizes, pages, page=PAGE, pad=PAD, corner=None, balanced=False):
+    """DRPGPIC2: _pack_spread's last resort when the shelf packer does not fit ``pages`` pages (a bank that must keep the
+    receiver's image-header count, the hire-wheel rule, and whose source drawings fill 77% of those pages: shelves
+    waste a quarter).  MaxRects (best short side fit) over exactly ``pages`` pages, the corner frame and its reserved
+    CORNER_W x CORNER_H block on page 0 as in _pack.  ``balanced``: each frame goes to the least filled page that takes it (every
+    page then carries real art), else to the tightest fit over all pages.  Tries a few frame orders; -> positions or None."""
+    n = len(sizes)
+    ci = (corner if isinstance(corner, int) else corner[0]) if corner is not None else None
+    corner_xy = (pad // 2, pad // 2) if corner is None or isinstance(corner, int) else corner[1]
+    orders = (lambda i: (-sizes[i][0] * sizes[i][1], -sizes[i][1]),
+              lambda i: (-max(sizes[i]), -sizes[i][0] * sizes[i][1]),
+              lambda i: (-sizes[i][1], -sizes[i][0]),
+              lambda i: (-sizes[i][0], -sizes[i][1]))
+    for key in orders:
+        free = [[(0, 0, page, page)] for _ in range(pages)]
+        pos = [None] * n
+        used = [0] * pages
+        if ci is not None:
+            w, h = sizes[ci]
+            cx, cy = corner_xy
+            if cx + w + pad > page or cy + h + pad > page:
+                return None
+            free[0] = _split_free(free[0], 0, 0, max(CORNER_W, cx + w + pad), max(CORNER_H, cy + h + pad))
+            pos[ci] = (0, cx, cy)
+            used[0] += w * h
+        ok = True
+        for i in sorted((i for i in range(n) if i != ci), key=key):
+            w, h = sizes[i][0] + pad, sizes[i][1] + pad
+            best = None
+            for k in range(pages):
+                for fx, fy, fw, fh in free[k]:
+                    if w <= fw and h <= fh:
+                        score = (used[k] if balanced else 0, min(fw - w, fh - h), max(fw - w, fh - h), k, fy, fx)
+                        if best is None or score < best[0]:
+                            best = (score, k, fx, fy)
+            if best is None:
+                ok = False
+                break
+            _, k, fx, fy = best
+            free[k] = _split_free(free[k], fx, fy, w, h)
+            pos[i] = (k, fx + pad // 2, fy + pad // 2)
+            used[k] += sizes[i][0] * sizes[i][1]
+        if ok:
+            return pos
+    return None
 
 
 def _pack(sizes, page=PAGE, pad=PAD, corner=None, only=None):
@@ -278,11 +360,63 @@ def _extend_palette(pal, frames, tolerance=2.0):
     return pal, added
 
 
-def _merge(motion_block, own_block):
+def child_refs(block):
+    """[(key, animation id, target)] for every anonymous node's cell-less 0x100 key (a child actor start) in `block`,
+    target = the animation id it names.  The game looks the target up in the actor's own record and draws nothing
+    when it is absent (DRPGCHILD1, anm_actor_select_motion falls back to the empty motion 0)."""
+    out = []
+    for n in block.nodes:
+        if n.id or n.first_key < 0:
+            continue
+        for key in block.keys[n.first_key:n.first_key + n.num_keys]:
+            if anm.is_nested(key) and 0 <= key.param < len(block.params):
+                out.append((key, block.params[key.param]))
+    return out
+
+
+def neutralize_dangling_children(block):
+    """Clear the 0x100 flag of every child start whose target is not an animation of `block` (it draws nothing
+    there, as in the vanilla donor).  A reference that resolves in its own bank is left alone.  Returns the
+    targets cleared (DRPGOUTFIT1: the DRPG outfit donors' 6007 -> 1001)."""
+    ids = {a.id for a in block.animations}
+    cleared = []
+    for key, target in child_refs(block):
+        if target not in ids:
+            key.flags &= 0xFF
+            cleared.append(target)
+    return cleared
+
+
+def merge_live_child_gate(donor_block, merged_block, key_offset):
+    """Build gate: child starts that dangle in the donor but resolve in the merged block (the merge made them
+    live, so the game would draw a body the donor never drew).  [] = pass.  `key_offset` = index of the donor's
+    first key in the merged block (the motion set's own keys are not the donor's and are not looked at)."""
+    donor_ids = {a.id for a in donor_block.animations}
+    merged_ids = {a.id for a in merged_block.animations}
+    live = set()
+    for n in merged_block.nodes:
+        if n.id or n.first_key < key_offset:
+            continue
+        for key in merged_block.keys[n.first_key:n.first_key + n.num_keys]:
+            if anm.is_nested(key) and 0 <= key.param < len(merged_block.params):
+                t = merged_block.params[key.param]
+                if t not in donor_ids and t in merged_ids:
+                    live.add(t)
+    return sorted(live)
+
+
+def _merge(motion_block, own_block, neutralize_children=True):
     """Motion set + the character's own animations (ids not in the motion set) in one block.
-    Own-block keys get their cell index negated so the source cell can still be told apart."""
+    Own-block keys get their cell index negated so the source cell can still be told apart.
+
+    A child reference that dangles in the donor (target not among its animations) is cleared first: merged with
+    the shared motion set it would resolve to a shared stub and draw a second body (DRPGOUTFIT1).  The result is
+    gated: a merge that makes a dangling reference live raises ValueError (neutralize_children=False keeps the
+    old behaviour and so fails the gate on such a donor)."""
     b = copy.deepcopy(motion_block)
     own = copy.deepcopy(own_block)
+    if neutralize_children:
+        neutralize_dangling_children(own)
     no, ko, xo, po, co, pa = (len(b.nodes), len(b.keys), len(b.transforms), len(b.pivots), len(b.colors),
                               len(b.params))
     have = {a.id for a in b.animations}
@@ -312,6 +446,9 @@ def _merge(motion_block, own_block):
             b.animations.append(anm.Animation(a.id, a.root + no))
             own_ids.add(a.id)
     b.animations.sort(key=lambda a: a.id)
+    live = merge_live_child_gate(own_block, b, ko)
+    if live:
+        raise ValueError(f"merge makes donor child reference(s) to animation(s) {live} live (dangling in the donor)")
     return b, own_ids
 
 
@@ -1497,13 +1634,16 @@ def _stand_frame(b, matches):
 
 
 def assemble(b, motion_block, base_sprite, frames, matches, sprite_id, variants=None,
-             palette_fit_exclude=(), shape=None):
+             palette_fit_exclude=(), shape=None, natural_first=False):
     """Merged block `b` (_merge) + frames [dict(rgba)] + matches {signed cell: dict(frame, dx, dy[, group])}
     (dx, dy: the frame's top-left in the original cell's space) -> AnmFile with its own atlas
 
     `palette_fit_exclude`: frame indices that are drawn but take no part in fitting the shared palette
     (the explicitly supplied shared walk), so every other animation keeps the exact colours it had.
     `shape`: (pages, palettes) of the receiver bank the rebuild replaces; see `build`.
+    `natural_first` (DRPGPIC2): with a shape, keep the shelf packer's own layout when it already has that many pages
+    (so a pack that fits today builds the same bytes) and spread / MaxRects-pack only when it does not.  Without a ``shape``
+    the same applies to a bank number in ``PAGE_BUDGET`` (the DRPG importer fills it from the recorded bank shapes).
     """
     variants = variants or VARIANTS
 
@@ -1524,9 +1664,13 @@ def assemble(b, motion_block, base_sprite, frames, matches, sprite_id, variants=
         assemble.palette_added = palette_added
         idx = _index_to_palette(pal0, [crops[i][0] for i in used])
     stand = _stand_frame(b, matches)
-    pos, npages = _pack_spread([(crops[i][0].shape[1], crops[i][0].shape[0]) for i in used],
-                               shape[0] if shape else None,
-                               corner=used.index(stand) if stand in used else None)
+    if shape is None and PAGE_BUDGET.get(sprite_id):
+        shape, natural_first = (PAGE_BUDGET[sprite_id], 0), True
+    sizes = [(crops[i][0].shape[1], crops[i][0].shape[0]) for i in used]
+    corner = used.index(stand) if stand in used else None
+    pos, npages = _pack(sizes, corner=corner) if (natural_first and shape) else (None, None)
+    if pos is None or npages != shape[0]:
+        pos, npages = _pack_spread(sizes, shape[0] if shape else None, corner=corner, exact=bool(natural_first and shape))
     pages = [np.zeros((PAGE, PAGE), np.uint8) for _ in range(npages)]
     height = [0] * npages
     tmpl = next((c for c in motion_block.cells if c.w), anm.Cell(0, 0, 0, 0, 0, 0, 0, 0, 0))

@@ -19,7 +19,9 @@ off[0] = 4 + 4n), then n entries back to back.
                        u32 index[vertex_count]}   -- non-indexed triangle lists: the indices are
                        always a running counter, i.e. mesh k draws vertices [start_k, start_k+count_k)
     8  vertex buffer, 60-byte vertices: f32 pos[3], normal[3], tangent[3], color[4] (0.5 = 1.0),
-       uv[2]
+       uv[2].  The colour floats are A, R, G, B (D1CFX2: D5's 0x1402FA0A0 packs them as bytes [c0, c3, c2, c1]
+       into a R8G8B8A8 element and the shaders read .wzyx x 1.992188; vanilla's first float is the alpha 0.5
+       / 0 fade, Sorrow obf_format.md 3.8).  vcol_rgba / set_vcol_rgba convert.
     9  table  textures: {u32 attr, TXF}  (TXF = 16-byte big-endian header + data (+ICC trailer))
 
 TXF format byte (first header byte): 0x00 A8R8G8B8, 0x02 DXT1/BC1, 0x04 DXT3/BC2, 0x06 DXT5/BC3,
@@ -36,6 +38,18 @@ import numpy as np
 
 N_SECTIONS = 10
 VERTEX_SIZE = 60
+VCOL = slice(9, 13)          # A, R, G, B floats (0.5 = 1.0, drawn x 1.992188); see the section 8 note
+
+
+def vcol_rgba(v):
+    """(n, 4) R, G, B, A of 60-byte vertex rows `v` (file order A, R, G, B)"""
+    return np.asarray(v)[..., [10, 11, 12, 9]]
+
+
+def set_vcol_rgba(v, rgba):
+    """write R, G, B, A (0.5 = 1.0) into vertex rows `v` in the file's A, R, G, B order"""
+    rgba = np.asarray(rgba, np.float32)
+    v[..., 9], v[..., 10], v[..., 11], v[..., 12] = rgba[..., 3], rgba[..., 0], rgba[..., 1], rgba[..., 2]
 TABLE_SECTIONS = (2, 3, 6, 7, 9)
 FMT_ARGB, FMT_DXT1, FMT_DXT3, FMT_DXT5, FMT_LA = 0x00, 0x02, 0x04, 0x06, 0x0C
 FMT_1555, FMT_565 = 0x0B, 0x0D       # 0x0D: RGB565 (all 160 vanilla ones decode smoothly only so)

@@ -1,0 +1,425 @@
+{
+ "_about": "read from the source clips of DRPG look 20087 (tools/drpg_monster_timeline.py, DRPGMONTL1): [tick, sheet, region number, sprite name]; a null region = a sprite that ties to no atlas piece (the build holds the previous drawing)",
+ "clips": {
+  "front_walk": {
+   "stop": 0.55,
+   "loop": true,
+   "seq": [
+    [
+     0,
+     "front",
+     11013,
+     "walk01"
+    ],
+    [
+     8,
+     "front",
+     32013,
+     "walk02"
+    ],
+    [
+     16,
+     "front",
+     53013,
+     "walk03"
+    ],
+    [
+     24,
+     "front",
+     74013,
+     "walk04"
+    ],
+    [
+     32,
+     "front",
+     11013,
+     "walk01"
+    ]
+   ]
+  },
+  "front_attack": {
+   "stop": 2.3833,
+   "loop": false,
+   "seq": [
+    [
+     0,
+     "wait_front",
+     8010,
+     "wait01"
+    ],
+    [
+     4,
+     "front",
+     97012,
+     "magic01"
+    ],
+    [
+     7,
+     "front",
+     123012,
+     "magic02"
+    ],
+    [
+     10,
+     "front",
+     11013,
+     "walk01"
+    ],
+    [
+     35,
+     "front",
+     97012,
+     "magic01"
+    ],
+    [
+     40,
+     "wait_front",
+     8010,
+     "wait01"
+    ],
+    [
+     45,
+     "front",
+     90039,
+     "attack01"
+    ],
+    [
+     58,
+     "front",
+     84065,
+     "attack03"
+    ],
+    [
+     60,
+     "front",
+     125070,
+     "attack04"
+    ],
+    [
+     63,
+     "front",
+     176068,
+     "attack05"
+    ],
+    [
+     68,
+     "front",
+     232065,
+     "attack06"
+    ],
+    [
+     73,
+     "front",
+     31065,
+     "attack02"
+    ],
+    [
+     95,
+     "wait_front",
+     8010,
+     "wait01"
+    ],
+    [
+     110,
+     "front",
+     11013,
+     "walk01"
+    ],
+    [
+     135,
+     "front",
+     97012,
+     "magic01"
+    ],
+    [
+     140,
+     "wait_front",
+     8010,
+     "wait01"
+    ]
+   ]
+  },
+  "front_magic_start": {
+   "stop": 0.4333,
+   "loop": false,
+   "seq": [
+    [
+     0,
+     "wait_front",
+     8010,
+     "wait01"
+    ],
+    [
+     5,
+     "front",
+     97012,
+     "magic01"
+    ],
+    [
+     10,
+     "front",
+     123012,
+     "magic02"
+    ],
+    [
+     15,
+     "front",
+     149012,
+     "magic03"
+    ],
+    [
+     20,
+     "front",
+     175013,
+     "magic04"
+    ],
+    [
+     25,
+     "front",
+     175039,
+     "magic05"
+    ]
+   ]
+  },
+  "front_magic_end": {
+   "stop": 0.1833,
+   "loop": false,
+   "seq": [
+    [
+     0,
+     "front",
+     175039,
+     "magic05"
+    ],
+    [
+     10,
+     "wait_front",
+     8010,
+     "wait01"
+    ]
+   ]
+  },
+  "front_damage": {
+   "stop": 0.8833,
+   "loop": false,
+   "seq": [
+    [
+     0,
+     "front",
+     237013,
+     "damage"
+    ]
+   ]
+  },
+  "back_walk": {
+   "stop": 0.55,
+   "loop": true,
+   "seq": [
+    [
+     0,
+     "back",
+     11013,
+     "walk01"
+    ],
+    [
+     8,
+     "back",
+     32013,
+     "walk02"
+    ],
+    [
+     16,
+     "back",
+     53013,
+     "walk03"
+    ],
+    [
+     24,
+     "back",
+     74013,
+     "walk04"
+    ],
+    [
+     32,
+     "back",
+     11013,
+     "walk01"
+    ]
+   ]
+  },
+  "back_attack": {
+   "stop": 2.3833,
+   "loop": false,
+   "seq": [
+    [
+     0,
+     "wait_back",
+     8010,
+     "wait01"
+    ],
+    [
+     3,
+     "back",
+     97012,
+     "magic01"
+    ],
+    [
+     6,
+     "back",
+     123012,
+     "magic02"
+    ],
+    [
+     10,
+     "back",
+     11013,
+     "walk01"
+    ],
+    [
+     35,
+     "back",
+     97012,
+     "magic01"
+    ],
+    [
+     40,
+     "wait_back",
+     8010,
+     "wait01"
+    ],
+    [
+     45,
+     "back",
+     88039,
+     "attack01"
+    ],
+    [
+     57,
+     "back",
+     61074,
+     "attack03"
+    ],
+    [
+     59,
+     "back",
+     121074,
+     "attack04"
+    ],
+    [
+     61,
+     "back",
+     168074,
+     "attack05"
+    ],
+    [
+     65,
+     "back",
+     212074,
+     "attack06"
+    ],
+    [
+     70,
+     "back",
+     12073,
+     "attack02"
+    ],
+    [
+     95,
+     "wait_back",
+     8010,
+     "wait01"
+    ],
+    [
+     110,
+     "back",
+     11013,
+     "walk01"
+    ],
+    [
+     135,
+     "back",
+     97012,
+     "magic01"
+    ],
+    [
+     140,
+     "wait_back",
+     8010,
+     "wait01"
+    ]
+   ]
+  },
+  "back_magic_start": {
+   "stop": 0.4333,
+   "loop": false,
+   "seq": [
+    [
+     0,
+     "wait_back",
+     8010,
+     "wait01"
+    ],
+    [
+     5,
+     "back",
+     97012,
+     "magic01"
+    ],
+    [
+     10,
+     "back",
+     123012,
+     "magic02"
+    ],
+    [
+     15,
+     "back",
+     150013,
+     "magic03"
+    ],
+    [
+     20,
+     "back",
+     175013,
+     "magic04"
+    ],
+    [
+     25,
+     "back",
+     175039,
+     "magic05"
+    ]
+   ]
+  },
+  "back_magic_end": {
+   "stop": 0.1833,
+   "loop": false,
+   "seq": [
+    [
+     0,
+     "back",
+     175039,
+     "magic05"
+    ],
+    [
+     10,
+     "wait_back",
+     8010,
+     "wait01"
+    ]
+   ]
+  },
+  "back_damage": {
+   "stop": 0.8833,
+   "loop": false,
+   "seq": [
+    [
+     0,
+     "back",
+     236012,
+     "damage"
+    ]
+   ]
+  }
+ }
+}

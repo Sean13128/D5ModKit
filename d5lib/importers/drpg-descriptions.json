@@ -1,0 +1,1131 @@
+{
+ "schema": "drpg-descriptions/1",
+ "about": "Provisional English translations (written for this project, DRPGTEXT1) of the Japanese character profile text fitted to three lines (masters/characterintroduction through d5lib/importers/_drpg_langtext.fit_jp). Keyed by the base character id; jp_sha256 is the SHA-256 of the fitted Japanese lines, so a different source or fitting voids the entry instead of showing a stale translation. No game text is stored here. en_kind is always provisional: no community translation of these profiles was read.",
+ "descriptions": {
+  "139": {
+   "pack": "DRPG_Core_Aiko_139",
+   "jp_sha256": "1037de1a734592c103a71970baf415635bdfde33ebf8238e44735f17bd0ee04b",
+   "en_kind": "provisional",
+   "lines": [
+    "A female combat android. Her official name is said to be AICO-666. Seeking to raise her",
+    "combat power, she wandered space alone, but..."
+   ]
+  },
+  "232": {
+   "pack": "DRPG_Core_Aileen_232",
+   "jp_sha256": "ddb891e912bcb418ba7c2407de6383e0530d418d545321ed83b93ab94ae19ac2",
+   "en_kind": "provisional",
+   "lines": [
+    "A new maid in Laharl's castle. Polite and gentle, and even good at cooking, she is a",
+    "perfect 100 points as a maid."
+   ]
+  },
+  "374": {
+   "pack": "DRPG_Core_Ainikki_374",
+   "jp_sha256": "47cfc1b664e06b7da8cb16585db64d8af5262adea7e887af51353b948e2574f3",
+   "en_kind": "provisional",
+   "lines": [
+    "A character from Blade & Bastard. A female elf cleric who serves the gods. A rare person",
+    "who can revive adventurers who died in the Labyrinth."
+   ]
+  },
+  "194": {
+   "pack": "DRPG_Core_Alexander_194",
+   "jp_sha256": "a4dd7228d31f999886f74f3ade4d49b7f42e7a9bdda29cfe1b1a4c852a8e065d",
+   "en_kind": "provisional",
+   "lines": [
+    "A man who calls himself Zeta's lifelong rival. He has sent assassins after Zeta 20,846",
+    "times and started wars 6,413 times, and has done so many times..."
+   ]
+  },
+  "20104": {
+   "pack": "DRPG_Core_Amagi_20104",
+   "jp_sha256": "701faa742b79c3bb929d33dab9c21625b9540f93dd1ee63fc46dccfdf5a1830d",
+   "en_kind": "provisional",
+   "lines": [
+    "An AI maid robot serving Liam. The Empire calls AI abominable, but Liam doesn't mind and",
+    "places deep trust in Amagi."
+   ]
+  },
+  "129": {
+   "pack": "DRPG_Core_Amane_129",
+   "jp_sha256": "fbe73a7f908fa965dbaee3eb2d17bb44b1adc504c3370a36c132d7b2af3c96d7",
+   "en_kind": "provisional",
+   "lines": [
+    "A maiden who appeared on a supposedly uninhabited island. She loves the sea and lives by",
+    "it, eats seafood, and has crossed countless seas through rough waves."
+   ]
+  },
+  "225": {
+   "pack": "DRPG_Core_Ao_225",
+   "jp_sha256": "1cd9909635f17c1cb59d1f262f9321d5e984eebcad1e373bc5f41b0299add1cd",
+   "en_kind": "provisional",
+   "lines": [
+    "A girl who looks young and calls Fuji 'Dad'. She acts spoiled with Fuji and her friends,",
+    "but her power is terrifying: once she rampages, she smashes everything to pulp."
+   ]
+  },
+  "337": {
+   "pack": "DRPG_Core_Apricot_337",
+   "jp_sha256": "0b72525ea5c8ea2c1718c92d1c2dbe238d0436f68743dcf13197cc09789e98ba",
+   "en_kind": "provisional",
+   "lines": [
+    "A phantom girl from Ivoire, a world different from the Netherworld. She has the soothing",
+    "power 'Daydream' that purifies phantoms and souls."
+   ]
+  },
+  "218": {
+   "pack": "DRPG_Core_ArtinaXENO_218",
+   "jp_sha256": "cebda3eba17d5127e6d28452271b22a8be7289086f5198bf7f7e42bf8ee6ec05",
+   "en_kind": "provisional",
+   "lines": [
+    "A nurse and maid serving the Valvatorez of another world. Bitten by the Fleeting Lord",
+    "Valvatorez, she became his kin and obeys his orders faithfully."
+   ]
+  },
+  "173": {
+   "pack": "DRPG_Core_AsagiAsagiri_173",
+   "jp_sha256": "9b3265b4a27fbcb36ce499131b025a35067adc5f04e31c055b21a046fdddd6dd",
+   "en_kind": "provisional",
+   "lines": [
+    "A mysterious man who calls HGC Asagi his creator. A cool cynic burning for revenge on the",
+    "insect demon who took his childhood friend five years ago. Using superb marksmanship and",
+    "stylish poses..."
+   ]
+  },
+  "20054": {
+   "pack": "DRPG_Core_AsagiGhost_20054",
+   "jp_sha256": "a5d0687c632286a9a2c2c35b1fafb0af40083b67de06ab1199bf66122a0386ad",
+   "en_kind": "provisional",
+   "lines": [
+    "A mysterious Asagi who appeared with the bugs. Nobody knows her goal or true identity. She",
+    "controls bugs at will and, by applying them, can match the power of her creator, HGC Asagi."
+   ]
+  },
+  "63": {
+   "pack": "DRPG_Core_Ayame_63",
+   "jp_sha256": "4ecd319638b6c23cbc70da0ad4db8fc15dc7ab5694feda466362e34ff01b5507",
+   "en_kind": "provisional",
+   "lines": [
+    "A tough girl who rose fast among the first-years after becoming chairwoman, with Mao",
+    "absent. If a fight breaks out, she calls her opponent to the riverbank and beats them down",
+    "in a fistfight."
+   ]
+  },
+  "15": {
+   "pack": "DRPG_Core_Barbara_15",
+   "jp_sha256": "af4970436f48ef7b7bbb87ee82515a56a3fc9ec7a927942ea7d657dcbd789508",
+   "en_kind": "provisional",
+   "lines": [
+    "A demon who was once a candidate for the next Overlord. Born into a distinguished family of",
+    "knights, she lives by obeying her lord's orders faithfully and will follow any order..."
+   ]
+  },
+  "20033": {
+   "pack": "DRPG_Core_Beatrice_20033",
+   "jp_sha256": "d33b78c77a89f1c3bf71b358e5fe3b02ba07ec917ff8153b4733da9236007468",
+   "en_kind": "provisional",
+   "lines": [
+    "A girl who serves as librarian of the forbidden library in the mansion where Emilia and the",
+    "others live. Cute, in a gorgeous dress, haughty but easily riled, and a terrible match for",
+    "Subaru."
+   ]
+  },
+  "371": {
+   "pack": "DRPG_Core_Berkanan_371",
+   "jp_sha256": "214ae1e633fa5665e337bd13e175c2190880df951c0d66daa04675be659fa430",
+   "en_kind": "provisional",
+   "lines": [
+    "A character from Blade & Bastard. A big-bodied mage who is a bit timid, but when it counts",
+    "he summons his courage and shows reliable strength."
+   ]
+  },
+  "377": {
+   "pack": "DRPG_Core_BeyondX_377",
+   "jp_sha256": "24ecc5c8b8e519afd5d7170985969099e16f88c50baf1b494d31df1b32eef1e4",
+   "en_kind": "provisional",
+   "lines": [
+    "One of the legendary Ten Gentlemen. A master of disguise who has fooled people's eyes with",
+    "every disguise. He even showed up at the anniversary party disguised as past protagonists."
+   ]
+  },
+  "116": {
+   "pack": "DRPG_Core_Bieko_116",
+   "jp_sha256": "44c7e4c0ab006ac76824e0f4c81148b2a5387fa966c0051ce46fd3ba7165cf5e",
+   "en_kind": "provisional",
+   "lines": [
+    "Zed's little sister and the idol of Zed and Ivar. Her destructive power is so great that",
+    "even Zed's tone softens."
+   ]
+  },
+  "161": {
+   "pack": "DRPG_Core_BlackRabbitUsa_161",
+   "jp_sha256": "067f2c7de380242314bca7aca7ece0bdf80bbe97f1dbec1877f83e2cd59af214",
+   "en_kind": "provisional",
+   "lines": [
+    "One half of a pair of Usalia from another world. Having shared emotions with her twin",
+    "sister, she lacks feelings. But because she is emotionless she can always judge situations",
+    "calmly..."
+   ]
+  },
+  "273": {
+   "pack": "DRPG_Core_BreezySatina_273",
+   "jp_sha256": "b1b021d129c1756d0881373253173038ef64e5dfb16de359513a30ba06cbde86",
+   "en_kind": "provisional",
+   "lines": [
+    "Good morning! One of the Ten Gentlemen of Evil Academy and the big sister of a children's",
+    "educational show. Cheerful by day, but in truth an unruly honor student."
+   ]
+  },
+  "20114": {
+   "pack": "DRPG_Core_Bruist_20114",
+   "jp_sha256": "8302996c8dc0d29152d301b2c3133c03ed5726fda78e5ba73c6fdb80a79fe2b0",
+   "en_kind": "provisional",
+   "lines": [
+    "A character from Kyoran Makaism. A minister serving Tisiel. Full of nagging and sarcasm but",
+    "capable. Caught up in a commotion, he came to Hell."
+   ]
+  },
+  "239": {
+   "pack": "DRPG_Core_Ceefore_239",
+   "jp_sha256": "b34fb30695f25582e28cf28eed5ce3cc2f2b9b6c8ccba65ad6ca2b75e1fa3fc9",
+   "en_kind": "provisional",
+   "lines": [
+    "The 'Worldly Phantom Thief Mouse Girl', famous across the Hinomoto Netherworlds. A",
+    "gunpowder and armament maniac who loves weapons, explosions and the smell of powder, and",
+    "runs wild when too excited."
+   ]
+  },
+  "20024": {
+   "pack": "DRPG_Core_CreatorAsagi_20024",
+   "jp_sha256": "5a4a8cff5913dd48dd9e06f396ecdb412bb79488e916e597493fd17d95408b50",
+   "en_kind": "provisional",
+   "lines": [
+    "A girl who loves making games. She has created many masterpieces such as Asagi Fighters and",
+    "Disgaea Wars."
+   ]
+  },
+  "88": {
+   "pack": "DRPG_Core_CuteChacha_88",
+   "jp_sha256": "fb436107e5a1a44113f24f018b682e5e1f46e3c3892aedfc43d85f7a05e140d7",
+   "en_kind": "provisional",
+   "lines": [
+    "Lovely V candidate No. 1, scouted by Lovely Fron after she happened to see her gracefully",
+    "pick a peach growing on a sheer cliff. Free-spirited and lazy by nature..."
+   ]
+  },
+  "89": {
+   "pack": "DRPG_Core_CuteMeiLing_89",
+   "jp_sha256": "3254fba9c4802c77fcf4c179f26437b67ca3ba9f732f235d366ddbf18ea6fad1",
+   "en_kind": "provisional",
+   "lines": [
+    "Lovely V candidate No. 2, full of love for mustard, who puts mustard on everything. Her",
+    "love is so strong that she invented a technique to protect mustard..."
+   ]
+  },
+  "66": {
+   "pack": "DRPG_Core_Diez_66",
+   "jp_sha256": "99c0f13988338131c1725ad1ff3f54d1c4476db901525e63e5b3aa5645e78c51",
+   "en_kind": "provisional",
+   "lines": [
+    "A self-proclaimed fallen angel hunter. A small-time villain who seems to be after Lucy. His",
+    "words and actions are somehow awkward. He seems to be on an undercover mission like Lucy,",
+    "but..."
+   ]
+  },
+  "120": {
+   "pack": "DRPG_Core_EmizelXENO_120",
+   "jp_sha256": "cd710ed5409296d49770f3181874cfa5b0a15c62402d50f1d54077af9afbe499",
+   "en_kind": "provisional",
+   "lines": [
+    "A rich kid who slipped into the XENO faction's executives through family connections,",
+    "another Emizel from a different dimension. Day after day he is caught between disobedient",
+    "subordinates and frightening superiors..."
+   ]
+  },
+  "228": {
+   "pack": "DRPG_Core_FallenLordValvatorez_228",
+   "jp_sha256": "7de0f7724040ab0ad795b6aff3b7457f44f289a601ff358ca9e48512071ad7be",
+   "en_kind": "provisional",
+   "lines": [
+    "The Valvatorez of another world. By drinking someone's blood he can make them his kin.",
+    "Sometimes as food, sometimes to gain pawns, he easily drinks blood and rules over people."
+   ]
+  },
+  "343": {
+   "pack": "DRPG_Core_FenrichXENO_343",
+   "jp_sha256": "07a0cb3f0bd082224092be3f18d3aa6435f69f195239e3acdd7144718df7c77a",
+   "en_kind": "provisional",
+   "lines": [
+    "The Fenrich of another world. A loyal butler serving the Fleeting Lord Valvatorez. His kin,",
+    "such as Sardine Thief III, say they can't tell what he's thinking behind his smile."
+   ]
+  },
+  "176": {
+   "pack": "DRPG_Core_FightingGameAsagi_176",
+   "jp_sha256": "b58bf9d1b9dacb63f8b5ff09cfc682380191c0a68ea35e1048f3508a0e458747",
+   "en_kind": "provisional",
+   "lines": [
+    "A mysterious girl who suddenly appeared. Her motto is 'I'll go meet someone stronger than",
+    "me', and she seems to be on a martial arts journey."
+   ]
+  },
+  "122": {
+   "pack": "DRPG_Core_FlameEmpressMajorita_122",
+   "jp_sha256": "4ca2ec9c7ec7d77b405cea4ebaa2ef5fe01d9a9fac9424bf295b39b536c706ed",
+   "en_kind": "provisional",
+   "lines": [
+    "Another Majorita, summoned from a different dimension. She wields flame and bears the title",
+    "'Flame Empress' as one of the Holy Guard Emperors. Always full of life, as if enjoying",
+    "everything..."
+   ]
+  },
+  "279": {
+   "pack": "DRPG_Core_Freyja_279",
+   "jp_sha256": "51a500fd4344ff0279632c768aa715e2100b6707ac6075ca5b1cecbbbea778e1",
+   "en_kind": "provisional",
+   "lines": [
+    "A goddess of fertility who serves the chief god Odin in Valhalla, the world of the gods.",
+    "The best straight man of Yuru-drasil, and a goddess who suffers for it."
+   ]
+  },
+  "48": {
+   "pack": "DRPG_Core_Fubuki_48",
+   "jp_sha256": "cfa3a8a8e71d1ed3c086233042d01f592b53a09c3f51d89bbd27656fc054598a",
+   "en_kind": "provisional",
+   "lines": [
+    "Yukimaru's big brother. He once turned into an avenger to repay his clan's enemy and even",
+    "crossed blades with Adell and the others, a dangerous ninja. He lost his sight in a past",
+    "battle, but..."
+   ]
+  },
+  "221": {
+   "pack": "DRPG_Core_Fuji_221",
+   "jp_sha256": "ddf27fd05c27c3c4b80aace58c0aa9dc2daa2836543705a3144a1b4be49000ba",
+   "en_kind": "provisional",
+   "lines": [
+    "A demon with a truly demonic personality: heartless, greedy and lazy. His motto is 'Win and",
+    "you're a hero, lose and you're a servant', and to win he'll use sneak attacks and tricks."
+   ]
+  },
+  "73": {
+   "pack": "DRPG_Core_FukaXENO_73",
+   "jp_sha256": "641a14329918b98b89f7b6aeeebb6fbdd43fc6f7922e8190d9bfab01284bf5c8",
+   "en_kind": "provisional",
+   "lines": [
+    "Another Fuka, from a different dimension. The developer of Desco XENO, a fierce girl who",
+    "smacks bombs and throws killer super-curveballs."
+   ]
+  },
+  "372": {
+   "pack": "DRPG_Core_Garbage_372",
+   "jp_sha256": "f80308510fdc64d6d32c1674ff1ba6759f0364389551fff9a882fc017c4724c3",
+   "en_kind": "provisional",
+   "lines": [
+    "A character from Blade & Bastard. A girl who doesn't speak human words and acts like a",
+    "stray dog. She swings a greatsword as big as herself and mows down the enemies that close",
+    "in."
+   ]
+  },
+  "20085": {
+   "pack": "DRPG_Core_GelatoValentine_20085",
+   "jp_sha256": "a4f130a79180b627e42334bb9138861ac67f78423a0e03eb3cd41be311b5cbff",
+   "en_kind": "provisional",
+   "lines": [
+    "A witch known as the 'Grand Duchess of Flowers'. Her immense magic power lets her wield a",
+    "spell that turns everything into flowers. She seems to have some history with Metallica,",
+    "and..."
+   ]
+  },
+  "20078": {
+   "pack": "DRPG_Core_HadoZesshosai_20078",
+   "jp_sha256": "0befba3e1fea8772cff5b36c12c2282eb45c11d3ab61f46d5609377570da0bb9",
+   "en_kind": "provisional",
+   "lines": [
+    "The soul of a hero also called the 'Demon God of the Warring Age', now inhabiting Lucky",
+    "Board's body. Said to have destroyed the Netherworld alone to protect a young princess,",
+    "arrogant and sees others as weak..."
+   ]
+  },
+  "20010": {
+   "pack": "DRPG_Core_Hanako_20010",
+   "jp_sha256": "ac972660e4e68b0fe1f4de6df2cda77234d92183d2bebf63a17add60c4cee3a9",
+   "en_kind": "provisional",
+   "lines": [
+    "Adell's adopted younger sister in Holult Village. Like her brother Taro, she was born of",
+    "parents who had turned into demons, so she has had a demon's form since birth."
+   ]
+  },
+  "20117": {
+   "pack": "DRPG_Core_Haru_20117",
+   "jp_sha256": "793daea88a2a2154ef3ade34e6adcf433be9b12d6597f41415ec466a32d662a1",
+   "en_kind": "provisional",
+   "lines": [
+    "The protagonist of Yonaka Meguri. She got separated from her best friend Yui on the way",
+    "home from a fireworks festival. Quiet by nature, but she summons courage to look for Yui..."
+   ]
+  },
+  "391": {
+   "pack": "DRPG_Core_HatterSicilyXENO_391",
+   "jp_sha256": "7ba89377f8f179ddf768d19d5174ed84f1e0091f287ac07aa2db703060db312d",
+   "en_kind": "provisional",
+   "lines": [
+    "Sicily XENO from another world, who runs a hat shop. She is a different person from the",
+    "Sicily XENO Sicily knows, and the two are meeting for the first time."
+   ]
+  },
+  "334": {
+   "pack": "DRPG_Core_Henna_334",
+   "jp_sha256": "a9b16dac4734782bc3d699776fa9588ce321ae27707e80611a383571796320c4",
+   "en_kind": "provisional",
+   "lines": [
+    "A phantom girl from Ivoire, a world different from the Netherworld. A former princess of",
+    "the desert island kingdom Hasara, and a user of the enchanting power 'Opera Mauve'."
+   ]
+  },
+  "77": {
+   "pack": "DRPG_Core_Hibana_77",
+   "jp_sha256": "7ae0ff860e2886d90f4a366d36bffe6865a3d80dcd520391c20cfb0c3c93feb4",
+   "en_kind": "provisional",
+   "lines": [
+    "A fireworks meister, entranced by fireworks, who researches and develops all kinds of them",
+    "every day. Summer festivals mean fireworks, so..."
+   ]
+  },
+  "222": {
+   "pack": "DRPG_Core_HiganZesshosai_222",
+   "jp_sha256": "8a72b2fea582b457f71ec8313f3fd6649de1a8951543e6204ea93e14782865b6",
+   "en_kind": "provisional",
+   "lines": [
+    "A woman who inherited 'Zessho-sai', the mark of Hinomoto's strongest swordmaster. She is",
+    "the master who taught Fuji swordplay, and by his own words the strongest and most ruthless",
+    "in Hinomoto..."
+   ]
+  },
+  "20048": {
+   "pack": "DRPG_Core_HundredKnight_20048",
+   "jp_sha256": "71fa9b8916e3480ca832b7aa81f52b60acf957dae86d4992994b49068d4d406b",
+   "en_kind": "provisional",
+   "lines": [
+    "A mana creature (Manania) marked by a shining torch and a silver helmet. Apparently a",
+    "legendary demon god summoned by a certain witch, small but outstanding in combat."
+   ]
+  },
+  "121": {
+   "pack": "DRPG_Core_IceEmpressRozalin_121",
+   "jp_sha256": "ff26830b69c2fa3f65d4168736e8eb2137af1af4d039484795f6451543533ffc",
+   "en_kind": "provisional",
+   "lines": [
+    "Another Rosalind, summoned from a different dimension. She bears the title 'Ice Empress' as",
+    "one of the Holy Guard Emperors, and her skill is guaranteed."
+   ]
+  },
+  "107": {
+   "pack": "DRPG_Core_Ivar_107",
+   "jp_sha256": "9c30b3865575cddb1283815a3ecb45d9ca69781f13b46e051c3ba8394edc34e7",
+   "en_kind": "provisional",
+   "lines": [
+    "Claims to be the strongest and greatest Overlord in the universe... apparently. He really",
+    "is a powerful Overlord, but his silly personality leaves him almost no dignity."
+   ]
+  },
+  "20100": {
+   "pack": "DRPG_Core_Jusoso_20100",
+   "jp_sha256": "b2f6c1f3dc82bbb8c57ccf8c77d428bc092edb7e9c92aa0c93fcbea62fb9f434",
+   "en_kind": "provisional",
+   "lines": [
+    "The center of the zombie idol group ZMB9999. With a childish way of speaking and a girl's",
+    "looks, she is said to be hotly popular with certain fans."
+   ]
+  },
+  "147": {
+   "pack": "DRPG_Core_Kagemaru_147",
+   "jp_sha256": "627d4bb983d4c69adf2769f42ba58b1f0a5c3daab927097f19757d5a36922aaf",
+   "en_kind": "provisional",
+   "lines": [
+    "Another Something-maru from a different dimension. His creed is 'Behead before you shame",
+    "yourself!' Traitors get beheaded! Deserters get beheaded! Anyone in the way gets beheaded!"
+   ]
+  },
+  "137": {
+   "pack": "DRPG_Core_Keke_137",
+   "jp_sha256": "a43693c89b656b4da70a451495b9318c477d28ce71bc395c5ebbc2c6e15d454d",
+   "en_kind": "provisional",
+   "lines": [
+    "A Netherworld sorcerer who worships the one god Dhruvalki and whose mission is to control",
+    "other people's fortune and misfortune."
+   ]
+  },
+  "310": {
+   "pack": "DRPG_Core_KraiAndrey_310",
+   "jp_sha256": "fe2adcf667d86097b72b99180f5b7248f0a026e43ff37b4e634c8e8f76598b63",
+   "en_kind": "provisional",
+   "lines": [
+    "The leader of the treasure hunter party Strange Grief, formed by childhood friends, and",
+    "clan master of First Step."
+   ]
+  },
+  "290": {
+   "pack": "DRPG_Core_Lanzarote_290",
+   "jp_sha256": "4d8acebb24dffc25087e9ea9064a71a470a028d771bf2459d627e55b6703cdeb",
+   "en_kind": "provisional",
+   "lines": [
+    "A popular idol who was said to split popularity evenly with the legendary idol Laharl-chan."
+   ]
+  },
+  "347": {
+   "pack": "DRPG_Core_Liam_347",
+   "jp_sha256": "766fed1def2555e7ebd1bd62ac0d2d7e0000e9ff4e13f5d30955eb86b8c3f102",
+   "en_kind": "provisional",
+   "lines": [
+    "The young head of the Banfield count family, who rules a remote planet of the interstellar",
+    "Algrand Empire. He lived a good life before, but met an unreasonable end after being",
+    "betrayed."
+   ]
+  },
+  "308": {
+   "pack": "DRPG_Core_LizSmart_308",
+   "jp_sha256": "ba10ca7413f6960981fe3259478749b1688aec7f166570b60a6d04f52f72807c",
+   "en_kind": "provisional",
+   "lines": [
+    "Sitri's older sister and Tino's master. Her epithet 'Vanishing Shadow' boasts speed that",
+    "leaves not even a shadow, a name she inherited from the thief she studied under."
+   ]
+  },
+  "175": {
+   "pack": "DRPG_Core_LoveMistAsagi_175",
+   "jp_sha256": "dcc2351503148f8eb1f2007433bcb08fb7c4d35100b568ecb81afc4c913c5052",
+   "en_kind": "provisional",
+   "lines": [
+    "The most popular heroine of the dating sim Asagi Memorial. A childhood friend who devotedly",
+    "serves the player..."
+   ]
+  },
+  "59": {
+   "pack": "DRPG_Core_LoveOracle_59",
+   "jp_sha256": "645d7e92627bda8685a6f2c291d7b7fed2f085372b526fbda4d19ecaa6e8f149",
+   "en_kind": "provisional",
+   "lines": [
+    "A self-proclaimed magical girl born from a dandelion. Actually a boy who does it as a",
+    "hobby! Love Oracle will never give way."
+   ]
+  },
+  "67": {
+   "pack": "DRPG_Core_Lucy_67",
+   "jp_sha256": "0fe182b363540cbff6cd13f678bd1dfe04568e1f9b9408fa2d65dec0ebc97d24",
+   "en_kind": "provisional",
+   "lines": [
+    "A mysterious fallen angel who suddenly appeared. She seems to be chased by demons, but her",
+    "behavior is somehow suspicious. What? You said you were on an undercover mission, the",
+    "character from the end of episode 1..."
+   ]
+  },
+  "302": {
+   "pack": "DRPG_Core_MagistrateAkuma_302",
+   "jp_sha256": "8c238088d36727aef6f45bff2ed292f4588eb1a45f5ffc7365cf653fe28f3814",
+   "en_kind": "provisional",
+   "lines": [
+    "A table tennis magistrate and Fuji's table tennis rival. He rose to magistrate on table",
+    "tennis skill alone, and is said to be a top-class player."
+   ]
+  },
+  "95": {
+   "pack": "DRPG_Core_Majolene_95",
+   "jp_sha256": "83ecb731912ca2fa27871662db5c2eac589d4b62bb078b585c44284b5227c122",
+   "en_kind": "provisional",
+   "lines": [
+    "The headmistress of the prestigious Magimagi magic school, known as the Witch of the Abyss.",
+    "She looks like a cute magical girl, but since she's a witch!"
+   ]
+  },
+  "305": {
+   "pack": "DRPG_Core_MaleficArchdemonOverlordZenon_305",
+   "jp_sha256": "ddc800f1bfb50953f74dfa298fe2f6aae1f3980a948c349af7b45fe922578505",
+   "en_kind": "provisional",
+   "lines": [
+    "A being born from a hateful heart that once lay inside the fake Xenon."
+   ]
+  },
+  "277": {
+   "pack": "DRPG_Core_Malia_277",
+   "jp_sha256": "62bfb2dda4e65e07270217e236b3905b8319fc0b17eaca320d54e4bb77b68ab8",
+   "en_kind": "provisional",
+   "lines": [
+    "A genius of defensive magic, the 'Witch of the Forest'. She calls herself Metallica's",
+    "mother, but Metallica loathes her and their relationship is the worst. She suffered from",
+    "Metallica's magic, but..."
+   ]
+  },
+  "90": {
+   "pack": "DRPG_Core_MaoXENO_90",
+   "jp_sha256": "fc113957c43cc1d891969c6371f63769251e112c4b86e54d919cafe33ee4c9d1",
+   "en_kind": "provisional",
+   "lines": [
+    "Another Mao, from a different dimension, who is a training maniac. He has come to challenge",
+    "Mao to a rematch with his newly developed Evil Gymnastics No. 2."
+   ]
+  },
+  "72": {
+   "pack": "DRPG_Core_Marlene_72",
+   "jp_sha256": "f4edb93f3f316b2fc80b8b6adfb116847cb50ebc28b8dd5ca762959c37726d8f",
+   "en_kind": "provisional",
+   "lines": [
+    "The owner of a beach house. Monster trouble drove away beachgoers and left the beach house",
+    "struggling, which worried her. But a treasure-hunt activity in place of swimming..."
+   ]
+  },
+  "23": {
+   "pack": "DRPG_Core_MasterBigStar_23",
+   "jp_sha256": "8f4e90fad9993929a94b2e90db9b16b3ca0ba66503174c53629d7e5d56966821",
+   "en_kind": "provisional",
+   "lines": [
+    "The manager of the Evil Academy Pavilion. 'Sama' is not an honorific but part of his name.",
+    "If you drop the small 'tsu' from his name, it can become 'Bigstar-sama'."
+   ]
+  },
+  "358": {
+   "pack": "DRPG_Core_Mayfair_358",
+   "jp_sha256": "f7cacc94a5e0a843d35a59b3291bbc7b23c159bcaf37a16b6cd2da207e69896e",
+   "en_kind": "provisional",
+   "lines": [
+    "A big-sisterly captain who runs a pirate crew. Rough in manner but warm-hearted, and no",
+    "villain. A person of honor for better or worse, valuing romance and family, she calls her",
+    "crew family..."
+   ]
+  },
+  "123": {
+   "pack": "DRPG_Core_Merome_123",
+   "jp_sha256": "725a5366d55bb458b832e47ed1e946ce661a09b71d5e1613547dc46fb873a944",
+   "en_kind": "provisional",
+   "lines": [
+    "A maid zombie who is afraid of ghosts. Unbeatable when a haunted house is involved, she has",
+    "clung to men's arms saying 'Eek, scary!' tens of thousands of times."
+   ]
+  },
+  "118": {
+   "pack": "DRPG_Core_Misedor_118",
+   "jp_sha256": "0777002b93d51dc6c2048475c44a15cc2f774675077399023e3a3c4d2ba3f30d",
+   "en_kind": "provisional",
+   "lines": [
+    "A human world king who sent out many heroes with money and power to defeat the Destroyer",
+    "God, living by 'I have all the money I need!'. After the adventure with Zed's group he even",
+    "sponsored the Nijirangers..."
+   ]
+  },
+  "246": {
+   "pack": "DRPG_Core_Mizuki_246",
+   "jp_sha256": "7c77561c18522a27100c063cb950f2f3bd1efacd16e416a455a3c3c4e625bab3",
+   "en_kind": "provisional",
+   "lines": [
+    "A classmate who once attended magic school with the summoner Adell. Skilled at magic that",
+    "acts on the mind. Thanks to her talent she can use magic while asleep, but..."
+   ]
+  },
+  "46": {
+   "pack": "DRPG_Core_MrChamploo_46",
+   "jp_sha256": "c6c3000901df74d5750f6dd348af821a883712ba8c12b9528d38d491cc6e74e0",
+   "en_kind": "provisional",
+   "lines": [
+    "Master of the Strong-Flame Chaos School Kitchen Fist, wicked teacher at Evil Academy, fire",
+    "cook and Cooking Fighter. 'Cooking is heart! Cooking is always life or death!'"
+   ]
+  },
+  "398": {
+   "pack": "DRPG_Core_NA_398",
+   "jp_sha256": "60dcbeebdeadfde87e5107b24b1d56a062ed2d879a1a94e1ac5159fea44c5fc5",
+   "en_kind": "provisional",
+   "lines": [
+    "The protagonist of Kyoran Makaism. A freelance mercenary currently hired by Tisiel. He",
+    "apparently doesn't like pudding itself, but..."
+   ]
+  },
+  "183": {
+   "pack": "DRPG_Core_Nagisa_183",
+   "jp_sha256": "772c3ca56b62fa184af55cd8dac430b6fd7160dcd45524edfff0d2200d2cf50b",
+   "en_kind": "provisional",
+   "lines": [
+    "A mysterious woman who calls herself a researcher of the Holy Swimsuit Legend. Gentle-",
+    "looking with a soft expression and narrow eyes, but is she really...? By the way, the",
+    "shackles on her hands and feet..."
+   ]
+  },
+  "20049": {
+   "pack": "DRPG_Core_Nezaria_20049",
+   "jp_sha256": "e76eafd49389da306fc2a0fc601b146936bbdc36b5caaac254fb0baf89171ed5",
+   "en_kind": "provisional",
+   "lines": [
+    "A witch who serves as chair of the Walpurgis Night coven. Skilled in fog magic, her ability",
+    "is said to be the best of her generation."
+   ]
+  },
+  "340": {
+   "pack": "DRPG_Core_Nitra_340",
+   "jp_sha256": "06023d508d6dace935d9df61cfb3a6e87602ec6a526a0d0f5c36ec699cb7a54c",
+   "en_kind": "provisional",
+   "lines": [
+    "A gentle angel once rescued by Fuji and the others. Ceefore's best friend; when it comes to",
+    "her, she turns from her usual calm to hot-blooded."
+   ]
+  },
+  "20112": {
+   "pack": "DRPG_Core_Nyandamonchan_20112",
+   "jp_sha256": "12a4d0cf0fa1b20d3161c2833899be666ef9cf418ff3c5e662f6bec00e675a0f",
+   "en_kind": "provisional",
+   "lines": [
+    "The form Nyandaro-kun, Refreshing Satan's partner, took after being killed by her and",
+    "gaining a new body. He obeys the gods and punishes those who reject romantic comedy."
+   ]
+  },
+  "20023": {
+   "pack": "DRPG_Core_OverlordAsagi_20023",
+   "jp_sha256": "582348826a9fe37b031ae4e01c47a6ee435b778dfb95a421f54477b7fa7b8924",
+   "en_kind": "provisional",
+   "lines": [
+    "A very bad Overlord who rules the world of Disgaea Wars (tentative). He spreads",
+    "destruction, fear and chaos, a textbook example of an evil Overlord."
+   ]
+  },
+  "20072": {
+   "pack": "DRPG_Core_Piichan_20072",
+   "jp_sha256": "93246906ceeb1d56e6ab5313b4433b15dc61d57d5b01236f1e2b65ff61feeab1",
+   "en_kind": "provisional",
+   "lines": [
+    "A special secretary Prinny who has served Pirilika since she was little. A capable",
+    "secretary but businesslike and a bit cold. Doesn't want to touch work outside his duties..."
+   ]
+  },
+  "224": {
+   "pack": "DRPG_Core_Pirilika_224",
+   "jp_sha256": "5e24e1ebbfdb0962a7aeb0522382110dea8d7904f977d2858a3007e3420a6a34",
+   "en_kind": "provisional",
+   "lines": [
+    "A natural-born lady from the always-summer Wahei Netherworld. A serious Hinomoto",
+    "Netherworld otaku who spouts a wrong idea of bushido to make others obey. 'Super good-",
+    "nature-ist'..."
+   ]
+  },
+  "400": {
+   "pack": "DRPG_Core_PiyoriXENO_400",
+   "jp_sha256": "a6fda9b96e098001fb512c1ccb7b9925fcf14cb99586cb815b63d53c421c4be5",
+   "en_kind": "provisional",
+   "lines": [
+    "Piyori Nijino of another world. A dark hero who is kind to children and merciless to",
+    "demons. She has an excessive sense of justice and will use any means to defeat evil."
+   ]
+  },
+  "117": {
+   "pack": "DRPG_Core_Piyori_117",
+   "jp_sha256": "712ed45946495a3e4d32a4ae77945a9f808726725b21b1a41fdef9f8574496e0",
+   "en_kind": "provisional",
+   "lines": [
+    "The current Red of the rainbow squad Nijiranger, who came from the world of TV. Worried",
+    "about ratings, she spends each day..."
+   ]
+  },
+  "20115": {
+   "pack": "DRPG_Core_PuddingDesco_20115",
+   "jp_sha256": "36073152e270fd5c41b221ba91efad6f0062902da9c1306f8cf11b4bc81fe3eb",
+   "en_kind": "provisional",
+   "lines": [
+    "Another Desco, born when Desco split from the effect of the legendary pudding made by",
+    "Tisiel's father. Her personality is nearly the same as Desco's, and she loves Fuka."
+   ]
+  },
+  "21002": {
+   "pack": "DRPG_Core_Rainier_21002",
+   "jp_sha256": "174fae998f6414ea3729dfe48f7725ee5efb159237d99b605113b94d6c672dab",
+   "en_kind": "provisional",
+   "lines": [
+    "A demon born into a treasure hunter family, with the best searching ability in the",
+    "Netherworld. She was once one of the faction of the previous Overlord Krichevskoy, who",
+    "refused to accept Laharl as Overlord..."
+   ]
+  },
+  "74": {
+   "pack": "DRPG_Core_RaspberylXENO_74",
+   "jp_sha256": "523c0c551d6f6ecd68dfe24c78dd0a289a9b8e102fd85a1a0916624f6ff205b4",
+   "en_kind": "provisional",
+   "lines": [
+    "A being like Raspberyl who shifted in from another world. She keeps fiddling with her",
+    "phone, but Raspberyl XENO, is that really OK...? XENO is read 'Zeno'."
+   ]
+  },
+  "319": {
+   "pack": "DRPG_Core_Remilia_319",
+   "jp_sha256": "1adb1f9c2615fc033a0fcea49a824e3ca7c4f224ea541ffe2512f95c0abc8570",
+   "en_kind": "provisional",
+   "lines": [
+    "A student at Magimagi magic school. She once died in a summoning accident, but was saved by",
+    "Majorene and the others."
+   ]
+  },
+  "359": {
+   "pack": "DRPG_Core_Rouen_359",
+   "jp_sha256": "678005ba0721d0159a533a1f74d8b23b8a609e7dd270a68d5022a94608df478d",
+   "en_kind": "provisional",
+   "lines": [
+    "A beastman who was vice-captain of the Argent Pirates and the right hand of Apricot's",
+    "father. A phantom who always seems languid and flippant, but is warm-hearted at heart..."
+   ]
+  },
+  "397": {
+   "pack": "DRPG_Core_Rozala_397",
+   "jp_sha256": "395d5a2728e5ba86445358e375e5c6e2d90a08df9b32cc2c368e570db11cc96a",
+   "en_kind": "provisional",
+   "lines": [
+    "A cadre member of the Supreme Netherworld and one of the Six Rending Fighters. By communing",
+    "with the stars she gains vast knowledge and great magic. She boasts outstanding",
+    "intelligence gathering."
+   ]
+  },
+  "20031": {
+   "pack": "DRPG_Core_SaintEtna_20031",
+   "jp_sha256": "832e91a59e43609ca767232015d88a0bcf43dff09383fdc8c7f3d26b8b0c7808",
+   "en_kind": "provisional",
+   "lines": [
+    "A saint who came from a different dimension and looks just like Etna. She has been attacked",
+    "by XENO many times but has never been able to explain why."
+   ]
+  },
+  "20032": {
+   "pack": "DRPG_Core_Sakuya_20032",
+   "jp_sha256": "59d6cf49edb5d43456d84980b69b95da901034476955141c873b7f916acedce1",
+   "en_kind": "provisional",
+   "lines": [
+    "She looks young but is actually a very old, battle-hardened nine-tailed fox. She lives by",
+    "fortune-telling and believes the result is everything. For bad results she lays a curse,",
+    "for good ones she grants blessings with her divine power..."
+   ]
+  },
+  "165": {
+   "pack": "DRPG_Core_SapphireXENO_165",
+   "jp_sha256": "d23ed375cd442d5fd6c02a7a9bf010310adf0ea8587f8f75d4d8429c6e1268c7",
+   "en_kind": "provisional",
+   "lines": [
+    "The first chief of the Hell Alliance, a girl of many legends. Though human, she has",
+    "extraordinary ability, chosen as one of XENO's elite Four Evil Gods..."
+   ]
+  },
+  "20101": {
+   "pack": "DRPG_Core_SardineThiefIII_20101",
+   "jp_sha256": "8657e3b220aeb724f4ba9e79b13a133a251dde61d049aadee950d577c28f4d1f",
+   "en_kind": "provisional",
+   "lines": [
+    "A Death Saber, kin of the Fleeting Lord Valvatorez. He has served the Fleeting Lord for",
+    "three generations, but lately his treatment is said to be poor."
+   ]
+  },
+  "164": {
+   "pack": "DRPG_Core_SeraphinaXENO_164",
+   "jp_sha256": "ad5b2163913273cdda061bd8286f5db651c097154d828a9e6d6e08ea873aec6f",
+   "en_kind": "provisional",
+   "lines": [
+    "The Seraphina of another world is an eye-hidden girl with the evil eye who feels abnormal",
+    "love for Kyrie XENO. The charming evil eye 'Balor's Eye'..."
+   ]
+  },
+  "100": {
+   "pack": "DRPG_Core_SicilyXENO_100",
+   "jp_sha256": "59cb5521f0c862781033d3e29de7d49e3997ff0339e3f434c1cb5e7408ee8ffd",
+   "en_kind": "provisional",
+   "lines": [
+    "Another Sicily, who calls herself an Overlord with a scarf as the (supposed) mark of one.",
+    "She came as Tink XENO's bodyguard to rematch her brother Laharl."
+   ]
+  },
+  "135": {
+   "pack": "DRPG_Core_Siedl_135",
+   "jp_sha256": "241704203bf75ff27fc7aa0434d3ada3fb3624ff971f4035017e70e9f4b416fb",
+   "en_kind": "provisional",
+   "lines": [
+    "A former hero who fell into the underworld. Now he reigns as the Underworld King. He is",
+    "said to hate every existence in this world and constantly nurse grudges."
+   ]
+  },
+  "341": {
+   "pack": "DRPG_Core_SongstressOfficerSakura_341",
+   "jp_sha256": "1cae1afb6be0e98a5e7b44dbddd2773cacbe3cd9a756c84757239d4f2a774b7b",
+   "en_kind": "provisional",
+   "lines": [
+    "An idol scouted by Weiyas. She kept working steadily as a pure idol and rose all the way to",
+    "Diva Magistrate."
+   ]
+  },
+  "338": {
+   "pack": "DRPG_Core_SongstressSeashore_338",
+   "jp_sha256": "1dc84075f44873c82cefaf70bbff11be8a3781b91652e33c4317e32a7be779bb",
+   "en_kind": "provisional",
+   "lines": [
+    "An idol trainee aiming to join the Magical Girls Pure Pures. In an idol costume made by",
+    "Pirilika, she blasts the audience's hearts and bodies."
+   ]
+  },
+  "402": {
+   "pack": "DRPG_Core_StrategistHigan_402",
+   "jp_sha256": "6a60c9adef1e3935a14de34032510d19c867c89040157db6bc7b31b73970703d",
+   "en_kind": "provisional",
+   "lines": [
+    "The Higan of a world line where she put down her sword after peace came to the Hinomoto",
+    "Netherworlds and wandered space. Calmer than when she was called Zessho-sai."
+   ]
+  },
+  "20077": {
+   "pack": "DRPG_Core_Suisen_20077",
+   "jp_sha256": "f1f913260eccd7daeb7c2d30035be9e574355198307decc6842da32012d681d9",
+   "en_kind": "provisional",
+   "lines": [
+    "A boy with a mechanical body who served as the Precognition Magistrate, a leading figure of",
+    "the Bakufu. He looks young but is strong in combat, and has within him the modified sacred",
+    "weapon Zenchi-Kintoki..."
+   ]
+  },
+  "166": {
+   "pack": "DRPG_Core_SummonerAdell_166",
+   "jp_sha256": "6efc97522b644afae858379dabecd88ab3773e8fa447cd517dbcd9ab7b0eeba6",
+   "en_kind": "provisional",
+   "lines": [
+    "An Adell who is a Devil Summoner, not a Devil Buster. He learned summoning from his mom and",
+    "grew into the ultimate summoner. He has known Ice Empress Rosalind for a long time..."
+   ]
+  },
+  "20087": {
+   "pack": "DRPG_Core_Surtr_20087",
+   "jp_sha256": "73a4f6df2b8d036b62c417e37ec0357a94c6436246ee84471f5627559aaa1324",
+   "en_kind": "provisional",
+   "lines": [
+    "Chief of the giants, who wields the divine sword Laevateinn, with the power to burn the",
+    "world. Though a giant, he is only 180 cm, tall for a human woman. He cooperates with",
+    "Valhalla and is friends with Freya, but..."
+   ]
+  },
+  "111": {
+   "pack": "DRPG_Core_SweetOmega_111",
+   "jp_sha256": "33254ba972e54d28e41ef6a20b216115c1b957344e98d6174139fde708d87f59",
+   "en_kind": "provisional",
+   "lines": [
+    "In charge of school romcom at the Love Lab. Winning the heroine spot in the ever-popular",
+    "school genre made her the Love Lab's flagship."
+   ]
+  },
+  "20009": {
+   "pack": "DRPG_Core_Taro_20009",
+   "jp_sha256": "a034ed660624066681f11d58b3123ecd4ed322fae60d6156432583d83c855d70",
+   "en_kind": "provisional",
+   "lines": [
+    "Adell's adopted younger brother in Holult Village. He was born of parents who had turned",
+    "into demons, so he has had a demon's form since birth."
+   ]
+  },
+  "99": {
+   "pack": "DRPG_Core_ThunderlordLaharl_99",
+   "jp_sha256": "28e7f9a055c19b1604a94f43aa3730571804b77d4d3ddc85257989263aeb881b",
+   "en_kind": "provisional",
+   "lines": [
+    "Another Laharl from a different dimension. A nobleman with white-based clothes and a",
+    "serious, un-demon-like personality."
+   ]
+  },
+  "349": {
+   "pack": "DRPG_Core_Tia_349",
+   "jp_sha256": "49b3403d3ebab053bfbd2b4d8a1881170234c94654e006dc8c5d765327be2004",
+   "en_kind": "provisional",
+   "lines": [
+    "Real name Christiana Reta Roseblair. First princess of the Holy Kingdom of Liebe, based on",
+    "the water planet Mystilia, and a 'knight princess' who guards it by piloting a mobile",
+    "knight herself."
+   ]
+  },
+  "396": {
+   "pack": "DRPG_Core_Tichelle_396",
+   "jp_sha256": "dd5dbf06a2d66c5a5edbc9c8702fd475a8edc2d5fb961d242fb050db2cb9d76d",
+   "en_kind": "provisional",
+   "lines": [
+    "A character from Kyoran Makaism. The current Supreme Overlord, who took the throne when her",
+    "father the king died. She adores pudding, loves making and eating it, and her skill is",
+    "craftsman level."
+   ]
+  },
+  "138": {
+   "pack": "DRPG_Core_Timmy_138",
+   "jp_sha256": "dfc4d7641cfd79aef9ed7d80a16b7d6683cdeb3ffaf167d2714802a0a79e561a",
+   "en_kind": "provisional",
+   "lines": [
+    "A top breeder of the Netherworld and a monster tamer passionate about raising monsters. She",
+    "manages the Innocent Ranch, where Innocents can be cared for."
+   ]
+  },
+  "20037": {
+   "pack": "DRPG_Core_TinkXENO_20037",
+   "jp_sha256": "e54cdbcb20ede440d5bdac7e473c9361fcdf46a3de1b26af48d0201d7479bb5e",
+   "en_kind": "provisional",
+   "lines": [
+    "Emizel XENO's childhood friend, and Tink, the embodiment of ambition. Today again she sips",
+    "the sweet nectar of Emizel XENO's position..."
+   ]
+  },
+  "307": {
+   "pack": "DRPG_Core_TinoShade_307",
+   "jp_sha256": "eeb99d651e256355c161459199de4eb7652ae555005d2e0b210ef81249437921",
+   "en_kind": "provisional",
+   "lines": [
+    "A junior hunter of Kry's, who belongs solo to the clan First Step, which gathers promising",
+    "young hunters. A few years after starting, her skill is level 4, above average."
+   ]
+  },
+  "65": {
+   "pack": "DRPG_Core_Torachiyo_65",
+   "jp_sha256": "74775bb801d6638a7f72db25e36ceaa92146ec984e0754e7eeab9d2fe1d3a084",
+   "en_kind": "provisional",
+   "lines": [
+    "A fierce soul who devoted her whole life to rice balls and lives only for them, barely",
+    "working. Who knows who called her the Rice Ball King!! Why does she love them so much..."
+   ]
+  },
+  "196": {
+   "pack": "DRPG_Core_Trenia_196",
+   "jp_sha256": "4143b2447c7bd47ecfb8f30fc9691fd50d587a7132d9b4d7817719ec11e4d4d8",
+   "en_kind": "provisional",
+   "lines": [
+    "A girl with a deep connection to the Book of Omniscience. Extremely go-her-own-way, she",
+    "ignores famous Overlords and is always absorbed in what she likes and is curious about."
+   ]
+  },
+  "20039": {
+   "pack": "DRPG_Core_Tria_20039",
+   "jp_sha256": "6a2467b24eff6f8813a378419febd4efb62350fdbdde43f192f11250e983efbd",
+   "en_kind": "provisional",
+   "lines": [
+    "Toria Ez von Tobruk. The daughter of the lord who rules the Tobruk domain, she is pained by",
+    "the tyranny of her father, Oton Ez von Tobruk..."
+   ]
+  },
+  "356": {
+   "pack": "DRPG_Core_Urumi_356",
+   "jp_sha256": "bdd2f73bc36783434af2756886bf1f606d215f287871aadc805d2179b1fc6de5",
+   "en_kind": "provisional",
+   "lines": [
+    "A phantom boy who lived on Shirayuki Island, a frozen land where snow falls all year. He",
+    "died young and gained a monstrous power over a long time."
+   ]
+  },
+  "64": {
+   "pack": "DRPG_Core_Virunga_64",
+   "jp_sha256": "09a157854da11d152641d3637dfb6bc37c091ef4d86126c3f3eb36a47868a3dc",
+   "en_kind": "provisional",
+   "lines": [
+    "A seraph from Celestia. Unlike a certain villainous-faced mustache, he is quite handsome",
+    "(says Etna). A capable man who keeps Celestia's order with wisdom and strategy, but why in",
+    "the Netherworld..."
+   ]
+  },
+  "275": {
+   "pack": "DRPG_Core_Visco_275",
+   "jp_sha256": "ee71784cdc98531b72a4ec140974f3297759521647706289b226c676eeac3411",
+   "en_kind": "provisional",
+   "lines": [
+    "A knight of the Amataia Kingdom serving as an inquisitor. A witch cursed her with beast",
+    "transformation, turning part of her body into a dog and giving her a tail."
+   ]
+  },
+  "162": {
+   "pack": "DRPG_Core_WhiteRabbitSalia_162",
+   "jp_sha256": "375ed04ff4b7ea842e365cb232ba5727367bfe91bb1168d54e935c0c5060477c",
+   "en_kind": "provisional",
+   "lines": [
+    "Who is this girl whom Tink XENO calls 'Lady White Rabbit'...?"
+   ]
+  },
+  "136": {
+   "pack": "DRPG_Core_Wise_136",
+   "jp_sha256": "6dd772b4c214be0d88a02387dbebf0fbbf4a138ac927688e2188902f469671b8",
+   "en_kind": "provisional",
+   "lines": [
+    "The Netherworld sage, who is omniscient. He manages the Safe Deposit, a facility linked to",
+    "the Item World. He looks clever, but his teaching can sound like a shady pitch..."
+   ]
+  },
+  "167": {
+   "pack": "DRPG_Core_Yasuko_167",
+   "jp_sha256": "248400e18f8d3017f5dde323efa8062ea53afbf76c158c470abd1d23e9a4eb89",
+   "en_kind": "provisional",
+   "lines": [
+    "A girl at Dead Demon God Academy. Aiming to be a lovely woman like Stella, she acts as her",
+    "underling. Her motto is vulgar, dirty and hateful, and as class president she is to be the",
+    "guide of the school..."
+   ]
+  },
+  "240": {
+   "pack": "DRPG_Core_Yeyasu_240",
+   "jp_sha256": "093c447ff7ca5def42119360bd1caef2d42ff72c91c67c0dfaeb5bba5887bc8e",
+   "en_kind": "provisional",
+   "lines": [
+    "The shogun who rules the Hinomoto Netherworlds. A lecher who held daily banquets with hired",
+    "geisha, but he apparently grew after meeting Fuji and the others."
+   ]
+  },
+  "20092": {
+   "pack": "DRPG_Core_Yubana_20092",
+   "jp_sha256": "83b819592a6c6968d69439529fa556737e1efc2da5ecc7c9437548338292904c",
+   "en_kind": "provisional",
+   "lines": [
+    "A girl who is the hot spring magistrate of Gero Onsen, one of Hinomoto's three great",
+    "underworld springs. This time she hosts the Hinomoto Hot Spring Festival, so festival",
+    "tickets double as bath tickets for her inn."
+   ]
+  },
+  "20118": {
+   "pack": "DRPG_Core_Yui_20118",
+   "jp_sha256": "bac6509c041bfd0d2ee2523d4fb20a30100b925583c32a7f4333c92d2dc48265",
+   "en_kind": "provisional",
+   "lines": [
+    "The protagonist of Yonaka Meguri. Cheerful best friend of Haru. She got separated from Haru",
+    "on the way home from a fireworks festival."
+   ]
+  },
+  "47": {
+   "pack": "DRPG_Core_Yukimaru_47",
+   "jp_sha256": "a0cde41c72a6dd372b5173a5eda1c708d98ee04e74273402fe52743d0a72e93f",
+   "en_kind": "provisional",
+   "lines": [
+    "A descendant of the Snow Clan, like Rosalind. After searching for her clan's enemy, she met",
+    "Adell and Rosalind. A first-rate ninja, but she feels responsible for everything..."
+   ]
+  },
+  "94": {
+   "pack": "DRPG_Core_Zed_94",
+   "jp_sha256": "8580b256b781122a0e97e3b4e195087b7218e2779f6233d3827659922485ec50",
+   "en_kind": "provisional",
+   "lines": [
+    "A zombie boy who travels between worlds with the transfer spell 'Super Reincarnation' and",
+    "keeps challenging the Destroyer God. He seems lively, but was originally a gentle zombie."
+   ]
+  },
+  "311": {
+   "pack": "DRPG_Sample_Citri",
+   "jp_sha256": "522c7566b17e898fec9f41361491fdb694ca279b4e244fae3fe8dbc463121a37",
+   "en_kind": "provisional",
+   "lines": [
+    "Liz's younger sister and one of Kry's childhood friends. An excellent alchemist once called",
+    "the 'Best' in the imperial capital."
+   ]
+  },
+  "106": {
+   "pack": "DRPG_Sample_Melodia",
+   "jp_sha256": "967327cd54feefc581e5d3f2cdfddfff66a09406701410717cd49bf99a03fd86",
+   "en_kind": "provisional",
+   "lines": [
+    "A princess who dreams of a lovely romance and waits for a happy ending. She loves to sing",
+    "and tries to sing the moment she gets a chance."
+   ]
+  },
+  "55": {
+   "pack": "DRPG_Sample_Noel",
+   "jp_sha256": "c387c76eb1f0af0efdc9e3182079a517832edc61fe34000421f89e08e7dab680",
+   "en_kind": "provisional",
+   "lines": [
+    "A young witch who longs to be Santa Claus after reading a book on human customs. A Santa",
+    "who delivers presents to all humanity in a single night is not normal."
+   ]
+  }
+ }
+}

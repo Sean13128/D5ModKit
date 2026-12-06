@@ -331,8 +331,14 @@ def _handler(ctx, mod, pdir):
     resolved = {lang: {vid: custom_lines(int(vid), voice, lang=lang)
                        for vid, voice in data["voices"].items()} for lang in TABLES}
     for lang in ("EN", "JP"):
-        table = read_table(ctx.get(TABLES[lang]))
-        group_of = {l.id: l.group for l in table}
+        # The line table (about 25 000 rows) is parsed once per build and written once, when the build ends or another
+        # reader asks for its bytes (BuildContext.parsed / changed): parsing and re-writing it for every pack took
+        # 34 s of a 282-pack build (INSTALLFAST1).  A context without `parsed` keeps the get / put way.
+        parsed = getattr(ctx, "parsed", None)
+        shared = parsed(TABLES[lang], read_table) if parsed else None
+        table = shared if shared is not None else read_table(ctx.get(TABLES[lang]))
+        before = list(table)                                 # the rows `src` lines resolve their group from
+        group_of = None
         table = [l for l in table if l.group not in mine]   # a later mod's voice with the same id replaces it
         packs = defaultdict(dict)
         cache = {}
@@ -346,13 +352,20 @@ def _handler(ctx, mod, pdir):
                     with open(p, "rb") as f:
                         audio = f.read()
                 else:
+                    if group_of is None:
+                        group_of = {l.id: l.group for l in before}
                     audio = _vanilla_line(ctx.get, lang, ref, group_of.get(ref, ref // 1000), cache)
                     if audio is None:
                         ctx.log(f"  warning: voice {vid}: line {ref} not found ({lang})")
                         continue
                 packs[line.group][f"{line.id:09d}.vag"] = audio
                 table.append(line)
-        ctx.put(TABLES[lang], write_table(table))
+        if shared is not None:
+            table.sort(key=lambda l: l.id)                   # what write_table does (stable), so rows of equal id keep their order
+            shared[:] = table
+            ctx.changed(TABLES[lang], write_table)
+        else:
+            ctx.put(TABLES[lang], write_table(table))
         for g, files in packs.items():
             ctx.put(f"{ARCHIVE}/{PREFIX[lang]}/{g:06d}.dat", fafs.build_pack(files))
     ctx.log(f"  voices: {len(data['voices'])} custom voice(s)")

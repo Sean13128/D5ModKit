@@ -6,6 +6,7 @@ Existing ids replace the event (first match, as the game uses); unknown ids are 
 """
 import csv
 import os
+import struct
 
 from . import script
 from .modsys import register_patch_handler
@@ -59,11 +60,37 @@ def event_text(ev, annotate=True) -> str:
     return "\n".join(res) + "\n"
 
 
-def parse_event_text(text: str):
+_event_code = None
+
+
+def _assemble_one(text: str):
     sf = script.ScriptFile.assemble(text)
     if len(sf.events) != 1:
         raise ValueError("the text must contain exactly one 'event <id>' block")
     return sf.events[0]
+
+
+def parse_event_text(text: str):
+    """event text -> Event.  Assembling is the same work for the same text in every build (7 s of 3,847 events in a
+    282-pack build), so the encoded event is kept in the build cache (d5lib.buildcache) and read back with the same
+    parser that reads script.dat (INSTALLFAST1).  An event kept verbatim (`raw`) is never cached."""
+    global _event_code
+    from . import buildcache
+    if buildcache.cache_dir() is None:
+        return _assemble_one(text)
+    if _event_code is None:
+        _event_code = buildcache.code_hash(script, _assemble_one)
+    key = buildcache.make_key("event", _event_code, text)
+    blob = buildcache.get("event", key)
+    if blob is not None:
+        try:
+            return script.parse_event(int.from_bytes(blob[:8], "little"), blob[8:], 0, len(blob) - 8)
+        except (ValueError, IndexError, struct.error):
+            pass                                     # not an event any more: assemble it again
+    ev = _assemble_one(text)
+    if ev.raw is None:
+        buildcache.put("event", key, ev.id.to_bytes(8, "little") + ev.encode())
+    return ev
 
 
 def diff(vanilla: script.ScriptFile, edited: script.ScriptFile) -> dict:

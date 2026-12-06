@@ -1242,7 +1242,7 @@
           "end": 588,
           "owner": "kit",
           "status": "in_use",
-          "label": "unique art lease window (third run, carved out of the vanilla band): D1C_Unique_2615 D1C_Unique_3000",
+          "label": "unique art lease window (third run, carved out of the vanilla band): D1C_Unique_2615 D4_Unique_190",
           "evidence": "[code] d5lib/data/unique_art_leases.json; d5lib/slots.SPRITE_LEASE_RUNS; Subprojects/Engine-Extensions/D1C2-REPORT.md"
         },
         {
@@ -2058,7 +2058,7 @@
           "end": 10587,
           "owner": "kit",
           "status": "in_use",
-          "label": "cut-in / status portrait of a third-run lease (10000 + n and +1): D1C_Unique_3000",
+          "label": "cut-in / status portrait of a third-run lease (10000 + n and +1): D4_Unique_190",
           "evidence": "[code] d5lib/data/unique_art_leases.json; d5lib/slots.SPRITE_LEASE_RUNS; Subprojects/Engine-Extensions/D1C2-REPORT.md"
         },
         {

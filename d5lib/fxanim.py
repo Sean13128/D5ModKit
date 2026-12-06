@@ -6,7 +6,7 @@ Layout (found 2026-10-08; obf offset tables as in obf.py):
   section 3  table of NODES: i32 part (section 6 index it draws, -1 = none), i16 parent node (-1 = root),
              u8 1, u8 1, u32 n, n x u32 KEY index (section 4).  Several nodes can draw the same part (sparks).
   section 4  KEYS, 10 x u32 each: the curve point (section 5) of every channel at this key:
-             0-2 translate x y z (model units), 3-5 rotate x y z (radians), 6-8 scale x y z, 9 alpha
+             0-2 translate x y z (tenths of model units: the game draws them x 10), 3-5 rotate x y z (radians), 6-8 scale x y z, 9 alpha
   section 5  CURVE POINTS, 16 bytes each: f32 value, u32 (type << 24 | frame), f32 tangent in, f32 tangent out.
              type 3 = smooth (Hermite; tangents per segment), 0 = straight line, 4 = hold (step), 1 / 5 rare.
 A channel of a node = the points of its keys, in key order (a constant channel repeats one point at frame 0).
@@ -67,9 +67,12 @@ class Anim:
         for ki in node.key_ids:
             k = self.keys[ki] if ki < len(self.keys) else [0] * 10
             p = self.points[k[c]] if k[c] < len(self.points) else Point(0.0, HOLD, 0)
-            if out and p.frame <= out[-1][0]:
-                if p.frame == out[-1][0]:
-                    out[-1] = (p.frame, p)
+            if out and p.frame < out[-1][0]:
+                continue
+            # two points at one frame are a switch (PREVIEWDIAG1, effect 2538: sx 0 @90, 1 @90): the first ends the
+            # segment that arrives, the second starts the one that leaves.  A third at that frame replaces the second
+            if len(out) >= 2 and p.frame == out[-1][0] == out[-2][0]:
+                out[-1] = (p.frame, p)
                 continue
             out.append((p.frame, p))
         return out
@@ -98,7 +101,7 @@ class Anim:
         """the 10 channel values of node ni at frame t"""
         out = []
         for frames, pts in self._ch[ni]:
-            if t <= frames[0] or len(frames) == 1:
+            if t < frames[0] or len(frames) == 1:
                 out.append(pts[0].value)
                 continue
             if t >= frames[-1]:
@@ -171,6 +174,13 @@ class Anim:
 # glrender.FLIP_XZ).  Before 2026-10-14 the kit turned x, y, z the file's way: Hurricane Blow's tornado (504, stood up
 # by a 90-degree turn about z) pointed into the ground.  D5_FX_OLD_TRS=1: the old way (for comparisons).
 _OLD_TRS = os.environ.get("D5_FX_OLD_TRS", "0") == "1"
+# D1CFX2: the node's place is the file value x 10 in model (vertex) units -- 0x1402fd7b0 obf_node_eval builds the
+# translate row from the evaluated x / y / z channels as (x * 10, y * -10, z * 10) (in both its one-key and
+# many-key branches), while 0x1402fa0a0 copies vertex positions as they
+# are (y negated only).  Vanilla agrees: median largest node place 1.6 against a median vertex extent 12.8.  The kit
+# drew places x 1 before 2026-11-27, which hid a converter writing vertex-unit places (D1CFX1's Robo Attack burst
+# flew 10x too far in game).  D5_FX_NODE_PLACE=1: the old x 1 (for comparisons).
+NODE_PLACE = float(os.environ.get("D5_FX_NODE_PLACE", "10"))
 
 
 def _trs(v):
@@ -183,7 +193,7 @@ def _trs(v):
     Z = np.array([[cz, -snz, 0], [snz, cz, 0], [0, 0, 1]])
     m = np.eye(4)
     m[:3, :3] = ((Z @ Y @ X) if _OLD_TRS else (Y @ X @ Z)) * np.array([sx, sy, sz])
-    m[:3, 3] = (tx, ty, tz)
+    m[:3, 3] = (tx * NODE_PLACE, ty * NODE_PLACE, tz * NODE_PLACE)
     return m
 
 

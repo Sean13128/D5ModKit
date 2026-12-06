@@ -203,6 +203,11 @@ class ParticleSim:
                 if c == 0x44c0:
                     kills.setdefault(a[0], []).append((order, f))
                     continue
+                if c == 0x44c8:                         # SCENECONV3: particle_mgr_reset_all 0x1403dbfd0: every one
+                    kills.setdefault(None, []).append((order, f))
+                    continue
+                if c == 0x4482:                         # SCENECONV3: D5 0x1401871d0 runs 4480 with a zero offset
+                    c, a = 0x4480, [a[0], a[1], 0, 0, 0, *a[2:5]]
                 if c in self.TRACKS:
                     kind, nc, eased = self.TRACKS[c]
                     vals = [v / 1000.0 for v in a[2:2 + nc]]
@@ -263,7 +268,8 @@ class ParticleSim:
                 p.em = p.ems[0] if p.ems else at(f)
                 p.emitter, p.tracks = a[0], self.tracks
                 p.clock = clocks.get(a[0])
-                p.end = min((kf for o, kf in kills.get(a[0], ()) if o > order), default=math.inf)
+                p.end = min((kf for o, kf in (*kills.get(a[0], ()), *kills.get(None, ())) if o > order),
+                            default=math.inf)
                 total += len(p.spawn)
                 self.emissions.append(p)
 

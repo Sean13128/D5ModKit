@@ -1,0 +1,94 @@
+{
+ "_about": "read from the source clips of DRPG look 20023 (tools/drpg_monster_roles.py, DRPGFIELDS1); back view from the back_* clips (DRPGPIC1), roles not tied stay on the grid pairing",
+ "front": {
+  "walk": [
+   13114,
+   88064,
+   114064,
+   87085,
+   114085,
+   88106
+  ],
+  "hit": 67041,
+  "crouch": 103012,
+  "jump": [
+   103012,
+   104039,
+   40043,
+   50015,
+   13038,
+   77014,
+   39095
+  ],
+  "attack": [
+   103012,
+   39095,
+   12091,
+   63069,
+   64094,
+   17012,
+   14066
+  ],
+  "other": [
+   39070
+  ]
+ },
+ "back": {
+  "walk": [
+   90068,
+   111068,
+   10097,
+   31097,
+   52097,
+   74097
+  ],
+  "hit": 12039,
+  "crouch": 70068,
+  "jump": [
+   70068,
+   74041,
+   96039,
+   116041,
+   9069,
+   28069,
+   49069
+  ],
+  "attack": [
+   70068,
+   32039,
+   49069,
+   11013,
+   32013,
+   63012,
+   92013
+  ],
+  "other": [
+   53039
+  ]
+ },
+ "wait_front": {
+  "idle": [
+   13013,
+   41013,
+   12039,
+   41039,
+   13065,
+   41065
+  ],
+  "stand": 13013
+ },
+ "wait_back": {
+  "idle": [
+   14013,
+   41013,
+   14039,
+   41039,
+   15065,
+   42065
+  ],
+  "stand": 14013
+ },
+ "_flash": [],
+ "back_fill": "grid",
+ "wait_back_fill": "grid"
+}

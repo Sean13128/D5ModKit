@@ -77,6 +77,44 @@ def main(argv=None):
     ap.add_argument("--drpg-source-stats", type=Path, metavar="MASTER_CACHE",
                     help="DRPG: map RPG base parameters onto the donor stats (STATORACLE1, decision pending); "
                          "MASTER_CACHE = the JSON tools/stat_oracle.py --drpg-cache writes")
+    ap.add_argument("--drpg-source-fields", action="store_true",
+                    help="DRPG Core / Sample packs (DRPGFIELDS1): the character's own source values instead of the donor's: "
+                         "A2 base stats (STATORACLE1, from the prepared masters), exact resistances, gender, weapon mastery "
+                         "by rule, the Japanese name_JP; each field labelled in mod.json source_import.field_labels. "
+                         "Default off (donor values)")
+    ap.add_argument("--drpg-source-text", action="store_true",
+                    help="DRPG Core / Sample packs (DRPGTEXT1): one text per language slot: Japanese name / title / profile from "
+                         "the source in the JP slots, English (community or provisional, labelled) in EN, the English text as "
+                         "the labelled fallback in FR / CHN / KOR; needs masters/characterintroduction.json in the prepared "
+                         "folder. Default off (the same text in every slot)")
+    ap.add_argument("--drpg-text-fit", action="store_true",
+                    help="DRPG with --drpg-source-text (DRPGTEXTFIT1): fit the description lines by drawn width (the game's own "
+                         "advances, limit = the vanilla Disgaea 5 maximum per language slot) instead of by bytes. Default off")
+    ap.add_argument("--drpg-wiki-en", action="store_true",
+                    help="DRPG with --drpg-source-text --drpg-text-fit (DRPGWIKIEN1): English class titles and descriptions from the "
+                         "community Disgaea RPG Wiki (labelled community, page cited); the description texts are read from the local "
+                         "file named by D5_DRPG_WIKI_TEXT (game text, never in git). Default off (provisional English)")
+    ap.add_argument("--drpg-name-tag", default="DRPG", metavar="TAG",
+                    help="DRPG with --drpg-source-text: every name slot reads '<name> (TAG)' for playtesting (Sean 2026-11-24); "
+                         "pass '' to drop the tag for production. Default DRPG")
+    ap.add_argument("--drpg-idle-sources", type=Path, metavar="DIR",
+                    help="DRPG (DRPGFIELDS1): the folder tools/drpg_idle_export.py wrote (rpg-idle-timings.json + pictures): "
+                         "each humanoid look gets the source wait clock (docs/RPG_IDLE_TIMING.md) instead of the donor's")
+    ap.add_argument("--drpg-idle-allow-shape-change", action="store_true",
+                    help="DRPG (DRPGFIELDS1): let the idle repair append the source's wait drawings even when that adds texture "
+                         "pages (a bank-shape change: the hire-wheel freeze class, Sean's decision; the replacement_wheel gate "
+                         "refuses such a pack). Default off: a look that would change shape keeps the donor clock")
+    ap.add_argument("--drpg-monster-roles", action="store_true",
+                    help="DRPG (DRPGFIELDS1): monster-route looks use the per-atlas-family role table "
+                         "(d5lib/data/monster_roles/families.json) where one exists, instead of auto_roles alone")
+    ap.add_argument("--drpg-humanoid-timeline", action="store_true",
+                    help="DRPG (DRPGHUM1): humanoid looks play the source clips' own drawings at the source's own ticks for the walk, "
+                         "cast and weapon attacks (d5lib/data/humanoid_timeline_src/<look>.json), the jump stretched to the clip's "
+                         "length, instead of D5's step timing with the nearest drawing per cell. Default off")
+    ap.add_argument("--drpg-monster-timeline", action="store_true",
+                    help="DRPG (DRPGMONTL1): monster-route looks play the source clips' own drawings at the source's own ticks for "
+                         "walk, attack, cast (magic_start + magic_end) and hurt (d5lib/data/monster_timeline_src/<look>.json), not "
+                         "bounded by the template's cell count; implies the source role table. Default off")
     ap.add_argument("--source-voices", action="store_true",
                     help="DRPG / DD2 / D1C: give each built pack its character's own source-game voice "
                          "(VOICE1; docs/SOURCE_VOICES.md) and run the voice gate")
@@ -89,6 +127,12 @@ def main(argv=None):
     ap.add_argument("--no-d1c-hold-blank", dest="d1c_hold_blank", action="store_false",
                     help="D1C: leave blank key times blank instead of holding the nearest drawn pose "
                          "(REPROFIX2; default holds, which is what BLANKKEYS1 installed)")
+    ap.add_argument("--no-d1c-source-fields", dest="d1c_source_fields", action="store_false",
+                    help="D1C: keep the D5 donor's move, jump, throw, counter and move type instead of the source row's "
+                         "(D1CFIELDS1; default carries the source row)")
+    ap.add_argument("--no-d1c-scene-poses", dest="d1c_scene_poses", action="store_false",
+                    help="D1C humanoid rig banks: leave out the D1C shared block-1 poses D5's resident set lacks "
+                         "(D1CPOSES1; default copies them under their D1C ids so special-attack scenes can play them)")
     ap.add_argument("--no-d4-hold-blank", dest="d4_hold_blank", action="store_false",
                     help="D4: leave blank key times blank instead of holding the nearest drawn pose "
                          "(REPROFIX3; default holds, which is what BLANKKEYS1 installed)")
@@ -121,11 +165,24 @@ def main(argv=None):
                     help="DD2: stretch the source cut-in page (128x544) over the whole D5 cut-in texture (336x1080, "
                          "non-uniform scale) and give every class rank rank 0's strip, as before DD2CUTIN1; "
                          "default places the drawn 125x544 cell with one scale and carries each rank's own strip")
+    ap.add_argument("--no-dd2-monster-tracks", dest="dd2_monster_tracks", action="store_false",
+                    help="DD2 unique monsters (DD2TRACKS1): old path = prepared poses redrawn on the D5 template's "
+                         "motion set; default converts the source tracks like a class (hybrid) and declares the new "
+                         "bank shape in mod.json")
+    ap.add_argument("--no-dd2-humanoid-tracks", dest="dd2_humanoid_tracks", action="store_false",
+                    help="DD2 unique humanoids (DD2TRACKS1): old path = prepared poses on the D5 template's motion "
+                         "set; default merges the shared humanoid block anm00001 with the body's own tracks and "
+                         "declares the new bank shape in mod.json")
     ap.add_argument("--d1c-rig", choices=("auto", "on", "off"), default="auto",
                     help="D1C humanoids (D1CRIG1): auto (default) = a block-1 humanoid is built from its own sheets "
                          "driven by D5's resident humanoid motions (d5lib/d1crig.py) when the body fills D5's sheet "
                          "layout and every rig check passes, else the flattened path; on = rig or fail; off = the "
                          "flattened path (d1cart.poses + ownanim) for every entry, for comparison")
+    ap.add_argument("--d1c-monster-rig", choices=("auto", "on", "off"), default="auto",
+                    help="D1C HD monsters (D1CMONRIG1): auto (default) = the body block's own motion set shipped as "
+                         "the bank, plus the Disgaea 5 motion ids it lacks filled from its own motions and labelled "
+                         "(d5lib/d1cmonrig.py), when every check passes, else the flattened path; on = monster rig or "
+                         "fail; off = the flattened path (d1cart.poses + ownanim on a donor template), for comparison")
     ap.add_argument("--d1c-faces", choices=("hd", "hd-cutout", "installed", "opaque", "cutout"), default="hd",
                     help="D1C faces: hd (default, D1CHDFACE1) = Disgaea 1 Complete's own HD faces (SUBDATA.DAT "
                          "anmdat.fad swf####, the game's key: sprite + palette), on their white background; "
@@ -184,7 +241,10 @@ def main(argv=None):
                                               source_specials=args.source_specials,
                                               d1c_faces=args.d1c_faces,
                                               d1c_hold_blank=args.d1c_hold_blank,
+                                              d1c_source_fields=args.d1c_source_fields,
                                               d1c_rig=args.d1c_rig,
+                                              d1c_scene_poses=args.d1c_scene_poses,
+                                              d1c_monster_rig=args.d1c_monster_rig,
                                               d4_hold_blank=args.d4_hold_blank,
                                               d4_stub_xform=args.d4_stub_xform,
                                               d4_death_game_view=args.d4_death_game_view,
@@ -194,10 +254,23 @@ def main(argv=None):
                                               dd2_hold_blank=args.dd2_hold_blank,
                                               dd2_source_fields=args.dd2_source_fields,
                                               dd2_cutin_fit=args.dd2_cutin_fit,
+                                              dd2_monster_tracks=args.dd2_monster_tracks,
+                                              dd2_humanoid_tracks=args.dd2_humanoid_tracks,
                                               no_icon_pin=args.no_icon_pin,
                                               dd2_reviewed_abilities=args.with_reviewed_abilities,
                                               d1_voice_source=_d1c_voice_source(args),
                                               extra_roots=[str(p) for p in args.extra_roots],
+                                              drpg_fields="source" if args.drpg_source_fields else None,
+                                              drpg_text="source" if args.drpg_source_text else None,
+                                              drpg_text_fit="width" if (args.drpg_source_text and args.drpg_text_fit) else None,
+                                              drpg_wiki_en="on" if (args.drpg_source_text and args.drpg_text_fit and args.drpg_wiki_en) else None,
+                                              drpg_name_tag=args.drpg_name_tag if args.drpg_source_text else None,
+                                              drpg_idle_sources=str(args.drpg_idle_sources) if args.drpg_idle_sources else None,
+                                              drpg_idle=bool(args.drpg_idle_sources),
+                                              drpg_idle_shape="allow" if args.drpg_idle_allow_shape_change else None,
+                                              drpg_monster_roles=bool(args.drpg_monster_roles),
+                                              drpg_humanoid_timeline=bool(args.drpg_humanoid_timeline),
+                                              drpg_monster_timeline=bool(args.drpg_monster_timeline),
                                               **(dict(drpg_stats="source",
                                                       drpg_master_cache=str(args.drpg_source_stats))
                                                  if args.drpg_source_stats else {})),

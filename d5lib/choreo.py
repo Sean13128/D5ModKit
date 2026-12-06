@@ -62,7 +62,7 @@ CAMERA_CMDS = {0x3210, 0x3220, 0x3230, 0x3240, 0x3250, 0x3258, 0x325c, 0x3260, 0
                0x2820, 0x2830, 0x2832, 0x2834, 0x2835}
 ACTOR_CMDS = {0x6510, 0x6530, 0x65a0, 0x65a1, 0x65b4, 0x65b5, 0x65b8, 0x65bc, 0x65c1, 0x6642, 0x6672, 0x6680,
               0x6480, 0x6482, 0x6c04, 0x6c08, 0x6402, 0x640a, 0x6410, 0x6411, 0x6412, 0x6460, 0x6500, 0x6570, 0x6620,
-              0x6660, 0x6664, 0x6470, 0x6560}
+              0x6660, 0x6664, 0x6470, 0x6560, 0x6540}
 PARTICLE_CMDS = {0x4400, 0x4410, 0x4418, 0x4428, 0x4430, 0x4438, 0x4480, 0x4490, 0x44b5}
 SOUND_CMDS = {0x4612, 0x4610, 0x4618, 0x4630, 0x4632}
 HIT_CMDS = {0x7220}                 # damage (the number shows); 0x32a0 is the camera shake
@@ -417,6 +417,24 @@ class Context:
     # source-engine dialect of local arithmetic 0x1440 op 3: False = D5 (both operands truncated, integer divide,
     # 0x140184cd0); True = D4 (float divide, divss in 0x1401496c0). Used only to trace D4 scenes (SPECBULK1).
     float_divide: bool = False
+    # SPECHELD1: D4 0x1414 (FUN_140149990) sets (value != 0) or clears flag bit `i`; scripts read bit i as variable
+    # 10500 + i (FUN_140152940 -> FUN_14015fc10 over the same bitmap, 0x2904..0x2967). Scenes end their idle helpers
+    # with it (Fear the Great: `1414 0, 1` ends the `if $10500 == 1` loop). Used only to trace D4 scenes.
+    flag_bits: bool = False
+    # KITREAD1: (command id, operand index) pairs whose SOURCE engine decoder is a plain integer. A local variable
+    # (a float: call argument / 10) fed to such an operand is cast straight to int ((int)float, D4 FUN_140113200
+    # line 48), where D5's 4-byte reads scale a local by ten. Empty = every trace reads exactly as before. D4 traces
+    # pass D4_INT_OPERANDS (see below); D5, DD2 and D1C traces never do.
+    int_operands: frozenset = frozenset()
+
+# D4 operand positions registered as a 4-byte INTEGER (`int` / `unsigned_int`), parsed from D4's registration function
+# FUN_140001540 (126 registrations; 4-byte kinds seen: unsigned_int x4, int x1). Their decoder takes a literal as a raw
+# 4-byte int and casts a variable's float to int (FUN_140113200 for 3ca0). Other 4-byte D4 kinds are decimals
+# (clsDecimalN<int,10>, which scale by ten) and are NOT listed. Local-fed in the 80 staged attacks: only 3ca0 op 1.
+D4_INT_OPERANDS = frozenset({(0x2860, 0), (0x2870, 4), (0x2880, 1), (0x2881, 1), (0x3CA0, 1)})
+# 6492 (D4 registration index 260, not in FUN_140001540) shares 3ca0's vtable 0x14063f430, whose operand parser is the
+# same FUN_140113200 (short + int): its operand 1 is the same integer kind. Kept apart so a build can choose.
+D4_INT_OPERANDS_6492 = frozenset({(0x6492, 1)})
 
 
 # ------------------------------------------------------------------------------------------------ simulation
@@ -451,14 +469,15 @@ class Simulator:
         self.loading_until = {}              # sprite number -> frame it has loaded
 
     # ------------------------------------------------------------------ operands
-    def _read(self, v, regs, size, kind):
-        """operand value as a command sees it"""
+    def _read(self, v, regs, size, kind, integer=False):
+        """operand value as a command sees it; integer: the source decoder is a plain int (Context.int_operands), so a
+        local is cast, not multiplied by ten"""
         if isinstance(v, script.Var):
             if v.id in LOCALS:
                 f = regs.get(v.id, 0.0)
                 if not math.isfinite(f):
                     return 0
-                return int(f * 10) if kind == "f" or size == 4 else int(f)
+                return int(f * 10) if (kind == "f" or size == 4) and not integer else int(f)
             n = int(regs.get(LOOP_VAR, 0)) if v.id == LOOP_VAR else int(self.vars.get(v.id, 0))
             return n * 10 if size == 4 else n
         return _signed(v, size)
@@ -475,11 +494,11 @@ class Simulator:
         return _signed(v, 4) / 256.0
 
     @staticmethod
-    def _src(v, eid, pc, i, srcs, size, kind):
+    def _src(v, eid, pc, i, srcs, size, kind, integer=False):
         if isinstance(v, script.Var):
             if v.id in LOCALS and srcs.get(v.id):
                 e, p, k = srcs[v.id]
-                return (e, p, k, 1 if (kind == "f" or size == 4) else 10)
+                return (e, p, k, 1 if (kind == "f" or size == 4) and not integer else 10)
             return None
         return (eid, pc, i, 1)
 
@@ -640,9 +659,13 @@ class Simulator:
                         continue
                     size = sig[i] if i < len(sig) else 2
                     k = operand_kind(c, i)
-                    vals.append(self._read(a, regs, size, k))
-                    sv.append(self._src(a, eid, pc, i, srcs, size, k))
+                    integer = (c, i) in self.ctx.int_operands
+                    vals.append(self._read(a, regs, size, k, integer))
+                    sv.append(self._src(a, eid, pc, i, srcs, size, k, integer))
                 self._record(fiber, pc, ins, vals, sv)
+                if c == 0x1414 and self.ctx.flag_bits and len(vals) == 2:
+                    if 0 <= vals[0] < 100:
+                        self.vars[10500 + vals[0]] = 1 if vals[1] else 0
                 if c == 0x6510:
                     self.motion_start[actor_id(vals[0])] = self.frame
                 elif c in (0x6402, 0x6405, 0x6411):

@@ -114,7 +114,7 @@ def map_stats(char_base, outfit_rpg, twin_rpg):
 
 
 def map_res(rpg_row):
-    return {f: max(-128, min(127, int(rpg_row[a]))) for f, a in RES}
+    return sf.drpg_res_map(rpg_row)
 
 
 def char_evilities(row):

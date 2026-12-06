@@ -1,0 +1,347 @@
+{
+ "_about": "read from the source clips of DRPG look 20118 (tools/drpg_monster_timeline.py, DRPGMONTL1): [tick, sheet, region number, sprite name]; a null region = a sprite that ties to no atlas piece (the build holds the previous drawing)",
+ "clips": {
+  "front_walk": {
+   "stop": 0.7167,
+   "loop": true,
+   "seq": [
+    [
+     0,
+     "front",
+     79060,
+     "walk01"
+    ],
+    [
+     7,
+     "front",
+     102060,
+     "walk02"
+    ],
+    [
+     14,
+     "front",
+     12082,
+     "walk03"
+    ],
+    [
+     21,
+     "front",
+     34082,
+     "walk04"
+    ],
+    [
+     28,
+     "front",
+     57082,
+     "walk05"
+    ],
+    [
+     35,
+     "front",
+     79082,
+     "walk06"
+    ],
+    [
+     42,
+     "front",
+     79060,
+     "walk01"
+    ]
+   ]
+  },
+  "front_attack": {
+   "stop": 1.9333,
+   "loop": false,
+   "seq": [
+    [
+     0,
+     "front",
+     34015,
+     "squat"
+    ],
+    [
+     5,
+     "front",
+     79060,
+     "walk01"
+    ],
+    [
+     10,
+     "front",
+     102060,
+     "walk02"
+    ],
+    [
+     15,
+     "front",
+     12082,
+     "walk03"
+    ],
+    [
+     20,
+     "front",
+     34082,
+     "walk04"
+    ],
+    [
+     25,
+     "front",
+     34015,
+     "squat"
+    ],
+    [
+     30,
+     "front",
+     57037,
+     "attack02"
+    ],
+    [
+     35,
+     null,
+     null,
+     "attack03"
+    ],
+    [
+     55,
+     "front",
+     34015,
+     "squat"
+    ],
+    [
+     60,
+     "front",
+     12015,
+     "stand"
+    ],
+    [
+     85,
+     null,
+     null,
+     "walk01"
+    ],
+    [
+     115,
+     "wait_front",
+     11015,
+     "wait01"
+    ]
+   ]
+  },
+  "front_magic_start": {
+   "stop": 13.0,
+   "loop": false,
+   "seq": [
+    [
+     0,
+     "front",
+     12015,
+     "stand"
+    ],
+    [
+     4,
+     "front",
+     34015,
+     "squat"
+    ],
+    [
+     11,
+     "front",
+     78015,
+     "landing"
+    ],
+    [
+     15,
+     "front",
+     57015,
+     "magic01"
+    ]
+   ]
+  },
+  "front_magic_end": {
+   "stop": 0.2667,
+   "loop": false,
+   "seq": [
+    [
+     0,
+     "front",
+     57015,
+     "magic01"
+    ],
+    [
+     5,
+     "front",
+     78015,
+     "landing"
+    ],
+    [
+     10,
+     "front",
+     12015,
+     "stand"
+    ],
+    [
+     15,
+     "wait_front",
+     11015,
+     "wait01"
+    ]
+   ]
+  },
+  "front_damage": {
+   "stop": 0.8833,
+   "loop": false,
+   "seq": [
+    [
+     0,
+     "front",
+     12037,
+     "damage"
+    ]
+   ]
+  },
+  "back_walk": {
+   "stop": 0.7167,
+   "loop": true,
+   "seq": [
+    [
+     0,
+     "back",
+     78061,
+     "walk01"
+    ],
+    [
+     7,
+     "back",
+     100061,
+     "walk02"
+    ],
+    [
+     14,
+     "back",
+     10083,
+     "walk03"
+    ],
+    [
+     21,
+     "back",
+     33083,
+     "walk04"
+    ],
+    [
+     28,
+     "back",
+     55083,
+     "walk05"
+    ],
+    [
+     35,
+     "back",
+     78083,
+     "walk06"
+    ],
+    [
+     42,
+     "back",
+     78061,
+     "walk01"
+    ]
+   ]
+  },
+  "back_attack": {
+   "stop": 1.9333,
+   "loop": false,
+   "seq": [
+    [
+     0,
+     null,
+     null,
+     "attack05"
+    ],
+    [
+     55,
+     "back",
+     33016,
+     "squat"
+    ],
+    [
+     60,
+     "back",
+     55016,
+     "stand"
+    ]
+   ]
+  },
+  "back_magic_start": {
+   "stop": 13.0,
+   "loop": false,
+   "seq": [
+    [
+     0,
+     "back",
+     55016,
+     "stand"
+    ],
+    [
+     4,
+     "back",
+     33016,
+     "squat"
+    ],
+    [
+     11,
+     "back",
+     78016,
+     "landing"
+    ],
+    [
+     15,
+     "back",
+     55016,
+     "magic01"
+    ]
+   ]
+  },
+  "back_magic_end": {
+   "stop": 0.2667,
+   "loop": false,
+   "seq": [
+    [
+     0,
+     "back",
+     55016,
+     "magic01"
+    ],
+    [
+     5,
+     "back",
+     78016,
+     "landing"
+    ],
+    [
+     10,
+     "back",
+     55016,
+     "stand"
+    ],
+    [
+     15,
+     "wait_back",
+     10015,
+     "wait01"
+    ]
+   ]
+  },
+  "back_damage": {
+   "stop": 0.8833,
+   "loop": false,
+   "seq": [
+    [
+     0,
+     null,
+     null,
+     "damage"
+    ]
+   ]
+  }
+ }
+}

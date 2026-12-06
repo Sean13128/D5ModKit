@@ -50,7 +50,7 @@ DRPG_FILES_PREFIX = "sdcard/Android/data/com.disgaearpg.forwardworks/files"
 DRPG_VOICE_PREFIX = "assetbundle/sounds/voice/battle/"
 DRPG_MASTERS = ("character", "charactercommand", "command", "leaderskill")
 # Optional: read into the text pool the reviewed class titles resolve against (TEXTHASH-DRPG); omitted = titles refuse by name.
-DRPG_TEXT_MASTERS = ("characterclassname",)
+DRPG_TEXT_MASTERS = ("characterclassname", "characterintroduction")   # DRPGTEXT1: + the character profile text
 
 # Steam discovery lives in d5lib.paths (cross-platform); this alias keeps it stubbable in tests.
 steam_app = paths.steam_app

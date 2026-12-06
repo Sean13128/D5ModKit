@@ -14550,6 +14550,14 @@
       "size": 415765
      }
     ],
+    "masters/characterintroduction.json": [
+     {
+      "build": "drpg-jp-masters-20261027",
+      "note": "decoded RPG master JSON (character profile text); the user supplies it (prep never runs UnityPy)",
+      "sha256": "d4ce2a2de4729f1183343190cb6e664dc041debff20083f191d2dc7e30d24156",
+      "size": 254682
+     }
+    ],
     "masters/charactercommand.json": [
      {
       "build": "drpg-jp-masters-20261027",

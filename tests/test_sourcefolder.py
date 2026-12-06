@@ -92,7 +92,7 @@ class KnownTableTests(unittest.TestCase):
         self.assertEqual(counts["d1c"], 1)
         self.assertEqual(counts["d1pc"], 2)
         self.assertEqual(counts["dd2"], 16)
-        self.assertEqual(counts["drpg"], 3820)       # +1: the optional masters/characterclassname.json (TEXTHASH-DRPG)
+        self.assertEqual(counts["drpg"], 3821)       # +1 masters/characterclassname.json (TEXTHASH-DRPG), +1 masters/characterintroduction.json (DRPGTEXT1)
 
     def test_rows_are_well_formed(self):
         hex64 = re.compile(r"^[0-9a-f]{64}$")

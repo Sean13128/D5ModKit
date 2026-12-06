@@ -60,6 +60,16 @@ ALL_UNITS = 10000
 SNAP_EVERY = 24                      # frames between kept states (seeking backwards)
 HOME_FOLLOWS_MOVES = True            # an actor's home = where its last move ended (kept for the scene's homes)
 PLAIN_IS_BASE = True                 # a plain actor id = its base place (see Stage.where)
+# Gravity (SCENECONV5). Every world object falls: world_obj_pre_step 0x1402e62c0 runs each frame for an object not in
+# a path move (+0xd4 == 0): fall speed +0x24 += gravity +0x2c, y += it, stopped on the ground (+0x60 / +0x6c). The
+# gravity is 0.163 map units per frame^2 for a new object (unit_actor_init 0x14014eee0 writes 0x3e26e979) and
+# cmd_6610 actor, percent (script_cmd_object_move_speed_set 0x1401705c0) sets it to percent / 100 (a minus percent:
+# 0.163 again) and zeroes the fall speed. The scene start 12000012 sets `6610 3603, 0` / `6610 10000, 0`, so the
+# caster and the targets hang where a scene puts them; an actor the scene makes (6410 / 6402 ...) falls unless the
+# scene says `6610 a, 0` (stock: 157 of 251 lifts of a mode-5 helper). Seen live (LIVESPECPROOF2 gi-cloud-probe.csv):
+# Gigantic's helper 1001, lifted 66 map units by 6642 with no 6610, fell at 0.16 / frame^2 and landed ~30 frames later.
+GRAVITY = 0.163 * MAP                # script units per frame^2
+GRAVITY_ON = True
 
 
 def progress(i, n, p=None):
@@ -412,6 +422,8 @@ class Actor:
         self.motion = 0                  # cmd_6510 motion
         self.motion_start = 0
         self.mtime = 0.0                 # the motion's time (frames) as drawn: + speed / 100 every frame
+        self.seek = 0.0                  # the time cmd_6530 jumped the motion to (mtime counts on from it)
+        self.releases = []               # mtime values at which cmd_6540 released the motion's gate (D1CBULK1)
         self.speed = 100.0               # cmd_6570 (percent); cmd_6560 0 / 1 sets 0 / 100
         self.shadow = True               # cmd_6470 actor, 0 takes its shadow away (any other mode: a shadow)
         self.pos = np.array(pos, float)  # where it stands (moves change it)
@@ -425,14 +437,20 @@ class Actor:
         self.tint = Lerp([1.0, 1.0, 1.0, 1.0])
         self.dir = np.array(direction, float)      # facing (x, z)
         self.exists = True
+        self.enrolled = True             # cmd_6600: in the world's update list (unit +0x60 in D5; the kit keeps it only)
         self.screen = False              # cmd_6460 1: drawn on the screen (cut-in portraits), not in the world
-        self.spos = Lerp([0.0, 0.0])     # its place on screen: 1080p pixels from the centre (6660 / 6664)
+        self.spos = Lerp([0.0, 0.0])     # its place on screen: 720p pixels from the centre (6660 / 6664)
         self.fade = Lerp([1.0])          # cmd_6482: its opacity
         self.angle = 0.0                 # the sprite's turn (degrees, clockwise in its own pixels; sprite obj +0x44)
         self.turn = None                 # (from, to, frames, i, EaseSteps or None): cmd_65b4 / 65b5 / 65b8 / 65c1
         self.pivot = (0.0, 0.0)          # what it turns around: obj +0x40 / +0x42 (x 0.0625 = sprite pixels, y down)
         self.pix = Lerp([0.0, 0.0])      # cmd_65bc: the sprite drawn shifted (sprite pixels, y down)
         self.dturn = None                # (from, to, frames, i): cmd_6710 turning the unit (degrees, actor +0x2c0..)
+        self.depth = 0.0                 # cmd_6492: sort bias, map units nearer (unit +0x250 = value / 20)
+        self.gravity = GRAVITY           # obj +0x2c (script units / frame^2; cmd_6610)
+        self.vy = 0.0                    # obj +0x24: fall speed (script units / frame, downwards)
+        self.unit = False                # the caster / a target (the 6610 10000 / 3603 selectors)
+        self.floor = float(pos[1])       # where it stops falling when the setup has no map heights
 
     def lerps(self):
         return (self.offset, self.scale, self.rot, self.tint, self.spos, self.fade, self.pix)
@@ -492,6 +510,8 @@ class Screen:
         self.map_color = Lerp([1.0, 1.0, 1.0, 1.0])
         self.units_dim = Lerp([1.0, 1.0, 1.0, 1.0])   # cmd_6480 10000: the other units
         self.back_on = False
+        self.grid = (0, 0)                           # cmd_2838: the gradient's grid dimensions (D5 +0x1e4 / +0x1e8)
+        self.flip_x = False                          # cmd_283a: the gradient's flip-x bit (+0x1e0 bit 0)
 
     def lerps(self):
         return (self.fade, self.back, self.map_color, self.units_dim)
@@ -509,6 +529,9 @@ class Stage:
         for i, p in enumerate(setup.target_places()[:choreo.MAX_TARGETS]):
             # area target i (3000 + i; the first is the main target): faces the caster as it stands
             self.actors[choreo.target_actor(i)] = Actor(p, setup.target_sprite, setup.target_palette, -fwd)
+        for ac in self.actors.values():
+            # 12000012 (every scene's start): 6610 3603, 0 / 6610 10000, 0 -- the units do not fall in a scene
+            ac.unit, ac.gravity = True, 0.0
         self.slots = {}
         self.locators = {}
         self.cam = Camera(cp, setup.view_yaw)
@@ -635,6 +658,8 @@ class Stage:
                 ac.angle = a0 + (a1 - a0) * (ease.at(t) if ease is not None else t)
                 ac.turn = None if i >= n else (a0, a1, n, i, ease)
             mv = ac.move
+            if GRAVITY_ON and (mv is None or mv.kind == 0):
+                _fall(self, ac)
             if mv is not None:
                 ac.pos, done = mv.tick(ac.pos)
                 if done:
@@ -813,16 +838,29 @@ def _h_map_color(st, a, f, m):
 def _h_motion(st, a, f, m):
     ac = st.actor(a[0])
     ac.motion, ac.motion_start, ac.anim, ac.mtime = a[1], f, None, 0.0
+    ac.seek, ac.releases = 0.0, []
 
 
 def _h_anim(st, a, f, m):
     ac = st.actor(a[0])
     ac.anim, ac.motion_start, ac.mtime = a[1], f, 0.0
+    ac.seek, ac.releases = 0.0, []
 
 
 def _h_motion_frame(st, a, f, m):
     """cmd_6530 actor, N: the motion jumps to frame N (0x14016d070 -> 0x1402f5740 time = N << 16); no wait"""
-    st.actor(a[0]).mtime = float(max(0, a[1]))
+    ac = st.actor(a[0])
+    ac.mtime = ac.seek = float(max(0, a[1]))
+    ac.releases = []
+
+
+def _h_motion_release(st, a, f, m):
+    """cmd_6540 actors: script_cmd_unit_anim_end_wait (0x14016e040) sets the release flag (+0x39) of every selected
+    actor whose motion sits on a flag-3 (conditional loop) or flag-4 (wait) key, so it plays on; the game then waits
+    until the motions are on a control key. The kit keeps the release until the next such key (anm.control_clock)
+    and does not pause the script (D1CBULK1)."""
+    ac = st.actor(a[0])
+    ac.releases.append(ac.mtime)
 
 
 def _h_sprite(st, a, f, m):
@@ -875,17 +913,19 @@ def _h_follow(st, a, f, m):
 
 def _h_attach_at(st, a, f, m):
     """cmd_6c00 a, b, x, y, z (0x140184470 -> 0x1402e7b20): a moves with b from now on, at the offset x, y, z from it
-    (tenths of map units, turned by the skill's facing; x mirrored by switch 10, cmd_6c80)"""
+    (tenths of map units = script units, turned by the skill's facing; x mirrored by switch 10, cmd_6c80).  The game
+    (script_cmd_node_attach 0x140185120 -> node_attach_offset 0x1402e70d0) stores x / 10, y / 10, z / 10 map units at the
+    child's +0x128 / +0x12c / +0x130; the kit divided by 10 once more (PREVIEWDIAG2: Flonnezilla's jets sat on one spot)"""
     sl = _slot_operand(st, a[0])
     if sl is not None:
         sl.attached = _lead_operand(a[1])
-        sl.offset = st.off(a, 2) / 10.0
+        sl.offset = st.off(a, 2)
         return
     ac = st.actor(a[0])
     src = choreo.actor_id(a[1])
     if src in st.actors and src != choreo.actor_id(a[0]):
         ac.follow = src
-        ac.follow_off = st.off(a, 2) / 10.0
+        ac.follow_off = st.off(a, 2)
         ac.dir = st.actors[src].dir.copy()
 
 
@@ -904,6 +944,20 @@ def _h_unfollow(st, a, f, m):
         ac.follow_off = np.zeros(3)
 
 
+def copy_sprite(sprite):
+    """the sprite number a copy of a unit bound to anm `sprite` requests (COPYBANK1: the game adds 1 / 2 to the char row's
+    sprite id by the source's last anm digit, d5lib/copybank.py).  Applied to the unique-art band (below 2000) only, where
+    the +1 / +2 bank is not the caster's own: Kurtis 922 -> 924, a stub that draws nothing."""
+    try:
+        n = int(sprite)
+    except (TypeError, ValueError):
+        return sprite
+    if 0 < n < 2000:
+        from . import copybank
+        return copybank.copy_bank(n, n)[0]
+    return sprite
+
+
 def _h_copy(st, a, f, m):
     """cmd_6410 / 6412 a, b (0x140168d70): b = mode x 10000 + number (u16) -- mode 0 / 1: a looks like actor
     `number` (an after-image); 3: like class `number`; 5: sprite `number` (9100 is empty: an invisible helper)"""
@@ -912,7 +966,7 @@ def _h_copy(st, a, f, m):
         s = st.actors.get(choreo.actor_id(num)) if num > 0 else None
         if s is not None:
             ac = st.actor(a[0])
-            ac.sprite, ac.palette, ac.copy = s.sprite, s.palette, choreo.actor_id(num)
+            ac.sprite, ac.palette, ac.copy = copy_sprite(s.sprite), s.palette, choreo.actor_id(num)
             ac.dir = s.dir.copy()
     elif mode == 3:
         ac = st.actor(a[0])
@@ -946,12 +1000,23 @@ def _h_actor_fade(st, a, f, m):
     ac.tint.to(v, a[2])
 
 
+def _screen_target(st, a):
+    """cmd_6660 / 6664 x, y: tenths of a 720p pixel from the screen centre (D5 0x140171220 / 0x140171430:
+    x / 10 + 640, y / 10 + 360 on the 1280 x 720 screen layer; mirrored 1280 - x by the context's byte 11, MIRROR_ARGS).
+    An actor id above 10000 moves by x, y from where it is (the same handlers: + the object's own x / y)"""
+    ac = st.actor(a[0])
+    d = np.array([a[1] / 10.0, a[2] / 10.0])
+    return ac, (ac.spos.get() + d if int(a[0]) > 10000 else d)
+
+
 def _h_screen_place(st, a, f, m):
-    st.actor(a[0]).spos.to([a[1] / 10.0, a[2] / 10.0])
+    ac, dst = _screen_target(st, a)
+    ac.spos.to(dst, a[4] if len(a) > 4 else 0)          # its 5th value is the frames of the move (param 7)
 
 
 def _h_screen_move(st, a, f, m):
-    st.actor(a[0]).spos.to([a[1] / 10.0, a[2] / 10.0], a[4], ease_factor(a[5], a[6]))
+    ac, dst = _screen_target(st, a)
+    ac.spos.to(dst, a[4], ease_factor(a[5], a[6]))
 
 
 def _h_place_at(st, a, f, m):
@@ -990,8 +1055,48 @@ def _h_speed(st, a, f, m):
 
 def _h_pause(st, a, f, m):
     """cmd_6560 actor, on: 0 stops the motion, anything else plays it at 100 % (0x14016d530 sets the same speed
-    field as cmd_6570: an earlier speed is not kept)"""
-    st.actor(a[0]).speed = 0.0 if a[1] == 0 else 100.0
+    field as cmd_6570: an earlier speed is not kept). The selector forms 10000 / 3603 apply to every unit / area
+    target (0x14016e2d0's 0xe13 and >= 10000 branches)"""
+    for ac in _selected_actors(st, a[0]):
+        ac.speed = 0.0 if a[1] == 0 else 100.0
+
+
+def _selected_actors(st, v):
+    """the actors a unit selector picks: 10000 every unit on the field (D5 script_selector_begin's 10000 case;
+    the kit's caster, targets and scene actors), 3603 every area target (0x140088e00's 0xe13 case), else the one
+    actor"""
+    v = int(v)
+    if v == ALL_UNITS:
+        return list(st.actors.values())
+    if v == 3603:
+        return [st.actors[choreo.target_actor(i)] for i in range(len(st.setup.target_places()))]
+    return [st.actor(v)]
+
+
+def _h_unit_visible(st, a, f, m):
+    """cmd_6488 actor, visible (0x14016be00): the unit's draw flag (+0x2e6 = 0/1), the sprite's draw flag and
+    alpha. The kit marks the actor absent from that frame (the editor and the preview draw only what is there)"""
+    for ac in _selected_actors(st, a[0]):
+        ac.exists = bool(a[1])
+
+
+def _h_motion_enable(st, a, f, m):
+    """cmd_6600 actor, on (0x140170540): world_obj_set_enrolled (+0x60 and the world's enrolled list; D5 only
+    enrols objects with +0x2ee < 0). The kit keeps the flag; which update it feeds is not modelled here"""
+    for ac in _selected_actors(st, a[0]):
+        ac.enrolled = bool(a[1])
+
+
+def _h_grid(st, a, f, m):
+    """cmd_2838 cols, rows (0x1401784b0): the backdrop gradient's grid dimensions (+0x1e4 / +0x1e8). The kit's
+    gradient is a four-corner lerp with no grid, kept as state"""
+    st.screen.grid = (int(a[0]), int(a[1]))
+
+
+def _h_flip_x(st, a, f, m):
+    """cmd_283a on (0x1401784e0): set or clear the gradient's flip-x bit (+0x1e0 bit 0). The kit's gradient is
+    drawn x-symmetric, kept as state"""
+    st.screen.flip_x = bool(a[0])
 
 
 def _face_to(st, a, dst):
@@ -1003,8 +1108,52 @@ def _face_to(st, a, dst):
     return ac
 
 
+def _floor(st, ac):
+    """where a falling actor stops: the map's ground there (obj +0x6c), or where it was made when the setup has no
+    map heights"""
+    if st.setup.heights:
+        return st.setup.ground(ac.pos[0], ac.pos[2])
+    return ac.floor
+
+
+def _fall(st, ac):
+    """world_obj_pre_step 0x1402e62c0 for an object not in a path move (+0xd4 == 0: no move, or a kind-0 velocity
+    move, whose step 0x1402e5840 runs after it): fall speed += gravity, y -= it (the kit's y is up), stopped on the
+    ground. Not modelled: an actor below the ground (the game lifts it to the ground when +0x60 is set), actors that
+    follow another (their place is the leader's), screen actors."""
+    if ac.follow is not None or ac.screen or not ac.exists or (ac.gravity == 0.0 and ac.vy == 0.0):
+        return
+    floor = _floor(st, ac)
+    if ac.pos[1] <= floor + EPS and ac.vy == 0.0:
+        return
+    ac.vy += ac.gravity
+    y = float(ac.pos[1]) - ac.vy
+    if y <= floor:
+        y, ac.vy = floor, 0.0
+    ac.pos = np.array([ac.pos[0], y, ac.pos[2]])
+
+
+def _h_gravity(st, a, f, m):
+    """cmd_6610 actor, percent (script_cmd_object_move_speed_set 0x1401705c0; D4 0x14012f420 -> 0x1401ffb90, DD2
+    0xb05b8 -> 0x84b88 the same): gravity = percent / 100 map units / frame^2 (minus: 0.163), fall speed 0. The
+    selector takes 10000 (every unit) and 3603 / 30000 (every target)."""
+    v = int(a[1])
+    v = v - 0x10000 if v >= 0x8000 else v
+    g = (0.163 if v < 0 else v / 100.0) * MAP
+    raw = int(a[0])
+    if raw == ALL_UNITS:
+        hit = [ac for ac in st.actors.values() if ac.unit]
+    elif raw in (3603, 30000):
+        hit = [ac for k, ac in st.actors.items() if ac.unit and k != CASTER]
+    else:
+        hit = [st.actor(raw)]
+    for ac in hit:
+        ac.gravity, ac.vy = g, 0.0
+
+
 def _start_move(st, ac, mv, frames):
     """frames <= 0: at once (0x1402e4610 puts it there)"""
+    ac.vy = 0.0
     if int(frames) <= 0:
         ac.pos, ac.move = mv.dst.copy(), None
         if HOME_FOLLOWS_MOVES:
@@ -1119,6 +1268,15 @@ def _h_pixel_shift(st, a, f, m):
     ac.pix.to([cx + float(a[2]) * 0.1875, cy + float(a[3]) * 0.1875], n)
 
 
+def _h_depth(st, a, f, m):
+    """cmd_6492 actor, value (script_cmd_unit_depth_set 0x14016c120): unit +0x250 = value / 20, which
+    unit_sync_anm_owner_transform 0x14014a8d0 adds into the sprite's sort bias (owner +0x48 = -(base + it)), so the
+    sprite sorts value / 20 map units NEARER (a minus value: farther; Gigantic's giant armour 6492 1000, -350 draws
+    behind the caster). D4 0x14012a340 -> 0x1400f9a00 and DD2 0xaae10 -> 0x244d8 do the same; 12000011 resets it on
+    the caster and the targets (6492 6101 / 3603, 0). SCENECONV3."""
+    st.actor(a[0]).depth = float(a[1]) / 20.0
+
+
 def _h_unit_turn(st, a, f, m):
     """cmd_6710 unit, frames, degrees (0x140173ca0): the unit turns, which changes the view of it drawn (front / back,
     mirrored). frames >= 10000: TO the skill's direction + degrees, the short way, over frames - 10000 (0x140149070);
@@ -1219,16 +1377,37 @@ def _h_load(st, a, f, m):
     sl.effect = int(a[1])
 
 
+def _attach_anchor(v):
+    """what an attached show (3c20 / 3c22) rides on (script_cmd_effect_play_attached 0x140179ee0): the game places
+    it at actor + 10000 (where the actor is now), then node_attach_offset()s it to the object script_actor_lookup /
+    the object table / the slot table (7000 + i) return for the RAW operand, so it moves with that object from then
+    on. Anything else (locators, places, 1xxxx operands) gives no object: the effect stays where it was put.
+    Returns the operand `where` follows (1xxxx = the actor where it is now; 7000 + i = the slot), or None."""
+    try:
+        v = int(v)
+    except (TypeError, ValueError):
+        return None
+    if 7000 <= v < 7256:
+        return v
+    if (0 <= v < 0x100 or 1000 <= v < 1512 or 2000 <= v < 2020 or 2100 <= v < 2120 or 3000 <= v < 3256
+            or v in (3600, 3601) or 6101 <= v < 6201):
+        return 10000 + v
+    return None
+
+
 def _h_show(st, a, f, m, attached=False, ranged=False):
     sl = st.slot(a[0])
     if sl.effect is None:
         return
     actor = a[1]
     off = st.off(a, 2)
-    base = st.where(actor)
+    anchor = _attach_anchor(actor) if attached else None
+    base = st.where(anchor if anchor is not None else actor)
     sl.actor = choreo.actor_id(actor)
     sl.offset = off
-    sl.attached = actor if attached else None
+    # SCENECONV2: an attached show follows its actor where it is NOW (before: the raw id = the actor's base place, so
+    # Flying Press's swirl stayed behind when its Gargoyle flew off at tick 214)
+    sl.attached = anchor
     sl.pos.to(base + off)
     sl.size = float(a[5]) / 1000.0
     sl.step = a[6] / 1000.0             # 0: the model holds its frame (3880 vanilla shows do)
@@ -1362,13 +1541,15 @@ _HANDLERS = {
     0x3268: _h_cam_turn_to, 0x3290: _h_cam_reset, 0x325c: _h_cam_stop, 0x32a0: _h_shake,
     0x3250: _h_lens, 0x3258: lambda s, a, f, m: _h_lens(s, a, f, m, True),
     0x2810: _h_fade, 0x2830: _h_back4, 0x2832: _h_back2, 0x2834: _h_back1, 0x2835: _h_back_map,
+    0x2838: _h_grid, 0x283a: _h_flip_x,
     0x2820: _h_map_color,
     0x6510: _h_motion, 0x6500: _h_anim, 0x6402: _h_sprite, 0x6405: _h_sprite, 0x6c04: _h_follow, 0x6c08: _h_unfollow,
     0x6c00: _h_attach_at,
     0x6410: _h_copy, 0x6412: _h_copy, 0x640a: _h_new, 0x65f4: _h_place_at, 0x65f6: _h_place_at,
     0x6630: _h_warp, 0x6620: _h_home, 0x6411: _h_cutin, 0x6460: _h_screen,
     0x6482: _h_actor_fade, 0x6660: _h_screen_place, 0x6664: _h_screen_move, 0x6570: _h_speed, 0x6560: _h_pause,
-    0x6530: _h_motion_frame, 0x6470: _h_shadow,
+    0x6488: _h_unit_visible, 0x6600: _h_motion_enable,
+    0x6530: _h_motion_frame, 0x6540: _h_motion_release, 0x6470: _h_shadow, 0x6492: _h_depth, 0x6610: _h_gravity,
     0x6642: _h_move, 0x6672: _h_move_eased, 0x6680: _h_jump,
     0x65b8: _h_turn_to, 0x65c1: lambda s, a, f, m: _h_turn_to(s, a, f, m, True), 0x65bc: _h_pixel_offset,
     0x65a0: _h_scale, 0x65a1: lambda s, a, f, m: _h_scale(s, a, f, m, True),
@@ -1434,6 +1615,8 @@ for _c in (0x65ba, 0x65bb, 0x65bc, 0x65bd):
 for _c in (0x6642, 0x6650, 0x6672, 0x6674, 0x6678, 0x6680, 0x66b0):
     MIRROR_ARGS[_c] = (11, (2,))         # unit moves, locators: x offset
 MIRROR_ARGS[0x66b8] = (11, (1,))
+for _c in (0x6660, 0x6664):
+    MIRROR_ARGS[_c] = (11, (1,))         # screen place / slide: x (1280 - x when ctx byte 11 is set; PREVIEWDIAG2)
 MIRROR_ARGS[0x6c00] = (10, (2,))
 MIRROR_ARGS[0x6710] = (7, (2,))          # unit turns: degrees (0x140173ca0 reads switch 7)         # attach at an offset: x (0x140184470 reads switch 10)
 SIMULATED |= set(MIRROR_SET)

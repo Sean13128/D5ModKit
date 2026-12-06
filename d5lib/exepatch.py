@@ -505,7 +505,7 @@ def add_code_section(exe: bytes, name: bytes, code: bytes, patches, writable=Fal
     instead of taking a header (see `_section_layout`); the region ends with a claim block naming `name`.
     Sections in `UNWIND_SECTIONS` (.d5el, .d5cm) additionally receive fixed-frame
     unwind records and a relocated exception directory retaining the existing entries."""
-    pe = pefile.PE(data=exe)
+    pe = pefile.PE(data=exe, fast_load=True)   # headers and sections only (a full parse is ~0.7 s; INSTALLFAST1)
     base, grow, offset, new_rva = _section_layout(pe, exe)
     exception = None
     if name in UNWIND_SECTIONS:
@@ -581,7 +581,7 @@ def add_hook_section(exe: bytes, name: bytes, hooks, shared_src="", writable=Fal
     from . import exemap, overlord_compat
     hooks, _yielded = overlord_compat.filter_hooks(name, hooks)
     native_hooks, _native_yielded = overlord_compat.filter_hooks(name, native_hooks, native=True)
-    pe = pefile.PE(data=exe)
+    pe = pefile.PE(data=exe, fast_load=True)   # headers and sections only (a full parse is ~0.7 s; INSTALLFAST1)
     hooks = [(exemap.site(pe, va, orig, "hook site"), orig, body, op) for va, orig, body, op in hooks]
     for va, orig, body, op in native_hooks:
         if pe.get_data(va - IMAGE_BASE, len(orig)) != orig:

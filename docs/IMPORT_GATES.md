@@ -5,6 +5,47 @@ builds. A pack that fails a gate is built but reported as not installable. This 
 November 2026 and the game fact behind each one. Format facts live in the format docs (`ANM.md`, `DATABASE.md`);
 this page is about ids, slots and skills.
 
+## A merge must not make a donor's dead child reference live (`ownanim.merge_live_child_gate`, DRPGOUTFIT1, 2026-11-29)
+
+The game plays an anonymous node's cell-less 0x100 key as a child actor looked up in the actor's own record and draws
+nothing when the target id is absent (decomp `anm_actor_select_motion` 0x1402f4ba0: falls back to the empty motion 0;
+DRPGCHILD1). Eight vanilla donor banks (anm00520/521/670/671/780/781/790/791, node 6007 -> 1001) carry such a dead
+reference. `ownanim._merge` puts the donor's own animations into one block with the shared motion set, whose stub 1001
+exists, so the reference became live and the back idle drew a second, front-facing body (DRPG_Outfits_Etna 30 banks,
+Almaz 4). `_merge` now clears the 0x100 flag of every anonymous child start whose target is not an animation of the donor
+(`neutralize_dangling_children`; a reference that resolves in its own bank is untouched, named nodes are bindings and
+are untouched) and then runs `merge_live_child_gate`, which raises ValueError when a donor reference that dangled in the
+donor resolves in the merged block. `_merge(..., neutralize_children=False)` is the old behaviour and fails the gate on
+those eight donors. Run over all 2006 vanilla banks as donors: exactly those eight. Tests `tests/test_ownanim_dangling_child.py`.
+
+## A caster copy draws only if the bank it binds holds the motions (`importcore.copy_bank_gate`, COPYBANK1, 2026-12-06)
+
+A script's `6410 dest, 1256` / `11256` (modes 0 and 1, "copy the caster") calls `unit_copy_appearance` (0x14014a220): the
+copy requests `char row sprite id + k` (`unit_set_appearance` 0x14014ea10), with k = the last digit of the caster's bound anm
+id when that digit is 1 or 2 and the id is below 3000, else 0. Native layout: a base id ends in 0 (k = 0, or the +1 companion
+for ids above 2000), the +1 bank is a reduced companion, the +2 bank is a small standing picture no copy plays a motion on.
+An imported unique whose art id ends in 1 or 2 breaks that: **Prinny Kurtis (art 922) binds the copy to anm924 and Maderas
+(862) to anm864, three-animation stubs (0, 1, 7)**, so the copy stood on screen and drew nothing (TWINFIX15LIVE, measured
+live: 20231 Electron Explosion, 20232 Final Arm; predicted: Maderas 29104 / 29105).
+
+The gate (`d5lib/copybank.py`) resolves, for every learn-list skill and normal-attack event of a char row whose copy binds
+another bank than the caster's own, the copies the kit's simulator makes (4 facings x 5 `$60730` branches), the motions
+(`6510` pose m -> animations m*10+1 / m*10+7) and exact animations (`6500`) they play, and fails when one is absent from
+the copy's bank while the caster's bank holds it. A motion absent from both is `skill_motion_gate`'s business; copies of
+the target or of units the script did not copy are not decidable offline. Offline report: `tools/check_copy_banks.py MODS`.
+Measured on the 292 installed packs: 97 rows have copy offset 1 or 2, 7 of them bind another bank than the caster's
+own, 2 fail (Kurtis, Maderas). Rows with an art id of 3000 or more (407) bind the main bank B, a superset of the B + 1
+bank the caster binds in all 405 shipped pairs. Tests `tests/test_copybank.py`.
+
+**Fix (COPYBANK2, 2026-12-06): re-lease, not a bigger bank.** Both art ids move to a window whose base ends in 6, so a copy
+binds the base bank (offset 0): Kurtis 922 -> **586** (`d4-leases.json` `physical_supersedes`, `d4-unique-commands.json`,
+`unique_art_leases.json`), Maderas 862 -> **886** (`d1c-roster.json`). The two windows were the art leases of
+D1C_Unique_3000 (586) and D1C_Unique_2910 (886), packs Sean descoped for good on 2026-11-22
+(`Research/class-registry/IMPORT-EXCLUSIONS.json`); their art leases are released (`art_released` in the roster, `released`
+in `unique_art_leases.json`) and keep their identity / help / quest / slot claims. 922-924 and 862-864 are released, not
+handed on. A bank is a pure re-id: the banks, face and cut-in of the new numbers equal the old ones byte for byte except the
+u16 block id at byte 36. Tests: `tests/test_copybank2.py`.
+
 ## Used ids across importers (`UsedIds`, `tools/check_used_ids.py`)
 
 A pack claims ids in several tables (char, charPersonal, magic, evility, Quest ids, quest progress slots, sprite
@@ -238,6 +279,68 @@ no magic.dat row, when a value leaves its field width, or (stage tool, with `ski
 motion is missing from any body of the pack. Decisions `M1` (weapon-mastery spells at character level = mastery
 level) and `C1` (drop the costume looks' D5 lookalikes) are off.
 
+## D1C skill-scene poses in the humanoid rig bank (`d1c_scene_poses`, D1CPOSES1, 2026-11-28)
+
+A D1C skill scene plays a caster pose by family: `6a f` shows motion 10 f + 1 (front) / 10 f + 7 (back) of the
+bound block (D1C-ANM-03 script path), carried as D5 `cmd_6510 a, f`. D1C's shared block 1 holds 109 motions; the
+rig bank is D5's resident block 1 (135 motions), and the two numberings agree only for the ids in
+`d1crig.D5_TO_D1C` that map to themselves. Measured on the source (start.dat[98] block 1):
+
+- 23 front/back pairs are D1C-only (2071, 2101-2181, 2511-2577, 2611, 2631-2677): the weapon-attack and scene
+  poses. Seven held special attacks (Gordon, Jennifer, Jn:Revamp, Vesuvius) used families 207, 215, 216, 218, 251,
+  254, 261, 263 from this set.
+- 11 pairs exist in both with different motions: D1C 1501 / 1601 / 1091 are D5 2001 / 4001 / 1101 key for key (play
+  the twin's family); D1C 1071, 2001-2061 have no D5 twin (copied under families 900.., ids 9001..).
+- 5001 / 5007 are stubs showing the body's own 5001 / 5007 (nested key on node 1); left out, the rig bank holds D5
+  resident motions under those ids.
+
+`d1crig.scene_plan` decides this per bank and `add_scene_poses` copies the animations (each one's contiguous node
+range in source order; cells matched by value to the D5 resident cells already in the bank, one appended; transform,
+pivot, colour and param tables appended whole). The importer does it for every rig bank (option `d1c_scene_poses`,
+default on; `--no-d1c-scene-poses` is the old bank). `mod.json source_import.d1c_rig` records `scene_poses` (bank
+ids added), `scene_pose_source` (the D1C id behind a remapped id) and `scene_family_map` (D1C family -> D5 family),
+which the D1C scene builder passes to `d1cscene.Lowering(family_map=...)`. Bank shape (pages, palettes) is unchanged;
+no existing animation or table row moves. `tools/d1c_scene_poses.py` applies the same step to an already built pack.
+
+Gate: `tools/d1c_motion_audit.py` compares every scene pose with the D1C block-1 motion it came from (on the body's
+art) and fails the pack when one is not `source`. Not verified natively: D5 playing animation ids 9001.. from an
+own-sprite bank (the lookup is by id; no live run yet).
+
+## D1 Complete monsters are D5 monster banks: the monster source rig (D1CMONRIG1, 2026-11-26)
+
+A D1C HD monster (`d1crig.hd_owner` true, `d1crig.humanoid_on_block1` false: class 11930 Vampire and 27 uniques on
+21 body blocks) carries its own motion set in its body block, already in D5's motion numbering. Format facts:
+
+* The body block (SUBDATA.DAT `start.dat[98]`) is a Disgaea 5 ANM block byte for byte: `anm.parse` -> `to_bytes`
+  gives 0 differing bytes on all 21 bodies, and the source reader's evaluator plays the re-serialised bank like the
+  source for 912 of 912 motions. No track conversion is needed: the body is the bank.
+* D1C's monster state table (source reader `motions.json`): state 0 idle 1001, 1 1011, 2 1021, 3 1031, 4 1501,
+  5 hurt 1061, 6 attack 1071, 7 1081, 8 1091, 9 1051, 10 1611, 11 1621, 12 2671 (front ids; back = +6).
+* Every body lacks 40-42 of the 58 ids all clean D5 monster banks hold (reaction pages 1141..1267, the normal attack
+  2071/2077, 1091/1097, 1111-1127, 3071/3077, 4001-4027); Carter 2560 has only stand and walk.
+* 26 of 69 clean monster banks make the reaction pages stubs: a control root (loop 0..3), a shake / knockback
+  transform node and one 0x100 key nesting the bank's own 1061/1067. 0 of 69 clean banks share a root between two
+  animation ids; 98 installed kit banks do (D4 and D1C aliases).
+* D1C replaces a cell's palette index with the unit's palette byte (rule D1C-SPR-04); D5 adds the colour variant
+  to it. Bodies 2500 (Mid-Boss, 9 cells) and 2580 (Lamington, 64 cells) carry non-zero indices.
+* Body 2500 has one 32-bit page (1024x1024, one cell, used by 1601/1607). No clean D5 unit bank has one (only effect
+  banks); it ships as D1C has it and is named in the shape declaration.
+
+`--d1c-monster-rig auto|on|off` (default auto; recorded in `importer_options`), `d5lib/d1cmonrig.py`:
+the bank is the body block as is (pages, palettes, nodes, keys) + every id D5 asks a monster for (`requested()`: the
+58 required ids, the caster and target ids of the D1C monsters' learn-list skills measured with the kit simulator,
+the common 15x1 ids, and the ids the flattened donor-template banks carried: 1551..1597, 1601..1637, 8000) that the body lacks or whose own motion draws nothing: reaction pages = clean `anm02180`'s
+stubs nesting the body's 1061/1067; others alias the body's closest motion (`ALIASES`: 2071 -> 1071, 4001 -> 1601,
+1111 -> 1091, 1121/15x1 -> 1501, ...) or hold the stand 1/7. Cell palette indices zeroed, palettes padded to 10 with
+copies of palette 0, N+1 = the same bank, N+2 kept. Each id is labelled in `mod.json source_import.motion_origin`
+(`source_motions`, `nested`, `alias`, `held`, `empty_source`), the page change in `source_import.shape_changes`.
+`auto` keeps the flattened banks when a check fails (idle, cell pages, render root, palette count, required motions,
+every requested id drawn, the motion audit). Grounding (D1CFIX3), HURTSLOT1 and BLANKKEYS1 are skipped: the body's
+own motions share the source's one feet origin. `tools/d1c_motion_audit.py --gate` now gates every D1C monster pack
+(each own motion must equal the source at every key; `missing` fails; only labelled empty source motions are
+exempt). The kit evaluator does not draw D1C child actors (0x100 keys on non-stub motions, D1C-ANM-20) or cell flips
+(D1C-ANM-17); both sides of the audit share that limit, the Goal 1 reader does not.
+
 ## Unique default palette (D1CCOLOR1, 2026-11-11)
 
 A D1 Complete unique's art is built from colour-0 source art and `sourceimports.map_source_palettes` matches it against
@@ -444,3 +547,76 @@ searched, not assumed. Against the 12 installed packs and the old-path build it 
 it passes (worst mean difference 0.00 of 255). Limits: the audit's source cell comes from the importer's own cell
 reader (the independent check is `Tools/source_readers/dd2/compare.py`); nothing shows how the game draws a strip
 narrower than its texture, which only a native look can settle.
+
+## D1C move, jump, throw, counter and move type come from the source row (`d1c_fields_audit`, D1CFIELDS1, 2026-11-26)
+
+The D1C importer used to leave these five on the D5 donor row (its table reader knew only id, base stats and aptitudes).
+Option `d1c_source_fields` (default on, recorded in `mod.json`; `tools/import_game.py d1c --no-d1c-source-fields` = the old
+path, byte-identical `char.dat.json`) writes them from the 224-byte row of start.dat member 43 through
+`nativeimports._gameplay_row(battle=)`, the DD2FIELDS1 route:
+
+| D5 field | row offset | carried when | evidence |
+|---|---|---|---|
+| MOV | +0x7C (u8) | source >= 1 (the three Cannons hold 0) | game code run offline, flood fill and reach test |
+| JMP | +0x4B (u8) | source >= 1 | game code run offline, step rule |
+| throw | +0x66 (u16) | source >= 1 (0 = cannot lift in D1, D5 lets every unit lift) | offset run, meaning traced |
+| counter | +0x8E (u8) | always (0 is a real value) | offset run, counter test traced |
+| move_type | +0x7E (u8) | source 0 or 1 (2 = Lamington warp stays donor) | offset run, type 2 traced |
+
+Not carried (listed in `mod.json battle_fields.donor_reasons`): bare-hand reach (+0x80), weapon mastery growth, kind and gender,
+immunity, HL/EXP factors, resistances. The scale of the carried numbers in D5 is not proven natively; the source number
+is written unchanged.
+
+Gate: `python tools/d1c_fields_audit.py --mods DIR [--source-root ROMFS] --gate` (logic `d5lib/d1cfieldaudit.py`, offsets written
+out independently of the importer) compares every carried field of every `D1C_*` pack in DIR with the source row.
+Limit: it is a build-versus-table gate; it is not wired into the importer's own gate list (that list lives in
+`importers/d1c.py`, which the bank/motion lane also edits). `tools/apply_d1c_fields.py` stages the same edit on copies of
+built packs (char.dat.json + mod.json only).
+
+## DD2 unique packs from the source tracks (DD2TRACKS1, 2026-11-26)
+
+- Options `dd2_monster_tracks` / `dd2_humanoid_tracks` (default on; `--no-dd2-monster-tracks`,
+  `--no-dd2-humanoid-tracks` = the prepared-pose bank on the Disgaea 5 template's motion set). A unique monster goes
+  through `_dd2_baseline.hybrid()` as a class does; a unique humanoid through its shared-block merge
+  (`hybrid(humanoid=True)`: `anm00001` block 1 + the body's own 6001/6007 and specials, own ids win). The shared
+  stubs 1001/1007 name 6001/6007 by id and are left as the source has them.
+- A unique's char row has colour id == sprite id, so the row palette (char.dat +0x28B) is swapped into slot 0 and the
+  palette list is padded to 10 (`unique_track_bank`). Layers on the named nodes 21 / 31 take their picture from a
+  record other game code binds, never from the body's sheets: each such key gets a zero-size copy of its cell
+  (`blank_unbound_parts`; left as copied they cut pieces of the body's page 0, 1,014 keys per humanoid bank).
+- The page list is the source body's own, so the bank shape changes; the build declares it in `mod.json`
+  `source_import.shape_changes` (`importcore.declared_shapes`) with the record `source_import.dd2_tracks`. The bank
+  gates (idle_drawable, cell_pages, render_root, palette_count, required_motions) run in the worker; a pack that fails
+  one keeps the prepared-pose bank and says why. The REPROFIX3 hold of blank keys is not applied to a track bank
+  (the recorded ids describe the prepared-pose bank).
+- Gate and report: `python tools/dd2_motion_audit.py MODS_DIR [--gate]`: per pack, how many source motion ids are in
+  the bank with the source's own node tree and key times (`source`), with another tree (`other`: a prepared pose on a
+  donor motion, a held pose) or not at all (`missing`); fails under 90 %. It proves the track structure, not pixels.
+
+## D1C class cut-ins fill all ten colour slots (`cutin_slots`, D1CCUTINPAD1, 2026-11-27)
+
+A D5 class has ten colour slots and the build writes ten cut-in banks (`anm<10000 + physical + 0..9>`), each first
+holding a picture derived from the standing sprite. `d1c_art.install_authored` then wrote the authored D1C cut-in
+(D1C-SPR-11: block = HD body + palette + 1) only for as many colours as the source has, so a class with 6 source
+colours kept the sprite-made picture in slots 6-9 (measured on the installed packs: 12 banks, classes 11390, 11400,
+11930). The sprite bank pads its palettes 6-9 with copies of palette 0 (measured on the same three packs), so the
+art step now writes the colour 0 authored cut-in into every slot past the source's colours
+(`d1c_art.PAD_SOURCE_COLOUR`). The receipt lists each bank's source block under `art.cutin_slots`.
+
+Gate `cutin_slots` (classes only): all ten banks exist, are named in the receipt, and each texture equals its source
+block's picture byte for byte. It fails a build whose art step filled fewer than ten slots, which is the state that
+shipped. Faces are unchanged: a class still has face files for the source's colours only. Bank shape is unchanged
+(same ten banks, same 336x1080 texture). Not seen in game: whether colours 6-9 can be selected for a class unit.
+
+## D1C descriptions (D1CTEXT1)
+A Disgaea 1 Complete character's description is a u16 id in its row of `start.dat` member 43 (+0x68 of the 224-byte EN row;
+0 = none) naming a record of member 47 (u16 id + 114 bytes of text: EN Shift-JIS with full-width Latin, FR in
+`SUBDATA_FR.DAT` UTF-16LE; no JP/CHN/KOR text exists). 14 of the 38 in-scope characters have one (a class or monster
+description such as "Humanoid: Can control Geo Panels. Good with guns" is shared by every rank); 24 have none (Thursday's
+record 2200 exists and is blank). `_d1c_source.description()` reads it (NFKC; the dash folds through `ascii_latin`),
+`_d1c_text.slots()` fits it per language slot by drawn width (`_drpg_textwidth` limits; EN text in JP/CHN/KOR, FR in FR) and the
+packet carries `help_by_slot` (written verbatim by `fill_class` / the unique charhelp row) plus `help_source`. Without a
+description the importer's provenance lines stay. SUBDATA_FR.DAT is read from beside SUBDATA.DAT when its SHA-256 is known;
+`tools/prep_source.py` does not copy it yet, so a rebuild from a prepared folder without it writes the English text in FR
+(receipt `french_present: false`). `tools/apply_d1c_text.py` stages the same text on copies of built packs.
+Tests: `tests/test_d1ctext1.py`.

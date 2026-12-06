@@ -119,6 +119,18 @@ def as_entry(item):
 
 
 # --------------------------------------------------------------------------- gates
+def _drpg_stat_table(opts, ctx):
+    """the RPG master rows the DRPG stat label is checked against: an explicit cache, else (DRPGFIELDS1, A2 on) the verified
+    prepared masters; {} while the donor stats are in use (the label is then 'donor')"""
+    from . import statfidelity as sf
+    if opts.get("drpg_master_cache"):
+        return sf.drpg_rows(opts["drpg_master_cache"])
+    if opts.get("drpg_stats") == "source" or opts.get("drpg_fields") == "source":
+        from .importers import _drpg_fields, _drpg_source
+        return sf.drpg_rows_from_master(list(_drpg_fields.master_rows(_drpg_source.data(ctx.get("source_root"))).values()))
+    return {}
+
+
 def stat_label_gate(mod, game, declared, ctx, cache):
     """STATORACLE1: the pack's stat fidelity label is present and the rows agree with it (d5lib.statfidelity).
     Label only: never fails on how close the stats are, only on a missing label or a claim the rows contradict.
@@ -136,7 +148,7 @@ def stat_label_gate(mod, game, declared, ctx, cache):
             opts = ctx.get("options") or {}
             readers = dict(d4=lambda: sf.d4_rows(ctx.get("source_root")), d1c=sf.d1c_rows,
                            dd2=lambda: sf.dd2_rows(ctx.get("source_root")),
-                           drpg=lambda: sf.drpg_rows(opts["drpg_master_cache"]) if opts.get("drpg_master_cache") else {})
+                           drpg=lambda: _drpg_stat_table(opts, ctx))
             cache[key] = readers[game]() if game in readers else {}
         return sf.stat_label_gate(mod, game, cache["stat_vanilla"], cache[key], declared)
     except Exception as exc:                                   # noqa: BLE001  (no clean copy / source table)
@@ -367,6 +379,32 @@ def skill_motion_gate(mod, survey):
     return (not bad), note
 
 
+def copy_bank_gate(mod, survey=None):
+    """COPYBANK1: a caster copy (`6410 dest, 1256 / 11256`) is bound to the bank the game's rule picks, and that bank
+    holds every motion the skill plays on the copy.
+
+    The game binds the copy to `char row sprite id + (last digit of the caster's bound anm id, when it is 1 or 2 and
+    the id is below 3000)` (`unit_copy_appearance` 0x14014a220).  A unique whose art id ends in 1 or 2 therefore lands
+    on its +1 or +2 bank; the +2 bank of an imported unique is a three-animation standing picture, so the copy of
+    Prinny Kurtis (art 922 -> bank 924) and Maderas (862 -> 864) was on screen and drew nothing.  FAIL = a motion the
+    skill / normal attack puts on such a copy is absent from the copy's bank although the caster's own bank holds it
+    (d5lib/copybank.py).  Copies of the target or of an unknown unit are not decidable offline and are not failed."""
+    from d5lib import copybank
+    sv = survey if isinstance(survey, copybank.CopyBankSurvey) else copybank.CopyBankSurvey()
+    recs = sv.check_mod(mod)
+    bad = {}
+    for r in recs:
+        if r["status"] == "broken":
+            k = (r["unit"], r["skill"], r["sprite"], r["bank"])
+            b = bad.setdefault(k, {})
+            for m, v in (r.get("missing") or {}).items():
+                b.setdefault(m, v)
+    msgs = [f"unit {u} {sk}: a caster copy binds anm{bank:05d} (art {sp} + {bank - sp}), which lacks "
+            + ", ".join(f"{a}" for v in miss.values() for a in v[:4])
+            for (u, sk, sp, bank), miss in sorted(bad.items())]
+    return (not bad), "; ".join(msgs[:4]) + (f" (+{len(msgs) - 4} more)" if len(msgs) > 4 else "")
+
+
 def magic_ids(mods, game_path, state_root):
     """Vanilla magic.dat ids (original backup, read-only) plus every id the bundle's magic.dat patches add; None if
     the original state is not reachable."""
@@ -444,16 +482,18 @@ def pin_recorded_icons(mod, recorded):
 # Options that change what a rebuild writes; recorded in mod.json (REPROFIX1 (e)) so a rebuild need not guess them.
 # Per game: only the ones that game's importer reads.
 RECORDED_OPTIONS = {
-    "d1c": ("source_voices", "source_specials", "d1c_faces", "d1c_hold_blank", "d1c_rig"),
+    "d1c": ("source_voices", "source_specials", "d1c_faces", "d1c_hold_blank", "d1c_rig", "d1c_source_fields",
+            "d1c_monster_rig", "d1c_scene_poses"),
     "d4": ("source_voices", "source_specials", "d4_faithful_palettes", "d4_hold_blank",
            "d4_stub_xform", "d4_death_game_view", "d4_source_tracks", "d4_face_rule",
            "d4_mesh_nodes"),
-    "dd2": ("source_voices", "source_specials", "dd2_reviewed_abilities", "dd2_hold_blank", "dd2_source_fields", "dd2_cutin_fit"),
-    "drpg": ("source_voices", "source_specials", "no_icon_pin", "drpg_stats"),
+    "dd2": ("source_voices", "source_specials", "dd2_reviewed_abilities", "dd2_hold_blank", "dd2_source_fields", "dd2_cutin_fit",
+            "dd2_monster_tracks", "dd2_humanoid_tracks"),
+    "drpg": ("source_voices", "source_specials", "no_icon_pin", "drpg_stats", "drpg_fields", "drpg_text", "drpg_text_fit", "drpg_wiki_en", "drpg_name_tag", "drpg_idle", "drpg_idle_shape", "drpg_monster_roles", "drpg_humanoid_timeline", "drpg_monster_timeline"),
 }
 
 
-VALUE_OPTIONS = ("drpg_stats", "d1c_faces", "d1c_rig")      # recorded as given, the others as booleans
+VALUE_OPTIONS = ("drpg_stats", "drpg_fields", "drpg_text", "drpg_text_fit", "drpg_wiki_en", "drpg_name_tag", "drpg_idle_shape", "d1c_faces", "d1c_rig", "d1c_monster_rig")      # recorded as given, the others as booleans
 
 
 def pin_installed_faces(mod, installed_mod):
@@ -492,6 +532,9 @@ def record_importer_options(mod, game, options):
            for k in RECORDED_OPTIONS.get(game, ())}
     for k in VALUE_OPTIONS:
         if rec.get(k) is None:
+            rec.pop(k, None)
+    for k in ("drpg_idle", "drpg_monster_roles", "drpg_humanoid_timeline", "drpg_monster_timeline"):      # DRPGFIELDS1: recorded only when on, so the old path's mod.json is unchanged
+        if not rec.get(k):
             rec.pop(k, None)
     rec["entry"] = f"tools/import_game.py {game}"
     si = doc.setdefault("source_import", {})
@@ -990,7 +1033,8 @@ def lease_claims(manifest=None, *, d1c_leases=True):
     for listing, e in (d1c.unique_leases().items() if d1c_leases else ()):
         c = {}
         _add(c, "char.dat", [e["identity"]])
-        _add(c, "anm", art_window(e["physical"]))
+        if e.get("physical"):                    # COPYBANK2: a released art lease (`art_released`) claims no window
+            _add(c, "anm", art_window(e["physical"]))
         _add(c, "charhelp.dat", [e["help_id"]] if e.get("help_id") else [])
         _add(c, "Quest.dat", [e["quest_id"]] if e.get("quest_id") else [])
         _add(c, QUEST_SLOT, [e["quest_slot"]] if e.get("quest_slot") else [])
@@ -1311,7 +1355,8 @@ def run(game, *, out_dir, only=None, compare=False, jobs=1, source_root=None,
         if absent:
             log(f"warning: --only named ids not in the roster: {', '.join(absent)}")
     options = dict(options or {})
-    for key in ("d1c_hold_blank", "d4_hold_blank", "dd2_hold_blank", "dd2_source_fields", "dd2_cutin_fit",
+    for key in ("d1c_hold_blank", "d1c_source_fields", "d1c_scene_poses", "d4_hold_blank", "dd2_hold_blank", "dd2_source_fields", "dd2_cutin_fit",
+                "dd2_monster_tracks", "dd2_humanoid_tracks",
                 "d4_stub_xform", "d4_death_game_view", "d4_source_tracks", "d4_face_rule",
                 "d4_mesh_nodes"):
         options.setdefault(key, True)      # the importer defaults hold; record what the build did
@@ -1524,8 +1569,8 @@ def run(game, *, out_dir, only=None, compare=False, jobs=1, source_root=None,
                 if not ok:
                     r.notes.append(f"{name}: {why}")
             if survey is None:
-                from d5lib import skillmotions
-                survey = skillmotions.Survey(skill_roots=[mods_root / x.mod_folder for x in results if x.built])
+                from d5lib import copybank
+                survey = copybank.CopyBankSurvey(skill_roots=[mods_root / x.mod_folder for x in results if x.built])
             try:
                 ok, why = skill_motion_gate(mods_root / r.mod_folder, survey)
             except Exception as exc:                           # noqa: BLE001 (no clean game copy)
@@ -1533,6 +1578,13 @@ def run(game, *, out_dir, only=None, compare=False, jobs=1, source_root=None,
             r.gates["skill_motions"] = ok
             if not ok:
                 r.notes.append("skill_motions: " + why)
+            try:
+                ok, why = copy_bank_gate(mods_root / r.mod_folder, survey)
+            except Exception as exc:                           # noqa: BLE001 (no clean game copy)
+                ok, why = False, f"{type(exc).__name__}: {exc}"
+            r.gates["copy_banks"] = ok
+            if not ok:
+                r.notes.append("copy_banks: " + why)
     summary = dict(game=game, started=time.strftime("%Y-%m-%d %H:%M:%S"), seconds=round(time.time() - started, 1),
                    total=len(results), built=sum(r.built for r in results), out=str(root),
                    compare=compare, jobs=jobs, excluded=excluded, options=options,

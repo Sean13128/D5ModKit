@@ -219,9 +219,30 @@ static const wchar_t *save_file_w(const wchar_t *p) {      /* "X.sav" of ...\Sav
     if (wcschr(s, L'\\') || wcschr(s, L'/') || !wcsstr(s, L".sav")) return NULL;
     return s;
 }
+/* harness "save_allow Save_0NN": writes to exactly that one file (Save_010 .. Save_019, never anything else) pass the
+   guard; "save_allow" alone and every boot clear it.  Memory only; each allowed write is logged. */
+static wchar_t g_save_allow[16];
+static int save_allow_ok(const wchar_t *p) {
+    const wchar_t *n = g_save_allow[0] ? save_file_w(p) : NULL;
+    wchar_t want[24];
+    if (!n || wcsncmp(g_save_allow, L"Save_01", 7) || g_save_allow[7] < L'0' || g_save_allow[7] > L'9' ||
+        g_save_allow[8])
+        return 0;                                      /* the range is checked again here, not only by the command */
+    _snwprintf(want, 24, L"%ls.sav", g_save_allow);
+    want[23] = 0;
+    return !_wcsicmp(n, want);
+}
+static int save_allow_name_ok(const char *n) {      /* "Save_010" .. "Save_019" exactly */
+    return n && !strncmp(n, "Save_01", 7) && n[7] >= '0' && n[7] <= '9' && !n[8];
+}
 static HANDLE WINAPI hkCreateFileA(LPCSTR p, DWORD acc, DWORD sh, LPSECURITY_ATTRIBUTES sa, DWORD disp, DWORD fl,
                                    HANDLE t) {
     if ((acc & (GENERIC_WRITE | FILE_WRITE_DATA | FILE_APPEND_DATA)) && is_save_path_a(p)) {
+        wchar_t wa[MAX_PATH];
+        if (g_save_allow[0] && p && MultiByteToWideChar(CP_ACP, 0, p, -1, wa, MAX_PATH) && save_allow_ok(wa)) {
+            logf_("ctl: save allowed (%s)", p);
+            return oCreateFileA(p, acc, sh, sa, disp, fl, t);
+        }
         logf_("ctl: save blocked (%s)", p);
         SetLastError(ERROR_ACCESS_DENIED);
         return INVALID_HANDLE_VALUE;
@@ -244,6 +265,10 @@ static HANDLE WINAPI hkCreateFileA(LPCSTR p, DWORD acc, DWORD sh, LPSECURITY_ATT
 static HANDLE WINAPI hkCreateFileW(LPCWSTR p, DWORD acc, DWORD sh, LPSECURITY_ATTRIBUTES sa, DWORD disp, DWORD fl,
                                    HANDLE t) {
     if ((acc & (GENERIC_WRITE | FILE_WRITE_DATA | FILE_APPEND_DATA)) && is_save_path_w(p)) {
+        if (save_allow_ok(p)) {
+            logf_("ctl: save allowed (%ls)", p);
+            return oCreateFileW(p, acc, sh, sa, disp, fl, t);
+        }
         logf_("ctl: save blocked (%ls)", p);
         SetLastError(ERROR_ACCESS_DENIED);
         return INVALID_HANDLE_VALUE;
@@ -310,6 +335,55 @@ static LONG g_probe_from = -1, g_probe_to = -1;    /* `probe FROM TO`: the recor
 #define REC_CAM_N 0x600
 #define REC_ACTORS_A 0x14150ABD0ULL                /* light / event actors: 512 x 0x3e0 */
 #define REC_ACTORS_B 0x1415A5BE0ULL                /* unit actors: 256 x 0x1260 */
+
+/* SNDREC1: DIR\sndlog.bin, one record per recorded frame with the live SE channel table (`sndrec on|off`).
+   'SND1', frame i32, n u16, then n rows of 11 bytes: table slot u8, id u32, volume f32, mode u8, state u8.
+   Table (sound_se_alloc_channel 0x1403f62a0, sound_se_play 0x1403f6c20): 127 entries at mgr+0x10, stride 0x10, the
+   entry's first qword points at slot = channel object + 0x10; id u32 +0x10, volume f32 +0x14, mode u32 +0x20,
+   state u32 +0x24 (1 allocated, 2 playing).  A stale slot whose +0x10 is a pointer is dropped by id < 0x10000.
+   The addresses are the pinned build's (d5sound.inc.c), so another build answers "not available". */
+static FILE *g_rec_snd;
+static int g_snd_rec;
+#if defined(D5_BUILD_9460A6411699)
+#define SNDREC_AVAILABLE 1
+/* SNDREC1 begin (cut out and compiled on the host by tests/test_sndrec1.py) */
+static void rec_sound_mgr(FILE *f, LONG tick, unsigned char *mgr) {
+    unsigned short n = 0;
+    long at, end;
+    fwrite("SND1", 1, 4, f);
+    fwrite(&tick, 4, 1, f);
+    at = ftell(f);
+    fwrite(&n, 2, 1, f);
+    if (mgr && readable(mgr, 0x818)) {
+        for (int i = 0; i < 127; i++) {
+            unsigned char *s = *(unsigned char **)(mgr + 0x10 + (size_t)i * 0x10);
+            if (!s || !readable(s, 0x28)) continue;
+            unsigned int id = *(unsigned int *)(s + 0x10);
+            if (id >= 0x10000) continue;
+            unsigned int mode = *(unsigned int *)(s + 0x20), state = *(unsigned int *)(s + 0x24);
+            unsigned char row[11];
+            row[0] = (unsigned char)i;
+            memcpy(row + 1, &id, 4);
+            memcpy(row + 5, s + 0x14, 4);
+            row[9] = (unsigned char)mode;
+            row[10] = (unsigned char)state;
+            fwrite(row, 1, 11, f);
+            n++;
+        }
+    }
+    end = ftell(f);
+    fseek(f, at, SEEK_SET);
+    fwrite(&n, 2, 1, f);
+    fseek(f, end, SEEK_SET);
+}
+/* SNDREC1 end */
+static void rec_sound(LONG tick) {
+    if (g_rec_snd) rec_sound_mgr(g_rec_snd, tick, (unsigned char *)snd_mgr(VA_SND_SE_MGR));
+}
+#else
+#define SNDREC_AVAILABLE 0
+static void rec_sound(LONG tick) { (void)tick; }
+#endif
 
 /* game thread: one telemetry record per frame -- 'TELE', frame, camera block, actor count, then per drawn actor:
    table (0 light / 1 unit), index, actor bytes 0x2a0-0x340, its draw object's bytes 0x00-0x60 */
@@ -427,6 +501,7 @@ static void rec_finish(void) {
     if (g_rec_watch) *g_rec_watch = -1;
     if (g_rec_tel) { fclose(g_rec_tel); g_rec_tel = NULL; }
     if (g_rec_probe) { fclose(g_rec_probe); g_rec_probe = NULL; }
+    if (g_rec_snd) { fclose(g_rec_snd); g_rec_snd = NULL; }
     if (InterlockedExchange(&g_rec_on, 0)) {
         char p[MAX_PATH + 16];
         snprintf(p, sizeof p, "%s\\done.txt", g_rec_dir);
@@ -440,7 +515,7 @@ static void rec_finish(void) {
 static void rec_tick(void) {
     if (g_rec_on) {
         LONG tick = g_frame - g_rec_start;
-        if (tick < g_rec_max) rec_telemetry(tick);
+        if (tick < g_rec_max) { rec_telemetry(tick); rec_sound(tick); }
         if (tick >= g_probe_from && tick <= g_probe_to) rec_probe(tick);
     }
     if (g_rec_armed && g_rec_hit && *g_rec_hit) {
@@ -454,6 +529,11 @@ static void rec_tick(void) {
         if (g_rec_tel) fclose(g_rec_tel);
         g_rec_tel = fopen(p, "wb");
         if (g_rec_probe) { fclose(g_rec_probe); g_rec_probe = NULL; }
+        if (g_rec_snd) { fclose(g_rec_snd); g_rec_snd = NULL; }
+        if (g_snd_rec && SNDREC_AVAILABLE) {
+            snprintf(p, sizeof p, "%s\\sndlog.bin", g_rec_dir);
+            g_rec_snd = fopen(p, "wb");
+        }
         if (g_probe_from >= 0) {
             snprintf(p, sizeof p, "%s\\probe.bin", g_rec_dir);
             g_rec_probe = fopen(p, "wb");
@@ -1038,6 +1118,22 @@ static void ctl_tick(void) {
         int k = load_script_data(path);
         if (k < 0) sbf(o, "{\"error\":\"load failed\"}");
         else sbf(o, "{\"ok\":1,\"scripts\":%d}", k);
+    } else if (!strcmp(c, "save_allow")) {         /* save_allow [Save_010..Save_019]: let the game write that one file */
+        char nm[32];
+        snprintf(nm, sizeof nm, "%s", rest_after(g_cmd, 1));
+        for (int k = (int)strlen(nm) - 1; k >= 0 && (nm[k] == '\r' || nm[k] == '\n' || nm[k] == ' '); k--)
+            nm[k] = 0;
+        if (!nm[0]) {
+            g_save_allow[0] = 0;
+            logf_("ctl: save_allow cleared");
+            sbf(o, "{\"ok\":1,\"allowed\":\"\"}");
+        } else if (!save_allow_name_ok(nm)) {
+            sbf(o, "{\"error\":\"save_allow takes Save_010 .. Save_019 only\"}");
+        } else {
+            MultiByteToWideChar(CP_UTF8, 0, nm, -1, g_save_allow, 16);
+            logf_("ctl: save_allow %s", nm);
+            sbf(o, "{\"ok\":1,\"allowed\":\"%s\"}", nm);
+        }
     } else if (!strcmp(c, "saves_from")) {         /* saves_from [DIR]: read the saves from DIR (dev; no writes) */
         char path[MAX_PATH];
         snprintf(path, sizeof path, "%s", rest_after(g_cmd, 1));
@@ -1183,6 +1279,15 @@ static void ctl_tick(void) {
         if (!strcmp(argv[1], "off")) g_probe_from = g_probe_to = -1;
         else if (argc > 2) { g_probe_from = atol(argv[1]); g_probe_to = atol(argv[2]); }
         sbf(o, "{\"ok\":1,\"from\":%ld,\"to\":%ld}", (long)g_probe_from, (long)g_probe_to);
+    } else if (!strcmp(c, "sndrec")) {                /* sndrec on|off: sndlog.bin (SE channel table per frame) in recordings */
+        if (!SNDREC_AVAILABLE) sbf(o, "{\"error\":\"sndrec not available on this build\"}");
+        else {
+            if (argc > 1 && !strcmp(argv[1], "on")) g_snd_rec = 1;
+            else if (argc > 1 && !strcmp(argv[1], "off")) g_snd_rec = 0;
+            else if (argc > 1) { sbf(o, "{\"error\":\"sndrec on|off\"}"); goto sndrec_done; }
+            sbf(o, "{\"ok\":1,\"sndrec\":%d}", g_snd_rec);
+        }
+        sndrec_done:;
     } else if (!strcmp(c, "trace")) {
         if (argc > 1 && !strcmp(argv[1], "off")) {
             CloseHandle(CreateThread(NULL, 0, arm_thread, NULL, 0, NULL));

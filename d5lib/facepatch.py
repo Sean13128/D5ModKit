@@ -59,20 +59,36 @@ def _coarse(used, step=GRID):
     return pad.reshape(gh, step, gw, step).any(axis=(1, 3))
 
 
-def _free_spot(grid, w, h, need, step=GRID):
+def _free_spot(grid, w, h, need, step=GRID, hint=None, chunk=64):
     """Top-left (px) of the first free need x need square on the grid (row-major, like the game's own layout
-    order), or None.  grid: _coarse of the texture's used mask (kept up to date by the caller)."""
+    order), or None.  grid: _coarse of the texture's used mask (kept up to date by the caller).
+    The search runs over bands of `chunk` top rows, in order, so the answer is the one a search of the whole grid gives
+    but each call only builds the integral image of a band.  hint: a one-item list [first row to look at] the caller
+    keeps per grid while it only ever marks cells busy (a cell above the last answer stays busy: nothing before it is
+    free); it is moved forward here, and must be reset to [0] when the grid is rebuilt (INSTALLFAST1: the whole-grid
+    cumsum on every face was 8.7 s of the build)."""
     k = -(-need // step)
     gh, gw = grid.shape
     if gh < k or gw < k:
         return None
-    ii = np.zeros((gh + 1, gw + 1), np.int32)
-    ii[1:, 1:] = grid.cumsum(0, dtype=np.int32).cumsum(1, dtype=np.int32)
-    s = ii[k:, k:] - ii[:-k, k:] - ii[k:, :-k] + ii[:-k, :-k]
-    for gy, gx in np.argwhere(s == 0):
-        x, y = int(gx) * step, int(gy) * step
-        if x + need <= w and y + need <= h:
-            return x, y
+    top = hint[0] if hint else 0
+    last = gh - k                                   # the last top row a square fits on
+    r0 = top
+    while r0 <= last:
+        r1 = min(r0 + chunk - 1, last)              # top rows r0..r1
+        band = grid[r0:r1 + k]
+        ii = np.zeros((band.shape[0] + 1, gw + 1), np.int32)
+        ii[1:, 1:] = band.cumsum(0, dtype=np.int32).cumsum(1, dtype=np.int32)
+        s = ii[k:, k:] - ii[:-k, k:] - ii[k:, :-k] + ii[:-k, :-k]
+        for gy, gx in np.argwhere(s == 0):
+            x, y = int(gx) * step, (int(gy) + r0) * step
+            if x + need <= w and y + need <= h:
+                if hint is not None:
+                    hint[0] = int(gy) + r0
+                return x, y
+        r0 = r1 + 1
+    if hint is not None:
+        hint[0] = max(top, last + 1)                # nothing free: stays so until the grid is rebuilt
     return None
 
 
@@ -243,6 +259,7 @@ def _patch_face_block(data, b, tb, faces, edits, log, grow_now=False):
         tex[ti] = (w, h, off)
         used[ti] = m
         grid[ti] = _coarse(m)
+    hints = {ti: [0] for ti in grid}           # _free_spot: where to start looking, per texture
     # textures that grow, in turn: GROW_TEX (tested in game), then the others, widest and shortest first
     queue = ([GROW_TEX] if GROW_TEX in tex else []) + sorted(
         (t for t in tex if t != GROW_TEX and tex[t][0] >= 2 * (FACE_SIZE + 2 * PAD)),
@@ -262,6 +279,7 @@ def _patch_face_block(data, b, tb, faces, edits, log, grow_now=False):
                 g["h"] = new_h
                 used[gt] = np.vstack([used[gt], np.zeros((add, gw), bool)])
                 grid[gt] = _coarse(used[gt])
+                hints[gt] = [0]
                 b.texture_infos[gt].height = new_h
                 return True
             state["i"] += 1                      # this one is full: the next one grows
@@ -290,7 +308,7 @@ def _patch_face_block(data, b, tb, faces, edits, log, grow_now=False):
         for _ in range(len(queue) * (MAX_HEIGHT // FACE_SIZE) + 1):
             for ti in order:
                 h = used[ti].shape[0]
-                p = _free_spot(grid[ti], tex[ti][0], h, FACE_SIZE + 2 * PAD)
+                p = _free_spot(grid[ti], tex[ti][0], h, FACE_SIZE + 2 * PAD, hint=hints[ti])
                 if p:
                     spot = (ti, p[0] + PAD, p[1] + PAD)
                     break

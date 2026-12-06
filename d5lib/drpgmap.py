@@ -1423,8 +1423,304 @@ def strip_special_overlays(b, specials, keep=()):
     return {a: sorted(set(c), reverse=True) for a, c in out.items()}
 
 
+# ---------------------------------------------------------------------------------------- DRPGHUM1: source timelines
+# D5 motion id -> source clip(s) of the same view (the comparator's role table, Tools/review_evidence/drpg_motions.py)
+TIMELINE_CLIPS = {11: ("front", ("walk",)), 17: ("back", ("walk",)),
+                  1091: ("front", ("magic_start", "magic_end")), 1097: ("back", ("magic_start", "magic_end")),
+                  2001: ("front", ("fist_atk",)), 2007: ("back", ("fist_atk",)),
+                  2011: ("front", ("sword_atk",)), 2017: ("back", ("sword_atk",)),
+                  2021: ("front", ("spear_atk",)), 2027: ("back", ("spear_atk",)),
+                  2031: ("front", ("arrow_atk",)), 2037: ("back", ("arrow_atk",)),
+                  2041: ("front", ("gun_atk",)), 2047: ("back", ("gun_atk",)),
+                  2051: ("front", ("ax_atk",)), 2057: ("back", ("ax_atk",))}
+# the jump keeps D5's own hop arc (the rise and fall are the template's y keys; the drawings are the source's order already:
+# stand, squat, jump, squat, stand) and is only stretched to the source clip's length
+TIMELINE_STRETCH = {1051: ("front", "jump")}
+TICKS = 60
+
+
+def timeline_sequence(clips):
+    """([(tick, (sheet, slot name, position) or None)], length in ticks) of source clips played back to back (cast: start then end)"""
+    seq, base = [], 0
+    for c in clips:
+        for t, sheet, name, pos, _spr in c["seq"]:
+            seq.append((base + int(round(t * TICKS)), (sheet, name, pos) if name else None))
+        base += int(round(c["stop"] * TICKS))
+    return seq, max(1, base)
+
+
+OFFSETS_PATH = os.path.join(os.path.dirname(__file__), "data", "humanoid_timeline_offsets.json")
+
+
+def load_offsets(path=OFFSETS_PATH):
+    """{motion id: {tick: [dx, dy]}}: how far the source's rig carries the body from the template cell's in-place xform at that key
+    (the template xforms of dash and attack poses include D5's own lunge offsets; the source's offsets are its position
+    tracks).  Measured against the source clips by tools/drpg_humanoid_offsets.py; the same for every look (one shared slot atlas)."""
+    if not os.path.exists(path):
+        return {}
+    with open(path) as f:
+        return {int(k): {int(t): v for t, v in d.items()} for k, d in json.load(f).items() if not k.startswith("_")}
+
+
+def timeline_path(uid):
+    return os.path.join(os.path.dirname(__file__), "data", "humanoid_timeline_src", f"{int(uid)}.json")
+
+
+def load_timeline(uid):
+    """the timeline file of look `uid` (tools/drpg_humanoid_timeline.py) or None"""
+    p = timeline_path(uid)
+    if not os.path.exists(p):
+        return None
+    with open(p) as f:
+        return json.load(f)
+
+
+def _slot_name_of(pl):
+    """(sheet, slot name, position) of a mapped cell when it is a whole drawing in a slot, else None"""
+    if pl is None or pl["region"][1] != "slot" or pl.get("part", 0) < 0.8:
+        return None
+    sheet, _, k = pl["region"]
+    sl = drpg.load_slots().get(sheet, [])
+    if k >= len(sl) or sl[k]["name"].endswith("_hand"):
+        return None
+    return sheet, sl[k]["name"], sl[k]["pos"]
+
+
+def _is_overlay_cell(pl):
+    """a mapped cell that is a piece laid over a body drawing (loose piece, `_hand` slot, partial cell)"""
+    if pl is None:
+        return False
+    if pl["region"][1] != "slot" or pl.get("part", 1) < 0.8:
+        return True
+    sl = drpg.load_slots().get(pl["region"][0], [])
+    return pl["region"][2] < len(sl) and sl[pl["region"][2]]["name"].endswith("_hand")
+
+
+def slot_cells(b, cmap):
+    """{(sheet, slot name, position): (cell, xform index)} of the template's whole-drawing body cells: for each slot the cell
+    with the exact placement (no crop offset) and the xform it most often has on a body (node 1) key -- the pose in place"""
+    use = {}
+    for a in b.animations:
+        for ni in _game_nodes(b, a):
+            n = b.nodes[ni]
+            if n.id != 1:
+                continue
+            for k in b.node_keys(n):
+                if k.cell > 0:
+                    use.setdefault(k.cell, {}).setdefault(k.xform, 0)
+                    use[k.cell][k.xform] += 1
+    best = {}
+    for cid, xs in use.items():
+        pl = cmap.get(cid)
+        key = _slot_name_of(pl)
+        if key is None:
+            continue
+        rank = (pl["ox"] == 0 and pl["oy"] == 0, pl["part"] >= 0.99, -cid)
+        xf = max(xs.items(), key=lambda kv: (kv[1], -kv[0]))[0]
+        if key not in best or rank > best[key][0]:
+            best[key] = (rank, cid, xf)
+    return {k: (v[1], v[2]) for k, v in best.items()}
+
+
+def _copy_range(b, ni):
+    """copy node `ni`'s keys to the end of the key table and point the node at the copy (other animations may share the range)"""
+    n = b.nodes[ni]
+    ks = [dataclasses.replace(k) for k in b.node_keys(n)]
+    n.first_key = len(b.keys)
+    n.num_keys = len(ks)
+    b.keys.extend(ks)
+    return b.keys[n.first_key:n.first_key + n.num_keys]
+
+
+def _warp(anchors):
+    """piecewise-linear time map through [(old, new), ...] (sorted by old; beyond the last anchor it keeps the last offset)"""
+    def w(t):
+        if t <= anchors[0][0]:
+            return anchors[0][1]
+        for (o0, n0), (o1, n1) in zip(anchors, anchors[1:]):
+            if t <= o1:
+                return n0 if o1 == o0 else n0 + (t - o0) * (n1 - n0) / (o1 - o0)
+        return anchors[-1][1] + (t - anchors[-1][0])
+    return w
+
+
+def _monotone(times):
+    out, last = [], None
+    for t in times:
+        t = int(round(t))
+        if last is not None and t <= last:
+            t = last + 1
+        out.append(t)
+        last = t
+    return out
+
+
+def _game_nodes(b, a):
+    """the nodes the game draws for animation `a`: node root+1 and its descendants (anm.evaluate game=True)"""
+    out, stack = [], [a.root + 1]
+    while stack:
+        i = stack.pop()
+        if i < 0 or i >= len(b.nodes) or i in out:
+            continue
+        out.append(i)
+        n = b.nodes[i]
+        stack.append(n.next if i != a.root + 1 else -1)
+        stack.append(n.child)
+    return out
+
+
+def apply_timeline(b, table, cmap, log=None, offsets=None):
+    """DRPGHUM1: the template's walk, cast and weapon attacks play the source clip's own sequence of drawings at the source's own
+    ticks (`table` = a look's timeline file).  For each motion of TIMELINE_CLIPS:
+      * the body node (node 1 with whole-drawing slot cells) gets one key per source drawing, at the source's tick, with that
+        slot's template cell and the xform the cell has in place (slot_cells); a drawing with no slot / no cell holds the previous one;
+      * hand and weapon-grip overlay pieces of the template (loose pieces, `_hand` slots, partial cells) draw over the same body
+        cell wherever the source now shows it (the stand cell is 94% of the drawing, the hands are a separate piece), else off;
+      * every other node (weapon attachment, effects) and the control keys are re-timed with a piecewise-linear map whose anchors
+        are the control keys: an event key (flag 4, a hold the skill script releases) goes to the first tick the source shows the
+        drawing the template showed at the event (else it scales), the end key to the clip's stop time.
+    TIMELINE_STRETCH motions (the jump) keep their keys and are stretched to the clip's length.
+    -> {motion id: summary} for the motions changed"""
+    cells = slot_cells(b, cmap)
+    offsets = load_offsets() if offsets is None else offsets
+    shifted = {}
+    clips = table["clips"]
+    rep = {}
+    by_id = {a.id: a for a in b.animations}
+    for aid, (view, names) in list(TIMELINE_CLIPS.items()) + [(i, v) for i, v in TIMELINE_STRETCH.items()]:
+        a = by_id.get(aid)
+        stretch = aid in TIMELINE_STRETCH
+        names = names if not stretch else (names,)
+        got = [clips.get(f"{view}_{n}") for n in names]
+        if a is None or not all(got):
+            continue
+        seq, end_new = timeline_sequence(got)
+        info = anm.animation_info(b, a)
+        ctl_node = b.nodes[a.root]
+        ctl = b.node_keys(ctl_node)
+        ends = [k for k in ctl if (k.flags & 0xFF) in (2, 5)]
+        end_old = ends[-1].time if ends else info["length"]
+        if end_old <= 0:
+            continue
+        nodes = _game_nodes(b, a)
+        # the body node: node 1 whose cells are whole slot drawings
+        body, best = None, 0
+        for ni in nodes:
+            n = b.nodes[ni]
+            if n.id != 1:
+                continue
+            cnt = sum(1 for k in b.node_keys(n) if k.cell > 0 and _slot_name_of(cmap.get(k.cell)))
+            if cnt > best:
+                body, best = ni, cnt
+        if body is None:
+            continue
+        old_keys = sorted(b.node_keys(b.nodes[body]), key=lambda k: k.time)
+        shown = lambda t: next((k for k in reversed(old_keys) if k.time <= t and k.cell > 0), None)   # noqa: E731
+        # anchors from the control keys
+        anchors = [(0, 0)]
+        if stretch:
+            anchors.append((end_old, end_new))
+            ev_new = {}
+        else:
+            first_at = {}
+            for t, slot in seq:
+                if slot is not None:
+                    first_at.setdefault(slot[1:], t)
+            ev_new, last = {}, 0
+            for k in ctl:
+                if (k.flags & 0xFF) != 4:
+                    continue
+                key = shown(k.time)
+                slot = _slot_name_of(cmap.get(key.cell)) if key else None
+                tn = first_at.get(slot[1:]) if slot else None
+                if tn is None:
+                    tn = k.time * end_new / float(end_old)
+                tn = int(round(max(tn, last + 1)))
+                ev_new[k.time] = min(tn, end_new - 1)
+                last = ev_new[k.time]
+            anchors += sorted(ev_new.items())
+            anchors.append((end_old, end_new))
+        # a repeated old time keeps the first anchor
+        clean = [anchors[0]]
+        for o, n in anchors[1:]:
+            if o > clean[-1][0] and n >= clean[-1][1]:
+                clean.append((o, n))
+        warp = _warp(clean)
+        # body node
+        if not stretch:
+            n = b.nodes[body]
+            template = old_keys[0]
+            new = []
+            for t, slot in seq:
+                hit = cells.get(slot) if slot else None
+                if hit is None:
+                    continue                # no slot / no template cell: the previous drawing stays
+                cid, xf = hit
+                dxy = (offsets.get(aid) or {}).get(t)
+                if dxy and (dxy[0] or dxy[1]):
+                    if (xf, tuple(dxy)) not in shifted:
+                        tr = dataclasses.replace(b.transforms[xf])
+                        tr.x += int(dxy[0])
+                        tr.y += int(dxy[1])
+                        shifted[(xf, tuple(dxy))] = len(b.transforms)
+                        b.transforms.append(tr)
+                    xf = shifted[(xf, tuple(dxy))]
+                if new and new[-1].time == t:
+                    new.pop()
+                new.append(dataclasses.replace(template, time=int(t), flags=0, cell=cid, xform=xf))
+            if not new or new[0].time != 0:
+                continue
+            n.first_key = len(b.keys)
+            n.num_keys = len(new)
+            b.keys.extend(new)
+        # the other nodes and the control keys
+        hidden = overlays = 0
+        for ni in nodes:
+            n = b.nodes[ni]
+            if ni == body and not stretch:
+                continue
+            if n.first_key < 0 or not n.num_keys:
+                continue
+            old = sorted(b.node_keys(n), key=lambda k: k.time)
+            is_overlay = (not stretch and n.id < 10 and any(
+                k.cell > 0 and _is_overlay_cell(cmap.get(k.cell)) for k in old))
+            if is_overlay:
+                # a hand / grip piece the template draws over some body cell (stand: the hands; weapon poses: the hand over the
+                # grip): it keeps drawing over that same body cell wherever the source clip now shows it, and is off otherwise
+                over = {}
+                for k in old:
+                    bk = shown(k.time) if k.cell > 0 else None
+                    if bk is not None:
+                        over.setdefault(bk.cell, (k.cell, k.xform))
+                first = old[0]
+                ks = [dataclasses.replace(first, time=nk.time, flags=0, cell=over.get(nk.cell, (0, first.xform))[0],
+                                          xform=over.get(nk.cell, (0, first.xform))[1]) for nk in new]
+                n.first_key = len(b.keys)
+                n.num_keys = len(ks)
+                b.keys.extend(ks)
+                overlays += 1
+                hidden += sum(1 for k in ks if not k.cell)
+                continue
+            ks = _copy_range(b, ni)
+            tm = _monotone([warp(k.time) for k in ks])
+            for k, t in zip(ks, tm):
+                k.time = t
+        ks = _copy_range(b, a.root)
+        tm = _monotone([warp(k.time) for k in ks])
+        for k, t in zip(ks, tm):
+            k.time = t
+        for k in ks:
+            if (k.flags & 0xFF) in (2, 5):
+                k.time = end_new
+        rep[aid] = dict(clip="+".join(f"{view}_{n}" for n in names), ticks=end_new, template_ticks=end_old,
+                        keys=len(seq) if not stretch else "stretched", events=ev_new, overlay_nodes=overlays, overlay_keys_off=hidden)
+    if log and rep:
+        log(f"DRPG timeline: {len(rep)} motions play the source clips' own drawings and ticks")
+    return rep
+
+
 def build(fs, uid, template_cls, sprite_id, cmap=None, own_map=None, variants=None, log=print, roots=None,
-          hands=None, identity=None, auto_hands=False, specials=False, idle_source=None):
+          hands=None, identity=None, auto_hands=False, specials=False, idle_source=None, timeline=None):
     """DRPG unit `uid` -> a sprite with the template class's complete animation set (shared motions + its own
     idle / specials), every cell replaced by the unit's drawing of the same pose at the same place
     -> (AnmFile, report)
@@ -1436,6 +1732,8 @@ def build(fs, uid, template_cls, sprite_id, cmap=None, own_map=None, variants=No
     automatic skin-blob grips of a unit without hand data instead of only suggesting them).  identity: the unit is the
     template's twin (default: TWIN_OF), whose idle pieces and grips already belong to its drawing - only the loop is
     settled.  Approximate loose own pieces are never drawn (drawable_own_map).
+    timeline: a look's source timeline file (load_timeline, option drpg_humanoid_timeline): the walk, cast and weapon attacks play
+    the source clips' own drawings and ticks (apply_timeline).
     Non-identity costumes use original RPG idle clocks when idle_source or a portable
     rpg-idle-timings.json manifest is available under roots; PNG-only roots retain
     the existing donor-clock fallback. Source timing is applied after attachment placement."""
@@ -1476,6 +1774,7 @@ def build(fs, uid, template_cls, sprite_id, cmap=None, own_map=None, variants=No
                 c = b.keys[i].cell
                 if c in draw:
                     draw[c] = dict(draw[c], part=max(1.0, draw[c]["part"]))
+    timeline_rep = apply_timeline(b, timeline, cmap, log) if timeline else {}      # DRPGHUM1 (option drpg_humanoid_timeline)
     frames_of = idle_frames(b, loops, own_map, regs)
     frames, matches, missing = [], {}, []
     keep_imgs = None
@@ -1519,7 +1818,7 @@ def build(fs, uid, template_cls, sprite_id, cmap=None, own_map=None, variants=No
                idle_loops={a: lp["sheet"] for a, lp in sorted(loops.items())},
                idle_overlays_hidden=stripped, own_overlays_hidden=sorted(c for c in own_map if c not in draw),
                special_overlays_hidden=sp_hidden,
-               idle_weapons=weapons, hand_layers=hand_layers)
+               idle_weapons=weapons, hand_layers=hand_layers, source_timeline=timeline_rep)
     if log:
         log(f"DRPG {uid} on {template_cls}'s animations: {len(matches)} cells placed, {len(missing)} without a drawing; "
             f"idle loops {sorted(loops)}: {held} in-between keys held"

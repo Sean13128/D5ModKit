@@ -335,6 +335,34 @@ def emulate(exe, n, extra, facts=None, keep=0):
     return {"used": used, "fault": None, "cycles": n, "facts": facts}
 
 
+def gpu_vertices(exe, raw60: bytes, facts=None):
+    """D1CFX2: the GPU vertices the game's own build step (FX_FINISH -> 0x1402fa0a0 model_vertex) writes for a model's
+    60-byte file vertices (version 2), run under Unicorn: n x 40 bytes = float4 position (y negated, w 1), float3
+    normal, u32 colour (bytes [c0, c3, c2, c1] of the file's four colour floats, (int)(c * 255) & 0xff), float2 uv."""
+    facts = facts or exe_facts(exe)
+    e = _Emu(exe, facts)
+    n = len(raw60) // 60
+    slot = FX_SLOT_BASE + 7
+    e.src = e.malloc(len(raw60) + 64)
+    e.uc.mem_write(e.src, raw60)
+    e.fill_slot(slot, verts=n)
+    r = e.slot(slot)
+    e.uc.mem_write(r + 2, b"\x02")                     # model version 2: 60-byte file vertices, 40-byte GPU ones
+    e.call(e.f["finish"], e.mgr, slot)
+    if e.fault:
+        raise RuntimeError(f"build step faulted: rip {e.fault[0]:#x} address {e.fault[1]:#x}")
+    data = e.q(e.q(r + (SLOT_BLOCK - SLOT_BASE)))
+    return bytes(e.uc.mem_read(data, 40 * n))
+
+
+def shader_vertex_rgba(gpu40: bytes):
+    """(n, 4) R, G, B, A the effect vertex shaders use: COLOR0 is R8G8B8A8_UNORM at GPU offset 28, read .wzyx and
+    x 1.992188 (Sorrow obf_format.md 3.8 / obf_render_time.md 9, from the SM5 disassembly; not emulated here)"""
+    import numpy as np
+    b = np.frombuffer(gpu40, np.uint8).reshape(-1, 40)[:, 28:32].astype(float) / 255.0
+    return b[:, [3, 2, 1, 0]] * 1.992188
+
+
 # ----------------------------------------------------------------------------------------- runtime source
 def runtime_policy(src):
     """'once': fx_load calls FX_FINISH only when the loader took no arena block; 'twice': always (the leak);

@@ -334,6 +334,7 @@ class Importer:
         self._use_source(ctx.get('source_root'))
         if ctx.get('game_path') is not None and ctx.get('state_root') is not None:
             _d1c_batch.configure(ctx['game_path'], ctx['state_root'])
+        _d1c_batch.set_options(source_fields=(ctx.get('options') or {}).get('d1c_source_fields', True))
         if not isinstance(entry, dict):                    # the shared runner passes an Entry
             entry = dict(id=entry.id, kind=entry.kind, name=entry.name,
                          mod_folder=entry.mod_folder, source_ref=entry.source_ref,
@@ -374,8 +375,16 @@ class Importer:
             if target.exists():
                 shutil.rmtree(target)
             shutil.move(str(mod_path), str(target))
-            rig = self._source_rig(target, meta, (ctx.get('options') or {}).get('d1c_rig', 'auto'), log)
-            meta.setdefault('notes', []).append(('source rig (D1CRIG1): ' + rig['note']) if rig.get('built')
+            rig = self._source_rig(target, meta, (ctx.get('options') or {}).get('d1c_rig', 'auto'), log,
+                                   scene_poses=(ctx.get('options') or {}).get('d1c_scene_poses', True))
+            label = 'source rig (D1CRIG1): '
+            if not rig.get('built'):
+                mrig = self._monster_rig(target, meta, (ctx.get('options') or {}).get('d1c_monster_rig', 'auto'), log)
+                if mrig.get('built'):
+                    rig, label = mrig, 'monster source rig (D1CMONRIG1): '
+                else:
+                    rig = dict(rig, why='; '.join(x for x in (rig.get('why'), mrig.get('why')) if x))
+            meta.setdefault('notes', []).append((label + rig['note']) if rig.get('built')
                                                 else ('flattened sprite path: ' + rig.get('why', '')))
             result['rig'] = {k: v for k, v in rig.items() if k != 'report'}
             result['notes'].append(apply_donor_evility(target, entry['mod_folder']))
@@ -437,6 +446,7 @@ class Importer:
             block, cutin_fallback = d1c_art.resolve_block(
                 meta['body'], meta.get('palette', 0), meta['character_id'])
             result['art'] = dict(faces=art['face'], cutins=art['cutin'], skipped=art['skipped'],
+                                 cutin_slots=art.get('cutin_slots', {}),
                                  source_face=art.get('source_face', {}),
                                  block=block, authored=d1c_art.has_cutin(block),
                                  cutin_fallback=cutin_fallback)
@@ -455,13 +465,16 @@ class Importer:
             result['trace'] = traceback.format_exc(limit=6)
         return result
 
-    def _source_rig(self, target, meta, mode='auto', log=None):
+    def _source_rig(self, target, meta, mode='auto', log=None, scene_poses=True):
         """D1CRIG1: replace the flattened sprite banks of a D1C block-1 humanoid by the source rig.
 
         The bank becomes the body's own sheets and palettes with D5's resident humanoid motions copied in
         (``d5lib.d1crig.build_bank``); the companion N+1 is the same bank under N+1, N+2 (the standing picture)
         is kept.  ``mode``: 'off' never, 'on' always (an ineligible body or a failed check raises), 'auto' when the
         body is eligible and every rig check passes (else the flattened banks stay and the reason is returned).
+        ``scene_poses`` (D1CPOSES1, option ``d1c_scene_poses``, default on): also copy the D1C shared block-1 pose
+        pairs D5's resident set lacks (``d1crig.add_scene_poses``), so a D1C skill scene's caster poses (weapon
+        attacks 2511.., 2071, 2151-2187, 2611, 2631 ...) are in the bank under their D1C ids.
         -> {'built': bool, 'note' | 'why': str, 'report': {...}}"""
         from d5lib import anm, d1crig, gamefs, importcore, lzs, sprites
         if mode == 'off':
@@ -496,7 +509,12 @@ class Importer:
         if phys not in old:
             return refuse(f'no built bank anm{phys:05d} to replace')
         report = {}
-        bank = d1crig.build_bank(body, motion, phys, report=report)
+        scene_block = None
+        if scene_poses:
+            scene_block = next((b for b in d1c_art.source().pack().blocks if b.id == 1), None)
+            if scene_block is None:
+                return refuse('D1C shared block 1 not in the source pack (scene poses)')
+        bank = d1crig.build_bank(body, motion, phys, report=report, scene_block=scene_block)
         shapes = {}
         for n in (phys, phys + 1):
             out = bank if n == phys else anm.parse(bank.to_bytes())
@@ -552,6 +570,130 @@ class Importer:
         log(f'  rig: {note}')
         return dict(built=True, note=note, report=report, audit=counts)
 
+    MONSTER_STUB_BANK = 2180     # clean D5 monster bank whose 26 reaction pages are stubs on 1061/1067 (d1cmonrig)
+
+    def _monster_rig(self, target, meta, mode='auto', log=None):
+        """D1CMONRIG1: replace the flattened sprite banks of a D1C HD monster by its own body block.
+
+        The bank becomes the body block as is (its own sheets, palettes and motion set, D5-numbered in D1C) plus
+        every Disgaea 5 motion id the body lacks, filled from its own motions (``d5lib.d1cmonrig``: reaction pages
+        nest the body's hurt, other ids alias its closest motion or hold its stand), labelled per id in
+        ``source_import.motion_origin``.  N+1 is the same bank under N+1; N+2 (the standing picture) is kept.
+        ``mode``: 'off' never, 'on' always (an ineligible body or a failed check raises), 'auto' when the body is a
+        D1C HD monster and every check passes (else the flattened banks stay and the reason is returned).
+        -> {'built': bool, 'note' | 'why': str, 'report': {...}}"""
+        from d5lib import anm, d1cmonrig, gamefs, importcore, lzs
+        if mode == 'off':
+            return dict(built=False, why='d1c_monster_rig off')
+        cid, body_id, phys = int(meta.get('character_id') or 0), int(meta['body']), int(meta['physical'])
+        log = log or (lambda *a: None)
+
+        def refuse(why):
+            if mode == 'on':
+                raise ValueError(f'd1c_monster_rig on: {why}')
+            log(f'  monster rig not used: {why}')
+            return dict(built=False, why=why)
+
+        try:
+            body = anm.parse(d1c_art.source().body_bytes(body_id))
+        except Exception as exc:                           # noqa: BLE001 - reported
+            return refuse(f'body {body_id} unreadable: {exc}')
+        ok, why = d1cmonrig.monster_body(cid, body)
+        if not ok:
+            return refuse(why)
+        if _d1c_batch.GAME is None or _d1c_batch.STATE is None:
+            return refuse('no Disgaea 5 install configured (the reaction-page stubs come from a clean monster bank)')
+        from d5lib.d4unique import Originals
+        fs = gamefs.GameFS(str(_d1c_batch.GAME), backup_resolver=Originals(_d1c_batch.STATE))
+        try:
+            stub = anm.load(fs.read(f'Anime/ANM_HI_JP.dat/anm{self.MONSTER_STUB_BANK:05d}.lzs')).blocks[0]
+        except Exception as exc:                           # noqa: BLE001 - reported
+            return refuse(f'clean stub bank anm{self.MONSTER_STUB_BANK:05d} unreadable: {exc}')
+        finally:
+            fs.reset()
+        anime = target / BANK_DIR
+        old = {n: (anime / f'anm{n:05d}.lzs').read_bytes() for n in (phys, phys + 1)
+               if (anime / f'anm{n:05d}.lzs').is_file()}
+        if phys not in old:
+            return refuse(f'no built bank anm{phys:05d} to replace')
+        report = {}
+        try:
+            bank = d1cmonrig.build_bank(body, phys, stub, report=report)
+        except d1cmonrig.RigError as exc:
+            return refuse(str(exc))
+        shapes = {}
+        for n in (phys, phys + 1):
+            out = bank if n == phys else anm.parse(bank.to_bytes())
+            out.blocks[0].id = n
+            raw = out.to_bytes()
+            ref = old.get(n, old[phys])
+            if ref[:4] in (b'dat\0', b'pac\0'):              # keep the member's storage form
+                raw = anm.lzs_compress(raw, lzs.header_ext(ref))
+            (anime / f'anm{n:05d}.lzs').write_bytes(raw)
+            argb = [i for i, t in enumerate(out.textures) if not t.indexed]
+            shapes[f'Anime/ANM_HI_JP.dat/anm{n:05d}.lzs'] = dict(
+                textures=len(out.textures), palettes=len(out.palettes),
+                pages=[[t.width, t.height] for t in out.textures],
+                why=(f'D1CMONRIG1 monster source rig: body {body_id}\'s own {len(out.textures)} sheet page(s) and '
+                     f'{len(body.palettes)} palette(s) (+{len(out.palettes) - len(body.palettes)} copies of palette 0)'
+                     + (f'; page(s) {argb} are 32-bit as in D1C (no vanilla unit bank has one)' if argb else '')
+                     + '; owner approval and a live Hire-wheel check before install'))
+        mj = target / 'mod.json'
+        doc = json.loads(mj.read_text())
+        si = doc.setdefault('source_import', {})
+        origin = report.pop('origin')
+        si['d1c_monster_rig'] = dict(report, body=body_id, character_id=cid,
+                                     motion_source="the D1C body block's own motions (D5 numbering), as is")
+        si['motion_origin'] = dict(
+            source_motions=sum(1 for v in origin.values() if v == 'source'),
+            nested={k: int(v.split()[1]) for k, v in origin.items() if v.startswith('nested')},
+            alias={k: int(v.split()[2]) for k, v in origin.items() if v.startswith('alias')},
+            held={k: int(v.split()[1]) for k, v in origin.items() if v.startswith('held')},
+            empty_source=[int(a) for a in report.get('empty_replaced', [])],
+            note=('source = the D1C body\'s own motion; nested = D5\'s reaction-page stub (clean '
+                  f'anm{self.MONSTER_STUB_BANK:05d}) showing the named body motion; alias = a D5 id D1C\'s body lacks, '
+                  'played as the named body motion; held = nothing close, the stand; empty_source = the body\'s own '
+                  'motion of that id draws nothing (in D1C too) and is filled like a missing id'))
+        si['shape_changes'] = shapes
+        mj.write_text(json.dumps(doc, indent=2, ensure_ascii=False))
+        checks = {}
+        for name, fn in (('idle_drawable', importcore.idle_drawable_gate), ('cell_pages', importcore.cell_page_gate),
+                         ('render_root', importcore.render_root_gate),
+                         ('palette_count', importcore.palette_count_gate),
+                         ('required_motions', importcore.required_motion_gate)):
+            checks[name] = fn(target)
+        blank = [a for a in d1cmonrig.must_draw(x.id for x in body.blocks[0].animations)
+                 if not d1cmonrig.draws(bank, a)]
+        checks['requested_drawn'] = (not blank, f'requested ids drawing nothing: {blank[:8]}')
+        sys.path.insert(0, str(self.kit / 'tools'))
+        import d1c_motion_audit as audit
+        pack = next((p for p in audit.d1c_packs(target.parent) if p['folder'] == target.name), None)
+        if pack:
+            pack['palette'] = 0        # a unique's default colour is swapped into slot 0 later (D1CCOLOR1): compare 0 with 0
+        rows = audit.audit_pack(audit.Source(), pack) if pack else {}
+        checks['source_motions'] = audit.gate(pack, rows) if pack else (False, 'pack not found by the audit')
+        failed = {k: v[1] for k, v in checks.items() if not v[0]}
+        if failed:
+            for n, raw in old.items():                     # put the flattened banks back
+                (anime / f'anm{n:05d}.lzs').write_bytes(raw)
+            for k in ('d1c_monster_rig', 'motion_origin', 'shape_changes'):
+                si.pop(k, None)
+            mj.write_text(json.dumps(doc, indent=2, ensure_ascii=False))
+            return refuse('monster rig checks failed: ' + '; '.join(f'{k}: {v}' for k, v in failed.items()))
+        si['adaptations'] = [a for a in si.get('adaptations') or []
+                             if not a.startswith('Empirical source pose composition')] + [
+            'Sprite: the D1C body\'s own block (sheets, palettes, motion set) shipped as is (D1CMONRIG1); '
+            f"{len(si['motion_origin']['nested'])} reaction pages nest its hurt, "
+            f"{len(si['motion_origin']['alias'])} D5 ids alias its closest motion, "
+            f"{len(si['motion_origin']['held'])} hold its stand (labelled in motion_origin)"]
+        counts = audit.summary(rows)
+        si['d1c_monster_rig']['audit'] = counts
+        mj.write_text(json.dumps(doc, indent=2, ensure_ascii=False))
+        note = (f"anm{phys:05d}/{phys + 1:05d} = body {body_id} block ({len(bank.textures)} pages, "
+                f"{report['source_palettes']} source palettes) + {report['added']} D5 ids; audit {counts}")
+        log(f'  monster rig: {note}')
+        return dict(built=True, note=note, report=report, audit=counts)
+
     def _ground_to_source(self, target, meta, log):
         """D1CFIX3: stand the body on the ground line the source drawing has (standground.align_to_source).
 
@@ -595,6 +737,9 @@ class Importer:
         lease = leases.get(str(listing))
         if not lease:
             raise ValueError(f'{listing}: no recorded lease in unique-leases.json')
+        if not lease.get('physical'):
+            raise ValueError(f"{listing}: its art lease was released ({(lease.get('art_released') or {}).get('why', '')[:120]}); "
+                             "this folder is descoped and is not built")
         table_rows, table_sha = m['bb'].table_rows()
         table_row = next(r for r in table_rows if r['id'] == listing)
         skill_doc = dict(skills=unique_learn(listing))
@@ -752,6 +897,28 @@ class Importer:
                 done.append(bank.name)
         return done
 
+    @staticmethod
+    def _cutin_slots_ok(mod_folder, slots) -> bool:
+        """True when each of the ten class cut-in banks exists, is named in ``slots`` (what
+        ``d1c_art.apply`` wrote: bank name -> source block) and holds exactly that block's picture."""
+        import numpy as np
+        from PIL import Image
+        from d5lib import anm
+        numbers = sorted(int(name[3:8]) for name in slots)
+        if len(numbers) != d1c_art.CLASS_COLOUR_SLOTS or numbers != list(range(numbers[0], numbers[0] + len(numbers))):
+            return False
+        for name, slot in slots.items():
+            path = mod_folder / BANK_DIR / name
+            if not path.is_file():
+                return False
+            texture = anm.load(path).textures[0]
+            picture = d1c_art.cutin_picture(slot['block'])
+            want = anm._rgba_to_argb(np.asarray(
+                picture.resize((texture.width, texture.height), Image.LANCZOS))).tobytes()
+            if texture.data != want:
+                return False
+        return True
+
     # ------------------------------------------------------------------ gates
     def _gates(self, mod_folder, entry, meta, art, hurt, block):
         from d5lib import anm
@@ -816,6 +983,10 @@ class Importer:
             want = anm._rgba_to_argb(np.asarray(
                 picture.resize((texture.width, texture.height), Image.LANCZOS))).tobytes()
             gates['authored_cutin'] = texture.data == want
+        # D1CCUTINPAD1: every colour slot of a class carries an authored picture -- none keeps the
+        # builder's standing-sprite cut-in.  Checked on the built banks, byte for byte.
+        if art.get('cutin_slots') and meta.get('kind') == 'class':
+            gates['cutin_slots'] = self._cutin_slots_ok(mod_folder, art['cutin_slots'])
         # A pack whose source has no authored picture keeps the builder's adapted face (feature
         # 'adapted'); only an authored face has to be the 204 cell (CORED1CC: the earlier re-set of
         # this gate to bool(art['face']) failed 5390/6601 for a face that was never expected).

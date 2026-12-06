@@ -184,7 +184,7 @@ def set_langs(row, field, text):
 
 
 def fill_class(fs, mod, family, template, name, titles, help_lines=(), edit=None, log=print,
-               sprite_family=None):
+               sprite_family=None, help_by_slot=None):
     """Rows family .. family+5 = copies of the template class's rank rows (in place: the dummy rows), with the class's
     own sprite / colour ids, names, description and the JobRank chain.  edit(row, rank) customises each row."""
     if family not in ALL_FAMILIES:
@@ -237,6 +237,9 @@ def fill_class(fs, mod, family, template, name, titles, help_lines=(), edit=None
         if r["char_id"] == family or r["id"] == family:
             for n in range(3):
                 set_langs(r, f"line{n + 1}", lines[n])
+            for slot, slot_lines in (help_by_slot or {}).items():     # D1CTEXT1: fitted per language slot, verbatim
+                for n in range(3):
+                    r.set(f"line{n + 1}_{slot}", slot_lines[n])
     _save(mod, HELP, hv, he)
     log(f"class {name}: rows {family}-{family + 5} from {trows[template]['name_EN']}")
 

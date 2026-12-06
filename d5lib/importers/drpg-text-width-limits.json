@@ -1,0 +1,54 @@
+{
+ "about": "DRPGTEXTFIT1: the limit of a description line per language slot = the widest line of the vanilla Disgaea 5 charhelp table in that slot, measured with the game's own advances (_drpg_textwidth.py). Numbers only, no game text.",
+ "unit": "layout units of the game's text advance (a CJK character is 26, a space 8, ASCII round(entry*0.67)); kerning not applied",
+ "evidence_class": "game font data: per-character advance from the decompiled game code (0x1402C8110, 0x1402C8310), applied to the vanilla charhelp table of a clean Disgaea 5 Complete copy (Disgaea Source/, depot 803601, build 3528766)",
+ "vanilla_rows": 334,
+ "limits": {
+  "JP": 598,
+  "EN": 610,
+  "FR": 599,
+  "CHN": 598,
+  "KOR": 574
+ },
+ "survey": {
+  "JP": {
+   "max": 598,
+   "p99": 572,
+   "median": 416,
+   "lines": 856
+  },
+  "EN": {
+   "max": 610,
+   "p99": 588,
+   "median": 463,
+   "lines": 790
+  },
+  "FR": {
+   "max": 599,
+   "p99": 571,
+   "median": 444,
+   "lines": 788
+  },
+  "CHN": {
+   "max": 598,
+   "p99": 572,
+   "median": 338,
+   "lines": 856
+  },
+  "KOR": {
+   "max": 574,
+   "p99": 566,
+   "median": 394,
+   "lines": 856
+  }
+ },
+ "calibration": {
+  "capture": "Research/import-checklist/evidence/DRPG_Core_Majolene_95/live1127valtext_unit_info_description.png (1152 px wide)",
+  "px_per_unit_EN": 0.677,
+  "how": "EN line 2 of the capture is 496 px wide (x 338..834) and measures 733 units; line 1 measures 1207 units = about 817 px from x 337, i.e. it ends at about x 1154, past the 1152 px screen edge: only 'Abys' + part of 's.' is not drawn. The text is not clipped by the panel; it runs over the panel border to the screen edge.",
+  "panel_right_edge_px": 1085,
+  "panel_width_units_EN": 1105,
+  "vanilla_EN_max_px": 413,
+  "note": "the vanilla maximum is a design limit well inside the panel (about 415 px of 748); the panel itself would take about 1100 EN units. JP, CHN and KOR panel widths are not measured (NOT VERIFIED)."
+ }
+}

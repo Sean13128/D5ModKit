@@ -10,7 +10,8 @@ key times and compared with the built bank at the same time:
 
   source     the D1C motion that plays in that slot: for a block-1 humanoid (D1C ``FUN_7100046000``) the shared
              block-1 motion that is the same as D5's id (``d1crig.D5_TO_D1C``) on the body's art, or the body's own
-             animation (6001/6007/7001...); for a monster the body's own animation with the same id
+             animation (6001/6007/7001...), or for a scene pose (``d1c_rig.scene_poses``, D1CPOSES1) the block-1
+             motion it was copied from (same id, or ``scene_pose_source`` for a remapped one); for a monster the body's own animation with the same id
   diff       percent of drawn pixels that differ (RGB max > 24 or alpha in one only) at the worst key time
   feet       the built picture's bottom row minus the source's (y down, px), worst key; dx the same for the centre
   cycle      the last key time (loop end) built vs source
@@ -24,10 +25,17 @@ key times and compared with the built bank at the same time:
              blank        the bank draws nothing at any key
 
 Writes ``audit.json`` and ``REPORT.md`` into --out (default ``<MODS_DIR>/../d1c-motion-audit``).
-``--gate`` exits 1 when a pack built with the source rig (``source_import.d1c_rig``) has a motion with a source
-twin that is not ``source``, or any pack fails ``--require`` (a comma list of origin classes every comparable
-motion must be in; default: ``source`` for rig packs, nothing for others).  ``gate(pack)`` is the same check for
-the importer.
+``--gate`` exits 1 when a pack built with the source rig (``source_import.d1c_rig``) or ANY D1C HD monster pack
+(D1CMONRIG1: a monster's body is its own motion set, so every built pack is measured against it) has a motion with a
+source twin that is not ``source`` (a ``missing`` one included), or any pack fails ``--require`` (a comma list of
+origin classes every comparable motion must be in; default: ``source`` for rig and monster packs, nothing for the
+other humanoids).  ``gate(pack)`` is the same check for the importer.
+
+Monster packs, two source rules on the source side (D1CMONRIG1): the body's cell palette indices count as 0 (D1C
+replaces a cell's palette index with the unit's palette byte, rule D1C-SPR-04), and a source motion that draws nothing
+at any key may be filled in the pack when the pack labels it in ``source_import.motion_origin.empty_source`` (origin
+``labelled``; only ever for an empty source motion).  Known limits (not gated here, the kit evaluator draws both
+sides): child actors started by a 0x100 key on a non-stub motion (D1C-ANM-20), cell flip bytes (D1C-ANM-17).
 """
 from __future__ import annotations
 
@@ -71,11 +79,27 @@ class Source:
                     path.write_bytes(self._files[body].to_bytes())
         return self._files[body]
 
-    def view(self, body):
-        """(render view, humanoid on block 1): the shared block 1 + the body block over the body's images."""
+    def view(self, body, character_id=None):
+        """(render view, humanoid on block 1): the shared block 1 + the body block over the body's images.
+
+        With ``character_id`` the route is D1C's own (``d1crig.humanoid_on_block1``; a monster body with few motions,
+        Carter 2560, is still a monster) and a monster view has its cell palette indices zeroed (D1C-SPR-04)."""
         b = self.body(body)
-        if len(b.blocks[0].animations) > d1crig.MAX_OWN_ANIMATIONS:
-            return b, False
+        humanoid = (d1crig.humanoid_on_block1(character_id) if character_id is not None
+                    else len(b.blocks[0].animations) <= d1crig.MAX_OWN_ANIMATIONS)
+        if not humanoid:
+            if character_id is None:
+                return b, False
+            key = ('mon', body)
+            if key not in self._files:
+                import copy
+                z = copy.deepcopy(b)
+                zb = z.blocks[0]
+                for i, c in enumerate(zb.cells):
+                    if c.pal:
+                        zb.cells[i] = anm.Cell(c.tex, 0, c.unk2, c.flags, c.x, c.y, c.w, c.h, c.unk8)
+                self._files[key] = z
+            return self._files[key], False
         return combined(self.body(1), b), True
 
 
@@ -190,13 +214,18 @@ def d1c_packs(mods):
         palette = {3060: 2}.get(int(ident.get('character_id') or 0), palette) if unique else 0
         out.append(dict(folder=mod.name, path=mod, bank=bank, sprite=sprite, body=int(ident['body']),
                         character_id=int(ident['character_id']), palette=palette,
-                        rig=bool(si.get('d1c_rig'))))
+                        rig=bool(si.get('d1c_rig') or si.get('d1c_monster_rig')),
+                        monster=not d1crig.humanoid_on_block1(int(ident['character_id'])) and d1crig.hd_owner(
+                            int(ident['character_id'])),
+                        empty_source={int(x) for x in (si.get('motion_origin') or {}).get('empty_source') or []},
+                        scene_poses={int(x): int(((si.get('d1c_rig') or {}).get('scene_pose_source') or {}).get(
+                            str(x), x)) for x in (si.get('d1c_rig') or {}).get('scene_poses') or []}))
     return out
 
 
 def audit_pack(src, pack, max_diff=1.0, max_feet=1):
     """{animation id: row} for one pack (see the module docstring)."""
-    view, humanoid = src.view(pack['body'])
+    view, humanoid = src.view(pack['body'], pack['character_id'] if pack.get('monster') else None)
     body = src.body(pack['body'])
     spal = min(pack['palette'], len(body.palettes) - 1)
     built = anm.load(pack['bank'])
@@ -213,6 +242,8 @@ def audit_pack(src, pack, max_diff=1.0, max_feet=1):
             twin = aid if aid in own and aid >= 6000 else d1crig.D5_TO_D1C.get(aid)
             if aid in (7001, 7007, 7011, 7021, 7031) and aid not in own:
                 twin = None
+            if aid in pack.get('scene_poses', {}):      # D1CPOSES1: copied from block 1 (own id or remapped)
+                twin = pack['scene_poses'][aid]
         else:
             twin = aid if aid in own else None
         if aid not in built_ids:
@@ -220,6 +251,10 @@ def audit_pack(src, pack, max_diff=1.0, max_feet=1):
             continue
         bt = anm.frame_times(built, ('id', aid))
         bpics = [picture(built, aid, t, 0) for t in bt]
+        if twin is not None and twin in pack.get('empty_source', ()) and not humanoid and not any(
+                picture(view, twin, t, spal) is not None for t in anm.frame_times(view, ('id', twin))):
+            rows[aid] = dict(origin='labelled', source=twin, note='source draws nothing; filled and labelled')
+            continue
         if not any(p is not None for p in bpics):
             src_blank = twin is not None and not any(
                 picture(view, twin, t, spal) is not None for t in anm.frame_times(view, ('id', twin)))
@@ -281,10 +316,10 @@ def gate(pack, rows=None, src=None, require=None, max_diff=1.0, max_feet=1):
     """(ok, why) for one pack: rig packs need every motion with a source twin to be 'source'."""
     if rows is None:
         rows = audit_pack(src or Source(), pack, max_diff, max_feet)
-    need = set(require or (('source',) if pack.get('rig') else ()))
+    need = set(require or (('source',) if pack.get('rig') or pack.get('monster') else ()))
     if not need:
         return True, 'report only (not a rig pack)'
-    bad = sorted(a for a, r in rows.items() if r['origin'] not in need | {'no-source', 'blank'} or
+    bad = sorted(a for a, r in rows.items() if r['origin'] not in need | {'no-source', 'blank', 'labelled'} or
                  (r['origin'] == 'blank' and r.get('source') is not None))
     if bad:
         return False, f"{len(bad)} motion(s) not {'/'.join(sorted(need))}: " + ', '.join(
@@ -317,6 +352,7 @@ def main(argv=None):
         ok, why = gate(p, rows, require=require, max_diff=args.max_diff, max_feet=args.max_feet)
         cmp_ = [r for r in rows.values() if r.get('source') is not None and r['origin'] != 'missing']
         results[p['folder']] = dict(body=p['body'], character_id=p['character_id'], sprite=p['sprite'], rig=p['rig'],
+                                    monster=p['monster'],
                                     counts=summary(rows), gate=ok, why=why,
                                     feet_worst=max((abs(r.get('feet', 0)) for r in cmp_), default=0),
                                     cycle_mismatch=sorted(a for a, r in rows.items()
@@ -330,12 +366,12 @@ def main(argv=None):
                                                     max_feet=args.max_feet, packs=results), indent=1))
     lines = [f"# D1C motion audit\n\nPacks: `{args.mods}`. A motion is `source` when every source key time differs by "
              f"<= {args.max_diff}% of drawn pixels and the feet line by <= {args.max_feet} px.\n",
-             "| Pack | Body | Rig | source | offset | held | stand | differs | no-source | missing | blank | worst feet | "
-             "cycle != source | Gate |", "|---|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|"]
+             "| Pack | Body | Rig | source | offset | held | stand | differs | no-source | missing | blank | labelled | worst feet | "
+             "cycle != source | Gate |", "|---|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|"]
     for k, v in results.items():
         c = v['counts']
         lines.append(f"| {k} | {v['body']} | {'yes' if v['rig'] else 'no'} | " + ' | '.join(
-            str(c.get(x, 0)) for x in ('source', 'offset', 'held', 'stand', 'differs', 'no-source', 'missing', 'blank'))
+            str(c.get(x, 0)) for x in ('source', 'offset', 'held', 'stand', 'differs', 'no-source', 'missing', 'blank', 'labelled'))
             + f" | {v['feet_worst']} | {len(v['cycle_mismatch'])} | {'PASS' if v['gate'] else 'FAIL'} |")
     (out / 'REPORT.md').write_text('\n'.join(lines) + '\n')
     print(f'wrote {out}/audit.json and REPORT.md')

@@ -43,6 +43,20 @@ SHADOW_SIZE = 0.75                  # shadow radius = char.dat size_radius (map 
 SHADOW_ALPHA = 0.55                 # how dark its middle is (the game's shadow darkens the ground to ~45 %)
 SHADOW_LIFT = 0.6                   # over the ground (script units)
 MODEL_TO_SCRIPT = 10.0
+SCREEN_HALF = (640.0, 360.0)        # the screen layer is 1280 x 720 (6660 / 6664: x / 10 + 640, y / 10 + 360)
+
+
+def is_portrait(num):
+    """a portrait picture file (10000 + sprite: what cmd_6411 shows, 336 x 1080 pixels, animations 8000-8100)"""
+    return num is not None and int(num) >= 10000
+
+
+def portrait_scale(num):
+    """sprite pixels -> 720p screen pixels of a screen-layer actor: 2/3 for the portrait picture files, 1 for the rest
+    (scene sprites are drawn 1:1, PREVIEWDIAG2).  PREVIEWDIAG3 recording of Dazzling Eyes (Save1, 2026-11-28): the
+    portrait fills the 720 rows and spans x 377-518 of the 640-wide capture at its rest, the kit at 2/3 378-517 (at 1:1
+    343-552).  Where the game applies the 2/3 is not traced"""
+    return 2.0 / 3.0 if is_portrait(num) else 1.0
 SPRITE_SCALE = 1.0                  # script units per sprite pixel
 BLEND_ALPHA, BLEND_ADD, BLEND_SUB, BLEND_OPAQUE = 1, 2, 3, 0
 # the game's blend modes (mesh flags byte 0 / cmd_3cd6; the blend state builder 0x1403d6ba0, op bits set by
@@ -263,7 +277,7 @@ class ModelGPU:
                 g = MeshGPU()
                 g.pos = np.ascontiguousarray(v[ix, 0:3], np.float32)
                 g.uv = np.ascontiguousarray(v[ix, 13:15], np.float32)
-                g.vcol = np.ascontiguousarray(np.clip(v[ix, 9:13] * 2.0, 0, 2), np.float32)
+                g.vcol = np.ascontiguousarray(np.clip(obf.vcol_rgba(v[ix]) * 2.0, 0, 2), np.float32)   # file A,R,G,B (D1CFX2)
                 g.color = np.array(m.color, np.float32) / 255.0
                 g.tex = m.texture_index
                 g.flags = bytes(m.flags)
@@ -396,6 +410,7 @@ class Assets:
         self.owner_read = owner_read
         self.models = {}
         self.sprite_files = {}
+        self.mod_sprites = set()         # sprite numbers read from a mod (owner_read), not the game
         self.weapons = {}
         self.items = {}
         self.anim_info = {}
@@ -436,11 +451,21 @@ class Assets:
             own = {x.id for _, _, x in raw.all_animations()} if raw is not None else set()
             shared = {x.id for _, _, x in bound.all_animations()} if bound is not None and bound is not raw else set()
             self.sprite_files[num] = (bound, own | shared, raw, own, shared)
+            if data:
+                self.mod_sprites.add(num)
         return self.sprite_files[num]
 
     def file_of(self, num, aid):
-        """the file holding an animation: the bound motions (shared), else the sprite's own"""
+        """the file holding an animation: a vanilla sprite's own, else the bound motions (shared), else its own.  The own
+        animation wins: a sprite with fewer than 20 animations gets the humanoid motion set bound
+        (sprites.needs_motion_set), but 521 vanilla scene sprites (anm03000-09999, no char.dat row uses them: event
+        props, giant forms) carry their own 1 / 11 / 21 / 31...; the game draws those (PREVIEWDIAG1: Flonnezilla's giant
+        9105 anim 11 and its jets, anim 21; the shared walk drew only scraps).  No vanilla character sprite (< 3000) has
+        an own id the shared set also has (except the empty 0).  A mod's sprite keeps the old order until a game
+        capture shows which one the game takes (52 installed banks own 1 / 7, four D1C ones 1501 / 1591 / 1601 too)"""
         bound, ids, raw, own, shared = self._sprite(num)
+        if aid in own and num not in self.mod_sprites:
+            return raw
         if aid in shared:
             return bound
         return raw
@@ -504,19 +529,41 @@ class Assets:
             return self.chain(num, target, t - end, depth + 1)
         return aid, t
 
-    def sprite_items(self, num, aid, t, wtype=None, sub_wtype=None):
+    def clock(self, num, aid, t, releases=(), start=0, depth=0):
+        """(animation, time) drawn after t frames of a motion: the control keys stepped like the game
+        (anm.control_clock: 2 loops, 3 loops until released, 4 waits until released, 5 holds); an animation held
+        at its flag-5 end goes on with the one its key names (chain)"""
+        inf = self.info(num, aid)
+        ctl = inf.get("control") or []
+        key = ("clock", num, aid, int(t), tuple(int(r) for r in releases), int(start))
+        hit = self.anim_info.get(key)
+        if hit is None:
+            if ctl:
+                tt, held = anm.control_clock(ctl, int(t), releases, start)
+            else:
+                tt, held = int(start) + int(t), 0
+            hit = (aid, tt)
+            if held and depth < 6:            # chains can be cyclic (an end key at 0): bounded like chain()
+                nxt, tn = self.chain(num, aid, tt + held)
+                if nxt != aid:
+                    hit = self.clock(num, nxt, tn, depth=depth + 1)
+            if len(self.anim_info) > 50000:
+                self.anim_info.clear()
+            self.anim_info[key] = hit
+        return hit
+
+    def sprite_items(self, num, aid, t, wtype=None, sub_wtype=None, releases=(), start=0):
         """[(file, DrawItem)] of a sprite at animation time t (loops like the game), cached per whole frame.
         wtype: main weapon (hand, nodes 11-16); sub_wtype: optional sub weapon type (second slot, nodes 111-116, the
-        game draws it only for a unit with Double Bladed) -- without it only the main weapon is drawn"""
+        game draws it only for a unit with Double Bladed) -- without it only the main weapon is drawn.
+        releases: frames of the motion at which a script released its gate (cmd_6540; see clock); start: the time
+        cmd_6530 set (t then counts the frames since)"""
         a, ids = self.sprite(num)
         if a is None or aid not in ids:
             return []
-        aid, t = self.chain(num, aid, t)
+        aid, t = self.clock(num, aid, t, releases, start)
         inf = self.info(num, aid)
-        loop = inf.get("loop")
         length = max(1, inf.get("length", 1) or 1)
-        if loop and t > loop[1] and loop[1] > loop[0]:
-            t = loop[0] + (t - loop[0]) % (loop[1] - loop[0])
         t = int(max(0, min(t, length)))
         key = (num, aid, t, wtype, sub_wtype)
         hit = self.items.get(key)
@@ -720,14 +767,20 @@ class GLRenderer:
             self._area(world, st, mapc)
         cut = 0.0
         for a, ac in st.actors.items():
+            if not getattr(ac, "exists", True):   # cmd_6488 actor, 0: hidden (unit +0x2e6 = 0)
+                continue
             if ac.screen:
-                cut = max(cut, self._screen_actor(screen, st, a, ac))
+                shown = self._screen_actor(screen, st, a, ac)
+                # bars and dim come with a portrait cut-in only (PREVIEWDIAG3: Dazzling Eyes' portrait: bars rows 0-84
+                # and 290-359 of 360, the battle at 0.56; Flonnezilla's screen-layer giant, sprite 9105: neither)
+                if is_portrait(ac.sprite):
+                    cut = max(cut, shown)
             else:
                 if self.show_shadows and mapc[3] > 0.01:
                     self._shadow(world, st, ac, mapc)
                 self._actor(world, st, a, ac, view, cam)
         if cut > 0.003:
-            # a cut-in on screen: the battle dims and black bars close in (measured on Dazzling Eyes)
+            # a portrait cut-in on screen: the battle dims and black bars close in (Dazzling Eyes, recorded PREVIEWDIAG3)
             dq = np.array([[-1, 1, 0], [1, 1, 0], [1, -1, 0], [-1, -1, 0]], np.float32)
             screen.add(5e8, BLEND_ALPHA, wr[0], self._verts(dq[tri], np.zeros((6, 2)), np.tile(wr[1], (6, 1)),
                                                             np.tile([0, 0, 0, 0.5 * cut], (6, 1))))
@@ -839,7 +892,9 @@ class GLRenderer:
         else:
             aid = self.assets.anim_for(num, ac.motion, seen_back)
         wtype = self.weapon if a == choreo.CASTER or ac.copy == choreo.CASTER else None
-        items = self.assets.sprite_items(num, aid, t, wtype) if aid is not None else []
+        seek = getattr(ac, "seek", 0.0)
+        rel = tuple(r - seek for r in getattr(ac, "releases", ()))
+        items = self.assets.sprite_items(num, aid, t - seek, wtype, releases=rel, start=seek) if aid is not None else []
         if not items:
             for fb in (6001, 1001, 1, 11):
                 if fb != aid and fb in self.assets.sprite(num)[1]:
@@ -859,9 +914,15 @@ class GLRenderer:
         # then the pixel shift of cmd_65bc (not mirrored)
         ang = math.radians(ac.angle % 360.0) if ac.angle % 360.0 else 0.0
         ca, sa = math.cos(ang), math.sin(ang)
-        px, py = ac.pivot[0] * 0.0625, ac.pivot[1] * 0.0625
+        # SCENECONV3: a positive pivot y is ABOVE the feet. D5's own scenes flip a unit in place with
+        # `65b8 actor, 0, 0, 333, 180` (130 of 302 stock 180-degree turns; 333 x 0.1875 = 62 px, mid-body); read as
+        # y down that pivot sends the flipped unit under the floor. The sprite's pixels here are y down, so negate.
+        px, py = ac.pivot[0] * 0.0625, -ac.pivot[1] * 0.0625
         ox, oy = ac.pix.get()
-        ou, ov = ox * abs(sc[0]), -oy * abs(sc[1])
+        # SCENECONV3: the game adds the owner offset (+0x30 / +0x34) times the draw scale only, not the unit's
+        # scale (anm_owner_render_hierarchy 0x1402f14f0: `offset * param_2[1]` after the pre/post scaled turn;
+        # D4 0x140435140 the same), so a 500 % sprite shifted by 65ba moves as far as a 100 % one
+        ou, ov = ox * SPRITE_SCALE, -oy * SPRITE_SCALE
         for f, it in items:
             c = it.cell
             if c.w == 0 or c.h == 0:
@@ -896,7 +957,12 @@ class GLRenderer:
             return
         # sorted by its feet brought 7 map units nearer (the game's sprite key), so a circle on the ground under it
         # is drawn first and an effect in front of it after
-        key = float(base @ back) + UNIT_NEARER
+        key = float(base @ back) + UNIT_NEARER + float(getattr(ac, "depth", 0.0)) * stg.MAP   # + cmd_6492
+        # cmd_6492 also brings the sprite nearer in the depth TEST: the game's sprite depth is clip.w of its anchor plus
+        # owner+72 = -(depthArg + unit+592), unit+592 = value / 20 (Sorrow render_pipeline.md 5.1; 0x14030f94f).
+        # PREVIEWDIAG3: Flonnezilla's jets (6492 1001-1003, 500) hang in front of the sky backdrop 1919 (3ca0 -800);
+        # without it the farthest jet, 1002, was hidden behind the backdrop
+        zb = float(getattr(ac, "depth", 0.0)) * stg.MAP
         # one record per atlas page (normally all on one)
         pages = np.array(pages)
         for pg in set(pages.tolist()):
@@ -904,7 +970,7 @@ class GLRenderer:
             batch.add(key, BLEND_ALPHA, pg, self._verts(np.concatenate([pos_l[i] for i in sel]),
                                                         np.concatenate([uv_l[i] for i in sel]),
                                                         np.concatenate([rect_l[i] for i in sel]),
-                                                        np.concatenate([col_l[i] for i in sel])), UNIT_QUEUE)
+                                                        np.concatenate([col_l[i] for i in sel]), zb), UNIT_QUEUE)
 
     def _shadow_rect(self):
         """a soft round shadow picture (the game uses a texture of its own; this one is measured to look the same)"""
@@ -941,7 +1007,12 @@ class GLRenderer:
                   SHADOW_QUEUE)
 
     def _screen_actor(self, batch, st, a, ac):
-        """a cut-in: its sprite in 1080p screen pixels around the screen centre (clip space here); -> opacity"""
+        """a cut-in: its sprite in 720p screen pixels around the screen centre (clip space here); -> opacity.
+        D5 puts a screen-layer actor at x / 10 + 640, y / 10 + 360 of a 1280 x 720 screen (6660 0x140171220, 6664
+        0x140171430); the kit read 1080p before PREVIEWDIAG2, which drew scene sprites at 2/3 size and 2/3 of the way
+        out (Flonnezilla's 1008 never left the screen; Sexy Beam's curtain frame, sprite 9252 anim 10 = 1286 x 724
+        sprite pixels at 100 %, filled 2/3 of the screen).  Portrait cut-ins (6411: picture files 10000 + sprite,
+        authored 1080 pixels tall) are drawn at 2/3 (portrait_scale; recorded PREVIEWDIAG3)"""
         num = ac.sprite
         if not ac.exists or num is None:
             return 0.0
@@ -955,7 +1026,8 @@ class GLRenderer:
             return 0.0
         sc = ac.scale.get()
         cx, cy = ac.spos.get()
-        to_clip = np.array([1.0 / 960.0, -1.0 / 540.0])
+        to_clip = np.array([1.0 / SCREEN_HALF[0], -1.0 / SCREEN_HALF[1]])
+        k = portrait_scale(num)
         tint = ac.tint.get()
         for f, it in items:
             c = it.cell
@@ -966,7 +1038,7 @@ class GLRenderer:
                 continue
             page, (u0, v0, du, dv) = self.atlas.add(key, rgba)
             tw, th = self.atlas.sizes[key]
-            q = np.array(it.quad, float) * sc[:2] + [cx, cy]
+            q = np.array(it.quad, float) * sc[:2] * k + [cx, cy]
             p = np.c_[q * to_clip, np.zeros(4)]
             uvq = np.array([[c.x / tw, c.y / th], [(c.x + c.w) / tw, c.y / th],
                             [(c.x + c.w) / tw, (c.y + c.h) / th], [c.x / tw, (c.y + c.h) / th]])

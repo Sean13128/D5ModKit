@@ -407,7 +407,11 @@ def test_names_resolve_from_the_source_when_the_hash_matches(monkeypatch):
 
 def test_leases_and_rows_keep_their_old_shape():
     leases = d1c.unique_leases()
-    assert len(leases) == 46 and all(set(v) >= {'identity', 'physical', 'help_id', 'quest_id', 'quest_slot'} for v in leases.values())
+    assert len(leases) == 46 and all(set(v) >= {'identity', 'help_id', 'quest_id', 'quest_slot'} for v in leases.values())
+    # COPYBANK2: the two descoped packs' art windows are released (the lease keeps identity/help/quest/slot)
+    assert {k for k, v in leases.items() if 'physical' not in v} == {'2910', '3000'}
+    assert all('art_released' in leases[k] for k in ('2910', '3000'))
+    assert leases['2550']['physical'] == 886 and leases['2550']['physical_supersedes'] == 862
     # ROSTERGAP1 re-leases win over the recorded ones (they were the d1c-extra-leases.json overrides)
     assert {'2400', '2500', '5390', '6601'} <= set(leases)
     assert [r['id'] for r in _d1c_batch.roster_doc()['uniques']][:3] == [1, 2, 3]

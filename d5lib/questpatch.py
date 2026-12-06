@@ -43,6 +43,9 @@ UNIT_CLASS = 0x145238A5C         # roster unit 0 + 0x2e04 (class id); units are 
 UNIT_SIZE = 0x4750
 CREATE_UNIT = 0x1402EA890        # (class, 0, level) -> unit appended to the army, 0 when the roster is full (Steam 0x1402EA3E0)
 TO_RESERVE = 0x1402EA4B0         # (army index) -> moves the unit into the reserve (Steam 0x1402EA000)
+DEFAULT_RECRUIT_LEVEL = 1        # what the hook used for every class until QUESTSKILLS1
+NEW_CHAR_LEVEL = 100             # QUESTSKILLS1 (Sean, 2026-11-27): a new (imported) character joins at 100: the game applies a
+                                 # char row's learn table up to the creation level, so level 1 left Thursday (first special at 5) bare
 VANILLA_RECRUITS = {250, 280, 300, 310}   # quests 2-5: the story puts these overlords in the reserve
 
 ANM_OF_VA = 0x140457AA0          # class for the colour screen: mov rax, [rcx+0x47e0] (unit copy) / mov edx, [rax+0x2e04]
@@ -59,7 +62,8 @@ def is_hooked(exe: bytes) -> bool:
     return exepatch.has_feature(exe, SECTION_NAME)
 
 
-def _recruit_src(ids):
+def _recruit_src(ids, levels=None):
+    levels = levels or {}
     nl = chr(10)
     # rsp is 16-aligned inside the reward function; only volatile registers are used (r12 = quest row survives calls)
     return nl.join([
@@ -71,11 +75,12 @@ def _recruit_src(ids):
         "ids_loop:",
         "    cmp dword ptr [rdx], ecx",
         "    je listed",
-        "    add rdx, 4",
+        "    add rdx, 8",
         "    dec r8d",
         "    jne ids_loop",
         "    jmp done",
         "listed:",
+        "    mov r10d, dword ptr [rdx + 4]",          # start level of this class (r10 is untouched until the call)
         "    movsx eax, word ptr [rip + RESERVE_COUNT]",
         "    mov edx, 0x80",
         "    sub edx, eax",
@@ -105,7 +110,7 @@ def _recruit_src(ids):
         "    jmp army_loop",
         "create:",
         "    xor edx, edx",
-        "    mov r8d, 1",
+        "    mov r8d, r10d",
         f"    call {CREATE_UNIT:#x}",
         "    test rax, rax",
         "    je done",
@@ -118,7 +123,7 @@ def _recruit_src(ids):
         f"    jmp {HOOK_RET:#x}",
         "    .align 4",
         "recruit_ids:",
-        "    .long " + ", ".join(str(c) for c in (ids or [0])),
+        nl.join(f"    .long {c}, {int(levels.get(c, DEFAULT_RECRUIT_LEVEL))}" for c in (ids or [0])),
         f"    RESERVE_COUNT = {RESERVE_COUNT:#x}",
         f"    ARMY_COUNT = {ARMY_COUNT:#x}",
         f"    UNIT_CLASS = {UNIT_CLASS:#x}",
@@ -162,10 +167,11 @@ def _palette_src(pairs):
                        f"    jmp {PAL_LOOKUP:#x}")
 
 
-def build_newchar_hook(exe: bytes, recruit_ids=(), class_map=None, palette_map=None) -> bytes:
+def build_newchar_hook(exe: bytes, recruit_ids=(), class_map=None, palette_map=None, recruit_levels=None) -> bytes:
     """Add the recruit and/or colour-screen hooks to an exe (vanilla or already carrying other .d5 patches).
     class_map: {class: class the colour screen shows} (see class_map());
-    palette_map: {class shown: sprite number} (see palette_map())."""
+    palette_map: {class shown: sprite number} (see palette_map()).
+    recruit_levels: {class: level the created unit starts at} (default 1; see recruit_levels())."""
     ids = sorted({int(c) for c in recruit_ids})
     cls_pairs = sorted((int(c), int(s)) for c, s in (class_map or {}).items())
     pal_pairs = sorted((int(c), int(s)) for c, s in (palette_map or {}).items())
@@ -173,7 +179,7 @@ def build_newchar_hook(exe: bytes, recruit_ids=(), class_map=None, palette_map=N
         return exe
     pal_orig = b"\xE8" + struct.pack("<i", PAL_LOOKUP - (PAL_CALL_VA + 5))
     hooks = [(va, orig, src(used), op) for va, orig, used, src, op in
-             [(HOOK_VA, HOOK_ORIG, ids, _recruit_src, 0xE9), (ANM_OF_VA, ANM_OF_ORIG, cls_pairs, _class_src, 0xE9),
+             [(HOOK_VA, HOOK_ORIG, ids, lambda i: _recruit_src(i, recruit_levels), 0xE9), (ANM_OF_VA, ANM_OF_ORIG, cls_pairs, _class_src, 0xE9),
               (PAL_CALL_VA, pal_orig, pal_pairs, _palette_src, 0xE8)] if used]
     # add_hook_section owns the section layout: it appends to the last kit section when it can, so this feature
     # costs no section header of its own (and its claim block keeps is_hooked working on a shared section).
@@ -188,6 +194,13 @@ def recruit_classes(quest_table):
     """Classes that modded quests recruit (reward_type 5), without the story's own recruits."""
     return sorted({r["reward_value"] for r in quest_table.rows
                    if r["reward_type"] == 5 and r["reward_value"] not in VANILLA_RECRUITS})
+
+
+def recruit_levels(quest_table, char_table, vanilla_table, level=NEW_CHAR_LEVEL):
+    """{class: level} for the hook's recruit classes that are not rows of the game's own char.dat (imported / new
+    characters).  The game's own characters keep the default."""
+    van = {r["id"] for r in vanilla_table.rows}
+    return {c: level for c in recruit_classes(quest_table) if c not in van}
 
 
 def _modded(char_table, vanilla_table):
@@ -227,18 +240,21 @@ def palette_map(char_table, vanilla_table, cmap):
 
 def _finalize(ctx):
     qpath, cpath = f"{DB_ARCHIVE}/Quest.dat", f"{DB_ARCHIVE}/char.dat"
-    ids, cmap, pmap = [], {}, {}
+    ids, cmap, pmap, lvls = [], {}, {}, {}
     if qpath.lower() in ctx.outputs:
-        ids = recruit_classes(database.load_table("Quest.dat", ctx.get(qpath)))
+        quests = database.load_table("Quest.dat", ctx.get(qpath))
+        ids = recruit_classes(quests)
+        lvls = recruit_levels(quests, None, database.load_table("char.dat", ctx.fs.read(cpath)))
     if cpath.lower() in ctx.outputs:
         chars = database.load_table("char.dat", ctx.get(cpath))
         vanilla = database.load_table("char.dat", ctx.fs.read(cpath))
         cmap = class_map(chars, vanilla)
         pmap = palette_map(chars, vanilla, cmap)
     if ids or cmap or pmap:
-        ctx.put(EXE_FILE, build_newchar_hook(ctx.get(EXE_FILE), ids, cmap, pmap))
+        ctx.put(EXE_FILE, build_newchar_hook(ctx.get(EXE_FILE), ids, cmap, pmap, lvls))
         if ids:
-            ctx.log(f"  new characters: recruit hook for {', '.join(map(str, ids))}")
+            ctx.log(f"  new characters: recruit hook for {', '.join(map(str, ids))}"
+                    + (f" (level {NEW_CHAR_LEVEL} for {len(lvls)} new)" if lvls else ""))
         if cmap or pmap:
             ctx.log("  new characters: colour screen classes " + ", ".join(map(str, sorted(cmap))) + "; palettes "
                     + ", ".join(f"{c}->{s}" for c, s in sorted(pmap.items())))

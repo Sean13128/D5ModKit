@@ -217,7 +217,12 @@ def gate(mod_dir, base_id, decisions=None, survey=None, vanilla=None):
         row = have.get(s["d5_id"])
         if not band[0] <= s["d5_id"] <= band[1] or s["d5_id"] >= 32768:
             return False, f"own skill id {s['d5_id']} outside the leased band {band}"
-        if row is None or any(row.get(k) != v for k, v in s["set"].items()) or (vanilla is not None and row != row_of(s, vanilla)):
+        # DRPGFIELDS1: with the source-fields option the row's name_JP is the source's Japanese skill name
+        jp = s.get("name_jp")
+        rest = lambda r: {k: v for k, v in r.items() if k != "name_JP"}   # noqa: E731
+        jp_ok = row is not None and (row.get("name_JP") == jp or row.get("name_JP") == s["set"].get("name_JP", s["set"].get("name_EN")))
+        if row is None or not jp_ok or any(v != rest(row).get(k) for k, v in s["set"].items() if k != "name_JP") \
+                or (vanilla is not None and rest(row) != rest(row_of(s, vanilla))):
             return False, f"magic.dat row {s['d5_id']} missing or not the overlay's"
         if (chor.get(str(s["d5_id"])) or {}).get("choreography") != s["choreography"]:
             return False, f"choreography of {s['d5_id']} missing or not the stand-in's"

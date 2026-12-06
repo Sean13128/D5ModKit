@@ -1,0 +1,2841 @@
+{
+ "schema": 1,
+ "titles": {
+  "139": {
+   "en": {
+    "@authored": "Request Board Admin"
+   },
+   "rarity": 4,
+   "key": 1394,
+   "page": "JP/Character/139",
+   "page_rev": 67564,
+   "match": "translation"
+  },
+  "232": {
+   "en": {
+    "@authored": "New Maid"
+   },
+   "rarity": 4,
+   "key": 2324,
+   "page": "JP/Character/232",
+   "page_rev": 67656,
+   "match": "translation"
+  },
+  "194": {
+   "en": {
+    "@authored": "Dark Hero's Cousin"
+   },
+   "rarity": 4,
+   "key": 1944,
+   "page": "JP/Character/194",
+   "page_rev": 69514,
+   "match": "translation"
+  },
+  "129": {
+   "en": {
+    "@authored": "Sea Living Maiden"
+   },
+   "rarity": 4,
+   "key": 1294,
+   "page": "JP/Character/129",
+   "page_rev": 67554,
+   "match": "translation"
+  },
+  "225": {
+   "en": {
+    "@authored": "Ice Fang Princess"
+   },
+   "rarity": 4,
+   "key": 2254,
+   "page": "JP/Character/225",
+   "page_rev": 67649,
+   "match": "translation"
+  },
+  "337": {
+   "en": {
+    "@authored": "Crybaby Captain"
+   },
+   "rarity": 4,
+   "key": 3374,
+   "page": "JP/Character/337",
+   "page_rev": 69361,
+   "match": "translation"
+  },
+  "218": {
+   "en": {
+    "@authored": "Otherworldly Angel of Avarice"
+   },
+   "rarity": 4,
+   "key": 2184,
+   "page": "JP/Character/218",
+   "page_rev": 67642,
+   "match": "translation"
+  },
+  "173": {
+   "en": {
+    "@authored": "Male Asagi?"
+   },
+   "rarity": 4,
+   "key": 1734,
+   "page": "JP/Character/173",
+   "page_rev": 68756,
+   "match": "translation"
+  },
+  "20054": {
+   "en": {
+    "@authored": "Lost Protagonists' Grudge"
+   },
+   "rarity": 4,
+   "key": 200544,
+   "page": "JP/Character/20054",
+   "page_rev": 69377,
+   "match": "translation"
+  },
+  "63": {
+   "en": {
+    "@authored": "Leader of \"The Cold-blooded\""
+   },
+   "rarity": 4,
+   "key": 634,
+   "page": "JP/Character/63",
+   "page_rev": 67489,
+   "match": "translation"
+  },
+  "15": {
+   "en": {
+    "@authored": "Order-Taking Demon"
+   },
+   "rarity": 4,
+   "key": 154,
+   "page": "JP/Character/15",
+   "page_rev": 67443,
+   "match": "adapted"
+  },
+  "20033": {
+   "en": {
+    "@authored": "Forbidden Library Keeper"
+   },
+   "rarity": 4,
+   "key": 200334,
+   "page": "JP/Character/20033",
+   "page_rev": 67823,
+   "match": "translation"
+  },
+  "116": {
+   "en": {
+    "@authored": "Zed's Sister"
+   },
+   "rarity": 4,
+   "key": 1164,
+   "page": "JP/Character/116",
+   "page_rev": 67541,
+   "match": "translation"
+  },
+  "161": {
+   "en": {
+    "@authored": "Otherworldly Black Usalia"
+   },
+   "rarity": 4,
+   "key": 1614,
+   "page": "JP/Character/161",
+   "page_rev": 67586,
+   "match": "translation"
+  },
+  "273": {
+   "en": {
+    "@authored": "Curriculum Leader"
+   },
+   "rarity": 4,
+   "key": 2734,
+   "page": "JP/Character/273",
+   "page_rev": 67697,
+   "match": "loose",
+   "note": "Japanese: older sister of the children's educational show; wiki: curriculum leader"
+  },
+  "239": {
+   "en": {
+    "@authored": "Gunpowder Addict"
+   },
+   "rarity": 4,
+   "key": 2394,
+   "page": "JP/Character/239",
+   "page_rev": 67663,
+   "match": "translation"
+  },
+  "20024": {
+   "en": {
+    "@authored": "Game Creator"
+   },
+   "rarity": 4,
+   "key": 200244,
+   "page": "JP/Character/20024",
+   "page_rev": 67814,
+   "match": "translation"
+  },
+  "88": {
+   "en": {
+    "@authored": "Shocking Pink"
+   },
+   "rarity": 4,
+   "key": 884,
+   "page": "JP/Character/88",
+   "page_rev": 68175,
+   "match": "translation"
+  },
+  "89": {
+   "en": {
+    "@authored": "Mustard Yellow"
+   },
+   "rarity": 4,
+   "key": 894,
+   "page": "JP/Character/89",
+   "page_rev": 67515,
+   "match": "translation"
+  },
+  "20026": {
+   "en": {
+    "@authored": "Otherworldly Weapon"
+   },
+   "rarity": 4,
+   "key": 200264,
+   "page": "JP/Character/20026",
+   "page_rev": 67816,
+   "match": "translation"
+  },
+  "66": {
+   "en": {
+    "@authored": "Fallen Angel Hunter"
+   },
+   "rarity": 4,
+   "key": 664,
+   "page": "JP/Character/66",
+   "page_rev": 68156,
+   "match": "translation"
+  },
+  "120": {
+   "en": {
+    "@authored": "Prestigious Pedigree"
+   },
+   "rarity": 4,
+   "key": 1204,
+   "page": "JP/Character/120",
+   "page_rev": 67545,
+   "match": "translation"
+  },
+  "228": {
+   "en": {
+    "@authored": "Otherworldly Vampire"
+   },
+   "rarity": 4,
+   "key": 2284,
+   "page": "JP/Character/228",
+   "page_rev": 67652,
+   "match": "translation"
+  },
+  "343": {
+   "en": {
+    "@authored": "Butler from Another World"
+   },
+   "rarity": 4,
+   "key": 3434,
+   "page": "JP/Character/343",
+   "page_rev": 69789,
+   "match": "translation"
+  },
+  "176": {
+   "en": {
+    "@authored": "New Challenger"
+   },
+   "rarity": 4,
+   "key": 1764,
+   "page": "JP/Character/176",
+   "page_rev": 67601,
+   "match": "translation"
+  },
+  "122": {
+   "en": {
+    "@authored": "Flame-Wielding Competitor"
+   },
+   "rarity": 4,
+   "key": 1224,
+   "page": "JP/Character/122",
+   "page_rev": 67547,
+   "match": "translation"
+  },
+  "279": {
+   "en": {
+    "@authored": "Deadpan Snarker of the Aesir"
+   },
+   "rarity": 4,
+   "key": 2794,
+   "page": "JP/Character/279",
+   "page_rev": 67703,
+   "match": "translation"
+  },
+  "48": {
+   "en": {
+    "@authored": "Blind Ninja"
+   },
+   "rarity": 4,
+   "key": 484,
+   "page": "JP/Character/48",
+   "page_rev": 67476,
+   "match": "translation"
+  },
+  "221": {
+   "en": {
+    "@authored": "Money-hungry Samurai"
+   },
+   "rarity": 4,
+   "key": 2214,
+   "page": "JP/Character/221",
+   "page_rev": 67645,
+   "match": "translation"
+  },
+  "73": {
+   "en": {
+    "@authored": "Otherworldly Unprinny"
+   },
+   "rarity": 4,
+   "key": 734,
+   "page": "JP/Character/73",
+   "page_rev": 67499,
+   "match": "translation"
+  },
+  "20085": {
+   "en": {
+    "@authored": "Ruler of Saint Dolce"
+   },
+   "rarity": 4,
+   "key": 200854,
+   "page": "JP/Character/20085",
+   "page_rev": 67875,
+   "match": "translation"
+  },
+  "163": {
+   "en": {
+    "@authored": "Otherworld's Liezerota"
+   },
+   "rarity": 4,
+   "key": 1634,
+   "page": "JP/Character/163",
+   "page_rev": 67588,
+   "match": "translation"
+  },
+  "281": {
+   "en": {
+    "@authored": "Mighty Tsundere"
+   },
+   "rarity": 4,
+   "key": 2814,
+   "page": "JP/Character/281",
+   "page_rev": 67705,
+   "match": "translation"
+  },
+  "20078": {
+   "en": {
+    "@authored": "Steadfast Retainer"
+   },
+   "rarity": 4,
+   "key": 200784,
+   "page": "JP/Character/20078",
+   "page_rev": 67868,
+   "match": "translation"
+  },
+  "20010": {
+   "en": {
+    "@authored": "Adell's Sister"
+   },
+   "rarity": 4,
+   "key": 200104,
+   "page": "JP/Character/20010",
+   "page_rev": 67800,
+   "match": "translation"
+  },
+  "334": {
+   "en": {
+    "@authored": "Former Queen of Distrust"
+   },
+   "rarity": 4,
+   "key": 3344,
+   "page": "JP/Character/334",
+   "page_rev": 69321,
+   "match": "translation"
+  },
+  "77": {
+   "en": {
+    "@authored": "Sardine Firework Creator"
+   },
+   "rarity": 4,
+   "key": 774,
+   "page": "JP/Character/77",
+   "page_rev": 67503,
+   "match": "translation"
+  },
+  "222": {
+   "en": {
+    "@authored": "Swords-weary Swordsman"
+   },
+   "rarity": 4,
+   "key": 2224,
+   "page": "JP/Character/222",
+   "page_rev": 67646,
+   "match": "translation"
+  },
+  "121": {
+   "en": {
+    "@authored": "Ice Princess"
+   },
+   "rarity": 4,
+   "key": 1214,
+   "page": "JP/Character/121",
+   "page_rev": 67546,
+   "match": "translation"
+  },
+  "107": {
+   "en": {
+    "@authored": "Overlord of The World"
+   },
+   "rarity": 4,
+   "key": 1074,
+   "page": "JP/Character/107",
+   "page_rev": 67532,
+   "match": "translation"
+  },
+  "20100": {
+   "en": {
+    "@authored": "ZMB9999 Member"
+   },
+   "rarity": 4,
+   "key": 201004,
+   "page": "JP/Character/20100",
+   "page_rev": 69838,
+   "match": "translation"
+  },
+  "147": {
+   "en": {
+    "@authored": "Black-Clad Kunoichi"
+   },
+   "rarity": 4,
+   "key": 1474,
+   "page": "JP/Character/147",
+   "page_rev": 68740,
+   "match": "translation"
+  },
+  "137": {
+   "en": {
+    "@authored": "Equipment Workshop Master"
+   },
+   "rarity": 4,
+   "key": 1374,
+   "page": "JP/Character/137",
+   "page_rev": 67562,
+   "match": "translation"
+  },
+  "310": {
+   "en": {
+    "@authored": "Thousand Tricks"
+   },
+   "rarity": 4,
+   "key": 3104,
+   "page": "JP/Character/310",
+   "page_rev": 68338,
+   "match": "translation"
+  },
+  "290": {
+   "en": {
+    "@authored": "Former Netherworld Idol"
+   },
+   "rarity": 4,
+   "key": 2904,
+   "page": "JP/Character/290",
+   "page_rev": 67714,
+   "match": "translation"
+  },
+  "276": {
+   "en": {
+    "@authored": "Precocious Genius Witch"
+   },
+   "rarity": 4,
+   "key": 2764,
+   "page": "JP/Character/276",
+   "page_rev": 67700,
+   "match": "translation"
+  },
+  "308": {
+   "en": {
+    "@authored": "Stifled Shadow"
+   },
+   "rarity": 4,
+   "key": 3084,
+   "page": "JP/Character/308",
+   "page_rev": 68298,
+   "match": "loose",
+   "note": "Japanese title is a two-character epithet; wiki rendering is loose"
+  },
+  "175": {
+   "en": {
+    "@authored": "Glasses Girl in Love"
+   },
+   "rarity": 4,
+   "key": 1754,
+   "page": "JP/Character/175",
+   "page_rev": 68769,
+   "match": "translation"
+  },
+  "59": {
+   "en": {
+    "@authored": "Magic Cutie"
+   },
+   "rarity": 4,
+   "key": 594,
+   "page": "JP/Character/59",
+   "page_rev": 67485,
+   "match": "translation"
+  },
+  "67": {
+   "en": {
+    "@authored": "Wild Fallen Angel"
+   },
+   "rarity": 4,
+   "key": 674,
+   "page": "JP/Character/67",
+   "page_rev": 68165,
+   "match": "translation"
+  },
+  "302": {
+   "en": {
+    "@authored": "Ping-Pong Fool"
+   },
+   "rarity": 4,
+   "key": 3024,
+   "page": "JP/Character/302",
+   "page_rev": 67726,
+   "match": "translation"
+  },
+  "95": {
+   "en": {
+    "@authored": "Legendary Witch"
+   },
+   "rarity": 4,
+   "key": 954,
+   "page": "JP/Character/95",
+   "page_rev": 67521,
+   "match": "translation"
+  },
+  "305": {
+   "en": {
+    "@authored": "Hatred Incarnate"
+   },
+   "rarity": 4,
+   "key": 3054,
+   "page": "JP/Character/305",
+   "page_rev": 68238,
+   "match": "translation"
+  },
+  "277": {
+   "en": {
+    "@authored": "Self-Proclaimed Mother of Metallia"
+   },
+   "rarity": 4,
+   "key": 2774,
+   "page": "JP/Character/277",
+   "page_rev": 67701,
+   "match": "translation"
+  },
+  "90": {
+   "en": {
+    "@authored": "Otherworldly Honor Student"
+   },
+   "rarity": 4,
+   "key": 904,
+   "page": "JP/Character/90",
+   "page_rev": 67516,
+   "match": "translation"
+  },
+  "72": {
+   "en": {
+    "@authored": "Seaside Shop Hostess"
+   },
+   "rarity": 4,
+   "key": 724,
+   "page": "JP/Character/72",
+   "page_rev": 67498,
+   "match": "translation"
+  },
+  "23": {
+   "en": {
+    "@authored": "Sophomore Student Leader"
+   },
+   "rarity": 4,
+   "key": 234,
+   "page": "JP/Character/23",
+   "page_rev": 67451,
+   "match": "translation"
+  },
+  "123": {
+   "en": {
+    "@authored": "Romantic Zombie"
+   },
+   "rarity": 4,
+   "key": 1234,
+   "page": "JP/Character/123",
+   "page_rev": 67548,
+   "match": "translation"
+  },
+  "118": {
+   "en": {
+    "@authored": "Rich King"
+   },
+   "rarity": 4,
+   "key": 1184,
+   "page": "JP/Character/118",
+   "page_rev": 67543,
+   "match": "translation"
+  },
+  "246": {
+   "en": {
+    "@authored": "White Skull"
+   },
+   "rarity": 4,
+   "key": 2464,
+   "page": "JP/Character/246",
+   "page_rev": 67670,
+   "match": "translation"
+  },
+  "20096": {
+   "en": {
+    "@authored": "Stray Cat with Mochi in Its Mouth"
+   },
+   "rarity": 4,
+   "key": 200964,
+   "page": "JP/Character/20096",
+   "page_rev": 69419,
+   "match": "translation"
+  },
+  "183": {
+   "en": {
+    "@authored": "Biniki Researcher?"
+   },
+   "rarity": 4,
+   "key": 1834,
+   "page": "JP/Character/183",
+   "page_rev": 67608,
+   "match": "translation"
+  },
+  "20049": {
+   "en": {
+    "@authored": "Chief of the Witch Association"
+   },
+   "rarity": 4,
+   "key": 200494,
+   "page": "JP/Character/20049",
+   "page_rev": 67839,
+   "match": "translation"
+  },
+  "340": {
+   "en": {
+    "@authored": "Seashore's Friend"
+   },
+   "rarity": 4,
+   "key": 3404,
+   "page": "JP/Character/340",
+   "page_rev": 69614,
+   "match": "translation"
+  },
+  "20023": {
+   "en": {
+    "@authored": "Game Boss"
+   },
+   "rarity": 4,
+   "key": 200234,
+   "page": "JP/Character/20023",
+   "page_rev": 67813,
+   "match": "translation"
+  },
+  "20072": {
+   "en": {
+    "@authored": "Secretary Prinny"
+   },
+   "rarity": 4,
+   "key": 200724,
+   "page": "JP/Character/20072",
+   "page_rev": 67862,
+   "match": "translation"
+  },
+  "224": {
+   "en": {
+    "@authored": "Wahei Netherworld Tycoon"
+   },
+   "rarity": 4,
+   "key": 2244,
+   "page": "JP/Character/224",
+   "page_rev": 67648,
+   "match": "translation"
+  },
+  "117": {
+   "en": {
+    "@authored": "Prism Red"
+   },
+   "rarity": 4,
+   "key": 1174,
+   "page": "JP/Character/117",
+   "page_rev": 67542,
+   "match": "adapted"
+  },
+  "20006": {
+   "en": {
+    "@authored": "Prinny x3"
+   },
+   "rarity": 3,
+   "key": 200063,
+   "page": "JP/Character/20006",
+   "page_rev": 67796,
+   "match": "translation"
+  },
+  "20060": {
+   "en": {
+    "@authored": "Exhibit Prinny"
+   },
+   "rarity": 4,
+   "key": 200604,
+   "page": "JP/Character/20060",
+   "page_rev": 67850,
+   "match": "translation"
+  },
+  "1010": {
+   "en": {
+    "@authored": "Scrub"
+   },
+   "rarity": 1,
+   "key": 10101,
+   "page": "JP/Character/1010",
+   "page_rev": 67737,
+   "match": "adapted"
+  },
+  "1004": {
+   "en": {
+    "@authored": "Scrub"
+   },
+   "rarity": 1,
+   "key": 10041,
+   "page": "JP/Character/1004",
+   "page_rev": 67731,
+   "match": "adapted"
+  },
+  "1007": {
+   "en": {
+    "@authored": "Scrub"
+   },
+   "rarity": 1,
+   "key": 10071,
+   "page": "JP/Character/1007",
+   "page_rev": 67734,
+   "match": "adapted"
+  },
+  "1006": {
+   "en": {
+    "@authored": "Scrub"
+   },
+   "rarity": 1,
+   "key": 10061,
+   "page": "JP/Character/1006",
+   "page_rev": 67733,
+   "match": "adapted"
+  },
+  "1008": {
+   "en": {
+    "@authored": "Scrub"
+   },
+   "rarity": 1,
+   "key": 10081,
+   "page": "JP/Character/1008",
+   "page_rev": 67735,
+   "match": "adapted"
+  },
+  "1005": {
+   "en": {
+    "@authored": "Scrub"
+   },
+   "rarity": 1,
+   "key": 10051,
+   "page": "JP/Character/1005",
+   "page_rev": 67732,
+   "match": "adapted"
+  },
+  "1009": {
+   "en": {
+    "@authored": "Scrub"
+   },
+   "rarity": 1,
+   "key": 10091,
+   "page": "JP/Character/1009",
+   "page_rev": 67736,
+   "match": "adapted"
+  },
+  "21002": {
+   "en": {
+    "@authored": "Laharl's Babysitter"
+   },
+   "rarity": 4,
+   "key": 210024,
+   "page": "JP/Character/21002",
+   "page_rev": 67885,
+   "match": "translation"
+  },
+  "74": {
+   "en": {
+    "@authored": "Netherworld Popular Girl"
+   },
+   "rarity": 4,
+   "key": 744,
+   "page": "JP/Character/74",
+   "page_rev": 67500,
+   "match": "translation"
+  },
+  "319": {
+   "en": {
+    "@authored": "Majimaji Student"
+   },
+   "rarity": 4,
+   "key": 3194,
+   "page": "JP/Character/319",
+   "page_rev": 69020,
+   "match": "translation"
+  },
+  "158": {
+   "en": {
+    "@authored": "Patchwork Witch"
+   },
+   "rarity": 4,
+   "key": 1584,
+   "page": "JP/Character/158",
+   "page_rev": 67583,
+   "match": "translation"
+  },
+  "20031": {
+   "en": {
+    "@authored": "Saint of Prayer"
+   },
+   "rarity": 4,
+   "key": 200314,
+   "page": "JP/Character/20031",
+   "page_rev": 67821,
+   "match": "translation"
+  },
+  "20032": {
+   "en": {
+    "@authored": "Legendary Fortune Teller"
+   },
+   "rarity": 4,
+   "key": 200324,
+   "page": "JP/Character/20032",
+   "page_rev": 67822,
+   "match": "translation"
+  },
+  "165": {
+   "en": {
+    "@authored": "Otherworldly Princess"
+   },
+   "rarity": 4,
+   "key": 1654,
+   "page": "JP/Character/165",
+   "page_rev": 67590,
+   "match": "translation"
+  },
+  "20101": {
+   "en": {
+    "@authored": "Pale-Faced Evil Cat Tribe"
+   },
+   "rarity": 4,
+   "key": 201014,
+   "page": "JP/Character/20101",
+   "page_rev": 69858,
+   "match": "translation"
+  },
+  "164": {
+   "en": {
+    "@authored": "Otherworldly Princess Overlord"
+   },
+   "rarity": 4,
+   "key": 1644,
+   "page": "JP/Character/164",
+   "page_rev": 67589,
+   "match": "translation"
+  },
+  "100": {
+   "en": {
+    "@authored": "Star of Disaster"
+   },
+   "rarity": 4,
+   "key": 1004,
+   "page": "JP/Character/100",
+   "page_rev": 67525,
+   "match": "translation"
+  },
+  "135": {
+   "en": {
+    "@authored": "Underlord"
+   },
+   "rarity": 4,
+   "key": 1354,
+   "page": "JP/Character/135",
+   "page_rev": 67560,
+   "match": "translation"
+  },
+  "341": {
+   "en": {
+    "@authored": "Nippon Netherworld Idol"
+   },
+   "rarity": 4,
+   "key": 3414,
+   "page": "JP/Character/341",
+   "page_rev": 69634,
+   "match": "translation"
+  },
+  "338": {
+   "en": {
+    "@authored": "Military-Style Idol?"
+   },
+   "rarity": 4,
+   "key": 3384,
+   "page": "JP/Character/338",
+   "page_rev": 69594,
+   "match": "translation"
+  },
+  "20077": {
+   "en": {
+    "@authored": "Living Weapon"
+   },
+   "rarity": 4,
+   "key": 200774,
+   "page": "JP/Character/20077",
+   "page_rev": 69817,
+   "match": "translation"
+  },
+  "166": {
+   "en": {
+    "@authored": "Otherworldly Summoner"
+   },
+   "rarity": 4,
+   "key": 1664,
+   "page": "JP/Character/166",
+   "page_rev": 67591,
+   "match": "translation"
+  },
+  "20087": {
+   "en": {
+    "@authored": "Hot Springs Enthusiast Giant"
+   },
+   "rarity": 4,
+   "key": 200874,
+   "page": "JP/Character/20087",
+   "page_rev": 67877,
+   "match": "translation"
+  },
+  "111": {
+   "en": {
+    "@authored": "Girls Manga Protagonist"
+   },
+   "rarity": 4,
+   "key": 1114,
+   "page": "JP/Character/111",
+   "page_rev": 67536,
+   "match": "translation"
+  },
+  "20009": {
+   "en": {
+    "@authored": "Adell's Brother"
+   },
+   "rarity": 4,
+   "key": 200094,
+   "page": "JP/Character/20009",
+   "page_rev": 67799,
+   "match": "translation"
+  },
+  "99": {
+   "en": {
+    "@authored": "Saint's Guardian"
+   },
+   "rarity": 4,
+   "key": 994,
+   "page": "JP/Character/99",
+   "page_rev": 67524,
+   "match": "translation"
+  },
+  "138": {
+   "en": {
+    "@authored": "Innocent Tamer"
+   },
+   "rarity": 4,
+   "key": 1384,
+   "page": "JP/Character/138",
+   "page_rev": 67563,
+   "match": "translation"
+  },
+  "20037": {
+   "en": {
+    "@authored": "Gutsy Pervy Frog"
+   },
+   "rarity": 4,
+   "key": 200374,
+   "page": "JP/Character/20037",
+   "page_rev": 67827,
+   "match": "translation"
+  },
+  "20011": {
+   "en": {
+    "@authored": "Boy-Turned-Frog"
+   },
+   "rarity": 4,
+   "key": 200114,
+   "page": "JP/Character/20011",
+   "page_rev": 67801,
+   "match": "translation"
+  },
+  "307": {
+   "en": {
+    "@authored": "Spirited Solo Hunter"
+   },
+   "rarity": 4,
+   "key": 3074,
+   "page": "JP/Character/307",
+   "page_rev": 68278,
+   "match": "translation"
+  },
+  "65": {
+   "en": {
+    "@authored": "Onigiri Glutton Girl"
+   },
+   "rarity": 4,
+   "key": 654,
+   "page": "JP/Character/65",
+   "page_rev": 68148,
+   "match": "translation"
+  },
+  "196": {
+   "en": {
+    "@authored": "Mysterious Girl"
+   },
+   "rarity": 4,
+   "key": 1964,
+   "page": "JP/Character/196",
+   "page_rev": 69525,
+   "match": "translation"
+  },
+  "20039": {
+   "en": {
+    "@authored": "Performing Lady"
+   },
+   "rarity": 4,
+   "key": 200394,
+   "page": "JP/Character/20039",
+   "page_rev": 67829,
+   "match": "translation"
+  },
+  "64": {
+   "en": {
+    "@authored": "Beautiful Archangel"
+   },
+   "rarity": 4,
+   "key": 644,
+   "page": "JP/Character/64",
+   "page_rev": 67490,
+   "match": "translation"
+  },
+  "275": {
+   "en": {
+    "@authored": "56th Heresy Inquisitor"
+   },
+   "rarity": 4,
+   "key": 2754,
+   "page": "JP/Character/275",
+   "page_rev": 68921,
+   "match": "translation"
+  },
+  "162": {
+   "en": {
+    "@authored": "Otherworldly White Usalia"
+   },
+   "rarity": 4,
+   "key": 1624,
+   "page": "JP/Character/162",
+   "page_rev": 67587,
+   "match": "translation"
+  },
+  "136": {
+   "en": {
+    "@authored": "Resort Caretaker"
+   },
+   "rarity": 4,
+   "key": 1364,
+   "page": "JP/Character/136",
+   "page_rev": 67561,
+   "match": "loose",
+   "note": "Japanese: lady of the storage place; wiki: caretaker of the resort"
+  },
+  "167": {
+   "en": {
+    "@authored": "Charming Thief Girl"
+   },
+   "rarity": 4,
+   "key": 1674,
+   "page": "JP/Character/167",
+   "page_rev": 67592,
+   "match": "translation"
+  },
+  "240": {
+   "en": {
+    "@authored": "Cowardly Narcissist"
+   },
+   "rarity": 4,
+   "key": 2404,
+   "page": "JP/Character/240",
+   "page_rev": 69697,
+   "match": "translation"
+  },
+  "20092": {
+   "en": {
+    "@authored": "Gero Haunt Springs Manager"
+   },
+   "rarity": 4,
+   "key": 200924,
+   "page": "JP/Character/20092",
+   "page_rev": 67882,
+   "match": "translation"
+  },
+  "47": {
+   "en": {
+    "@authored": "Kunoichi"
+   },
+   "rarity": 4,
+   "key": 474,
+   "page": "JP/Character/47",
+   "page_rev": 67475,
+   "match": "translation"
+  },
+  "94": {
+   "en": {
+    "@authored": "Indomitable Zombie"
+   },
+   "rarity": 4,
+   "key": 944,
+   "page": "JP/Character/94",
+   "page_rev": 67520,
+   "match": "translation"
+  },
+  "106": {
+   "en": {
+    "@authored": "Love Dreaming Heroine"
+   },
+   "rarity": 4,
+   "key": 1064,
+   "page": "JP/Character/106",
+   "page_rev": 67531,
+   "match": "translation"
+  },
+  "55": {
+   "en": {
+    "@authored": "Yuletide Mage"
+   },
+   "rarity": 4,
+   "key": 554,
+   "page": "JP/Character/55",
+   "page_rev": 67481,
+   "match": "adapted"
+  }
+ },
+ "title_withheld": {
+  "20048": {
+   "wiki_sha256": "9a6ffd0bf317be4f4e331bcf41321b863cb51678c080addc37118afbae607386",
+   "reason": "wiki title is the creature name (\"Manania\"), not a translation of the Japanese descriptor (magical creature)",
+   "key": 200484
+  },
+  "46": {
+   "wiki_sha256": "0c93e6e979506dfb68a219a83db4302562e25a386673339929681ce362d36c09",
+   "reason": "wiki title for this rarity (\"Mysterious Chef\") is not a translation of the Japanese title (a home-economics-teacher pun); the wiki row for rarity 5 reads closer, not used",
+   "key": 464
+  },
+  "311": {
+   "wiki_sha256": "3f03b96f365c498ab4e551b4271dd3b2233e3c5f521a211b3f05a7ae3c4a279e",
+   "reason": "wiki title does not translate the Japanese title (worst of the worst)",
+   "key": 3114
+  }
+ },
+ "descriptions": {
+  "139": {
+   "sha256": "9ebd00bcb773a0411d4dcbe4917f7d3c81ac65e82653b771de9beb6928c407aa",
+   "chars": 183,
+   "page": "JP/Character/139",
+   "page_rev": 67564,
+   "section": "introduction paragraph under the infobox (Template:JP/Character/139/Description, which transcludes Template:Enum/JP/Bios key 139)",
+   "match": "overlap"
+  },
+  "232": {
+   "sha256": "91d267037fb695ebc83b29b869edb1dd0df682c4a1d315f2ce88e79ed3015dc6",
+   "chars": 165,
+   "page": "JP/Character/232",
+   "page_rev": 67656,
+   "section": "introduction paragraph under the infobox (Template:JP/Character/232/Description, which transcludes Template:Enum/JP/Bios key 232)",
+   "match": "overlap"
+  },
+  "194": {
+   "sha256": "c722835d2531925340586f38ae8326a5d1617af58acda331a8b84f50c7a4fe01",
+   "chars": 129,
+   "page": "JP/Character/194",
+   "page_rev": 69514,
+   "section": "introduction paragraph under the infobox (Template:JP/Character/194/Description, which transcludes Template:Enum/JP/Bios key 194)",
+   "match": "overlap"
+  },
+  "129": {
+   "sha256": "6bb0b8a0cd2ef7b6a59effc3e8ea6ab8e7ef86673efa885de718b92dfbda7ec3",
+   "chars": 180,
+   "page": "JP/Character/129",
+   "page_rev": 67554,
+   "section": "introduction paragraph under the infobox (Template:JP/Character/129/Description, which transcludes Template:Enum/JP/Bios key 129)",
+   "match": "overlap"
+  },
+  "225": {
+   "sha256": "5497d4c31ba24f0bf8d26d081a0880116cf5bed566c602dc2b1702e292120c65",
+   "chars": 158,
+   "page": "JP/Character/225",
+   "page_rev": 67649,
+   "section": "introduction paragraph under the infobox (Template:JP/Character/225/Description, which transcludes Template:Enum/JP/Bios key 225)",
+   "match": "other-card",
+   "note": "the English shares only that she is Fuji's daughter; the Japanese shown is the destructive-power card"
+  },
+  "337": {
+   "sha256": "fd3eb1af341150b8b6d5c038281b4efcd1604313ec8627c48bf02cabf119ae55",
+   "chars": 152,
+   "page": "JP/Character/337",
+   "page_rev": 69361,
+   "section": "introduction paragraph under the infobox (Template:JP/Character/337/Description, which transcludes Template:Enum/JP/Bios key 337)",
+   "match": "overlap"
+  },
+  "218": {
+   "sha256": "51fca86b65ad2d87d16cd91bd84905d1b7c003c244d401b8017801453a7d1c73",
+   "chars": 177,
+   "page": "JP/Character/218",
+   "page_rev": 67642,
+   "section": "introduction paragraph under the infobox (Template:JP/Character/218/Description, which transcludes Template:Enum/JP/Bios key 218)",
+   "match": "overlap"
+  },
+  "173": {
+   "sha256": "e08edc2be1f44fdd87e6d5418da8a8a2f3234e2ea6a54510fe8a414a25d07280",
+   "chars": 138,
+   "page": "JP/Character/173",
+   "page_rev": 68756,
+   "section": "introduction paragraph under the infobox (Template:JP/Character/173/Description, which transcludes Template:Enum/JP/Bios key 173)",
+   "match": "overlap"
+  },
+  "20054": {
+   "sha256": "d45696ed745d8c1cf9070d61bab323f4c8f5fe7ab94d2f4920838b863532d7ad",
+   "chars": 195,
+   "page": "JP/Character/20054",
+   "page_rev": 69377,
+   "section": "introduction paragraph under the infobox (Template:JP/Character/20054/Description, which transcludes Template:Enum/JP/Bios key 20054)",
+   "match": "overlap"
+  },
+  "63": {
+   "sha256": "8cc5be6a9df3b67f934e9167e79ae35e20595417cbc9327d20d3beba577b6099",
+   "chars": 152,
+   "page": "JP/Character/63",
+   "page_rev": 67489,
+   "section": "introduction paragraph under the infobox (Template:JP/Character/63/Description, which transcludes Template:Enum/JP/Bios key 63)",
+   "match": "other-card",
+   "note": "the English describes another card (cheerleader of the sports festival, boys uniform); the Japanese shown is the principal-and-brawler card",
+   "global_description": {
+    "page": "Character/63",
+    "template": "Template:Character/63/Description",
+    "template_rev": 12476,
+    "template_user": "Arctia92",
+    "template_ts": "2021-04-13T13:22:19Z",
+    "sha256": "8cc5be6a9df3b67f934e9167e79ae35e20595417cbc9327d20d3beba577b6099"
+   }
+  },
+  "15": {
+   "sha256": "6d58f03e38b942cea68852a927a1032e012fb99b74d4e995c0ffe0b29c96ac04",
+   "chars": 127,
+   "page": "JP/Character/15",
+   "page_rev": 67443,
+   "section": "introduction paragraph under the infobox (Template:JP/Character/15/Description, which transcludes Template:Enum/JP/Bios key 15)",
+   "match": "overlap",
+   "global_description": {
+    "page": "Character/15",
+    "template": "Template:Character/15/Description",
+    "template_rev": 11650,
+    "template_user": "Arctia92",
+    "template_ts": "2021-04-13T12:26:16Z",
+    "sha256": "02895ad4639c9a9b19234e05238effd6bf02573bce0c3e070453863785e5a6b9"
+   }
+  },
+  "20033": {
+   "sha256": "1792c75acf74ab87197a797ed349a374f32407db896f61b5adb2a64e3d1c549b",
+   "chars": 108,
+   "page": "JP/Character/20033",
+   "page_rev": 67823,
+   "section": "introduction paragraph under the infobox (Template:JP/Character/20033/Description, which transcludes Template:Enum/JP/Bios key 20033)",
+   "match": "overlap"
+  },
+  "116": {
+   "sha256": "d8b9dc67a3dd8bc9f06d20b4e1501de9123a9c6ae979ea3816c71f736efec069",
+   "chars": 138,
+   "page": "JP/Character/116",
+   "page_rev": 67541,
+   "section": "introduction paragraph under the infobox (Template:JP/Character/116/Description, which transcludes Template:Enum/JP/Bios key 116)",
+   "match": "overlap"
+  },
+  "161": {
+   "sha256": "eb659221a69d704346cd52c79828897e1aa283df1b41afb5ea580f8fdb48205c",
+   "chars": 141,
+   "page": "JP/Character/161",
+   "page_rev": 67586,
+   "section": "introduction paragraph under the infobox (Template:JP/Character/161/Description, which transcludes Template:Enum/JP/Bios key 161)",
+   "match": "overlap",
+   "note": "a translator note after the profile (\"t/l note\") was removed"
+  },
+  "273": {
+   "sha256": "15204a20261fa46851e4723054c5bd0547478fb729486a709e7ff99e93e8291b",
+   "chars": 219,
+   "page": "JP/Character/273",
+   "page_rev": 67697,
+   "section": "introduction paragraph under the infobox (Template:JP/Character/273/Description, which transcludes Template:Enum/JP/Bios key 273)",
+   "match": "overlap"
+  },
+  "239": {
+   "sha256": "919c8770ffb52ec468e05325108358d02086cc04d729381de2a4e486f0fa1fb9",
+   "chars": 199,
+   "page": "JP/Character/239",
+   "page_rev": 67663,
+   "section": "introduction paragraph under the infobox (Template:JP/Character/239/Description, which transcludes Template:Enum/JP/Bios key 239)",
+   "match": "overlap"
+  },
+  "20024": {
+   "sha256": "d99521a766be1e426030b9c161a268380bc0a404f244ce2610aa3e6517ea49a2",
+   "chars": 148,
+   "page": "JP/Character/20024",
+   "page_rev": 67814,
+   "section": "introduction paragraph under the infobox (Template:JP/Character/20024/Description, which transcludes Template:Enum/JP/Bios key 20024)",
+   "match": "overlap",
+   "global_description": {
+    "page": "Character/20024",
+    "template": "Template:Character/20024/Description",
+    "template_rev": 47405,
+    "template_user": "ArctiaBot",
+    "template_ts": "2021-09-18T15:46:50Z",
+    "sha256": "c45db2922b79c90a1e81e744f40c90a12bb67242068b66aeff7afbdb480e6e26"
+   }
+  },
+  "88": {
+   "sha256": "d992223667c7defa74e30fd39802fcdbb6913e715d560a709b0e14b374db12e9",
+   "chars": 129,
+   "page": "JP/Character/88",
+   "page_rev": 68175,
+   "section": "introduction paragraph under the infobox (Template:JP/Character/88/Description, which transcludes Template:Enum/JP/Bios key 88)",
+   "match": "overlap"
+  },
+  "89": {
+   "sha256": "a2ba56af084f3c57e28f3540bcd3b9998c4eefd30965746d19614b54285d57c8",
+   "chars": 157,
+   "page": "JP/Character/89",
+   "page_rev": 67515,
+   "section": "introduction paragraph under the infobox (Template:JP/Character/89/Description, which transcludes Template:Enum/JP/Bios key 89)",
+   "match": "overlap"
+  },
+  "20026": {
+   "sha256": "ea182b453f99d7df5b382963599d581022b0bc6e7e17e26e964419b50d530e56",
+   "chars": 134,
+   "page": "JP/Character/20026",
+   "page_rev": 67816,
+   "section": "introduction paragraph under the infobox (Template:JP/Character/20026/Description, which transcludes Template:Enum/JP/Bios key 20026)",
+   "match": "no-jp-profile"
+  },
+  "66": {
+   "sha256": "f3e0dd42c24ee16d63db6141df57a90021384c96b66b2147eed07f8a4bd65adb",
+   "chars": 93,
+   "page": "JP/Character/66",
+   "page_rev": 68156,
+   "section": "introduction paragraph under the infobox (Template:JP/Character/66/Description, which transcludes Template:Enum/JP/Bios key 66)",
+   "match": "overlap"
+  },
+  "120": {
+   "sha256": "ed43c54ee88aca5a7879eb9c9a58e6b904af39ed5fd320c8272998fcda6df130",
+   "chars": 182,
+   "page": "JP/Character/120",
+   "page_rev": 67545,
+   "section": "introduction paragraph under the infobox (Template:JP/Character/120/Description, which transcludes Template:Enum/JP/Bios key 120)",
+   "match": "overlap"
+  },
+  "228": {
+   "sha256": "31060c283038c6e725ec8f4aa2dd6706eddab11a329069336d4add39ca8e0aa2",
+   "chars": 164,
+   "page": "JP/Character/228",
+   "page_rev": 67652,
+   "section": "introduction paragraph under the infobox (Template:JP/Character/228/Description, which transcludes Template:Enum/JP/Bios key 228)",
+   "match": "overlap"
+  },
+  "343": {
+   "sha256": "bc329abdf20615aefc051f5e4ebdba73f3c044f3cf399ea9461984833c7a53ac",
+   "chars": 148,
+   "page": "JP/Character/343",
+   "page_rev": 69789,
+   "section": "introduction paragraph under the infobox (Template:JP/Character/343/Description, which transcludes Template:Enum/JP/Bios key 343)",
+   "match": "overlap"
+  },
+  "176": {
+   "sha256": "cb927c20989222f6585903febf582fa0806047d8380cf2538bb35a2de373a112",
+   "chars": 136,
+   "page": "JP/Character/176",
+   "page_rev": 67601,
+   "section": "introduction paragraph under the infobox (Template:JP/Character/176/Description, which transcludes Template:Enum/JP/Bios key 176)",
+   "match": "overlap"
+  },
+  "122": {
+   "sha256": "795e6974c6cdfcc5d7e05b8a66ad78058c4ecc7f5b2a63f4af59627a2007da7a",
+   "chars": 134,
+   "page": "JP/Character/122",
+   "page_rev": 67547,
+   "section": "introduction paragraph under the infobox (Template:JP/Character/122/Description, which transcludes Template:Enum/JP/Bios key 122)",
+   "match": "overlap"
+  },
+  "279": {
+   "sha256": "beb38000eaa3efb2d2804704ec54bcc9d8568de612804780b9125c717f889c47",
+   "chars": 198,
+   "page": "JP/Character/279",
+   "page_rev": 67703,
+   "section": "introduction paragraph under the infobox (Template:JP/Character/279/Description, which transcludes Template:Enum/JP/Bios key 279)",
+   "match": "overlap"
+  },
+  "48": {
+   "sha256": "05f18f214020697c1cbad267919269223f03efe53c34fb3a699880e24633978f",
+   "chars": 100,
+   "page": "JP/Character/48",
+   "page_rev": 67476,
+   "section": "introduction paragraph under the infobox (Template:JP/Character/48/Description, which transcludes Template:Enum/JP/Bios key 48)",
+   "match": "other-card",
+   "note": "the English describes another card (rebuilding Snow Melody Village); the Japanese shown is the blind-ninja card",
+   "global_description": {
+    "page": "Character/48",
+    "template": "Template:Character/48/Description",
+    "template_rev": 12333,
+    "template_user": "Arctia92",
+    "template_ts": "2021-04-13T13:12:28Z",
+    "sha256": "c9ec4a31933881b4f270db3bc458146352f80580619257b866554cd09cc13f42"
+   }
+  },
+  "221": {
+   "sha256": "87f5418bc7ed5a384d6d9aad92226e33f7c2cfe8d21978bfb1c693309b82364e",
+   "chars": 253,
+   "page": "JP/Character/221",
+   "page_rev": 67645,
+   "section": "introduction paragraph under the infobox (Template:JP/Character/221/Description, which transcludes Template:Enum/JP/Bios key 221)",
+   "match": "overlap"
+  },
+  "73": {
+   "sha256": "59898d4478ffd543cfc630ebeea9d259388241d670fea464b889b00dd651e569",
+   "chars": 134,
+   "page": "JP/Character/73",
+   "page_rev": 67499,
+   "section": "introduction paragraph under the infobox (Template:JP/Character/73/Description, which transcludes Template:Enum/JP/Bios key 73)",
+   "match": "overlap",
+   "global_description": {
+    "page": "Character/73",
+    "template": "Template:Character/73/Description",
+    "template_rev": 49343,
+    "template_user": "ArctiaBot",
+    "template_ts": "2021-09-30T18:12:39Z",
+    "sha256": "0a1ed3254cd3f12b71171a1c395272b2f34451f84cf03fb3508c5124c08db187"
+   }
+  },
+  "20085": {
+   "sha256": "15e75b66df4b6e25cfe956dbe90fe04b8d4219b5ccf92d005f95c3fcc018a6c4",
+   "chars": 179,
+   "page": "JP/Character/20085",
+   "page_rev": 67875,
+   "section": "introduction paragraph under the infobox (Template:JP/Character/20085/Description, which transcludes Template:Enum/JP/Bios key 20085)",
+   "match": "overlap"
+  },
+  "163": {
+   "sha256": "bd98c480a48f8a04e7ef8a5cca9ede0cccfa41436827d3b3dc45bfb4a72e2a3b",
+   "chars": 187,
+   "page": "JP/Character/163",
+   "page_rev": 67588,
+   "section": "introduction paragraph under the infobox (Template:JP/Character/163/Description, which transcludes Template:Enum/JP/Bios key 163)",
+   "match": "no-jp-profile"
+  },
+  "281": {
+   "sha256": "b7db2335c5365b72aea523d34ba63ef60fbafed636868fccb9dda01f7a0a9bd3",
+   "chars": 217,
+   "page": "JP/Character/281",
+   "page_rev": 67705,
+   "section": "introduction paragraph under the infobox (Template:JP/Character/281/Description, which transcludes Template:Enum/JP/Bios key 281)",
+   "match": "no-jp-profile"
+  },
+  "20078": {
+   "sha256": "6ba29ceaec7f9611c2a2ca79475de9d08142de24448571c2b0be3052d99680fe",
+   "chars": 182,
+   "page": "JP/Character/20078",
+   "page_rev": 67868,
+   "section": "introduction paragraph under the infobox (Template:JP/Character/20078/Description, which transcludes Template:Enum/JP/Bios key 20078)",
+   "match": "overlap"
+  },
+  "20010": {
+   "sha256": "2588ee6bbafa1e7e00fdd96477d3b991f4f4241544fe5a591db383b88d837283",
+   "chars": 129,
+   "page": "JP/Character/20010",
+   "page_rev": 67800,
+   "section": "introduction paragraph under the infobox (Template:JP/Character/20010/Description, which transcludes Template:Enum/JP/Bios key 20010)",
+   "match": "overlap",
+   "global_description": {
+    "page": "Character/20010",
+    "template": "Template:Character/20010/Description",
+    "template_rev": 13292,
+    "template_user": "Arctia92",
+    "template_ts": "2021-04-13T14:13:07Z",
+    "sha256": "eed72e57ef83fd1044b52b7115e863eef4314730caeb1142b5b93f8aec6f2124"
+   }
+  },
+  "334": {
+   "sha256": "4411a7181734cf8ed4b28b28db91dab9119c2e7b0b6269a4305e70c55d1f78ef",
+   "chars": 166,
+   "page": "JP/Character/334",
+   "page_rev": 69321,
+   "section": "introduction paragraph under the infobox (Template:JP/Character/334/Description, which transcludes Template:Enum/JP/Bios key 334)",
+   "match": "overlap"
+  },
+  "77": {
+   "sha256": "b2b11e4b8daa8710e724e8fb1e1798917b1a944407313ec07900889766541798",
+   "chars": 184,
+   "page": "JP/Character/77",
+   "page_rev": 67503,
+   "section": "introduction paragraph under the infobox (Template:JP/Character/77/Description, which transcludes Template:Enum/JP/Bios key 77)",
+   "match": "other-card",
+   "note": "the English describes another card (fireworks artist, yukata); the Japanese shown is the sardine-firework research card"
+  },
+  "222": {
+   "sha256": "1a9300f35d9ce8110e7289410216ee19c3850ef506d4d666e2494deb53722e0b",
+   "chars": 209,
+   "page": "JP/Character/222",
+   "page_rev": 67646,
+   "section": "introduction paragraph under the infobox (Template:JP/Character/222/Description, which transcludes Template:Enum/JP/Bios key 222)",
+   "match": "overlap"
+  },
+  "20048": {
+   "sha256": "b4329c42c223f21a3c6b2ae0b94d2562adbcea848f693763a27fdee517a7a6c2",
+   "chars": 123,
+   "page": "JP/Character/20048",
+   "page_rev": 67838,
+   "section": "introduction paragraph under the infobox (Template:JP/Character/20048/Description, which transcludes Template:Enum/JP/Bios key 20048)",
+   "match": "overlap"
+  },
+  "121": {
+   "sha256": "b4da4587585cf0d919e044ceaa2640c768995b1e8631c2f53e2853807e880efc",
+   "chars": 137,
+   "page": "JP/Character/121",
+   "page_rev": 67546,
+   "section": "introduction paragraph under the infobox (Template:JP/Character/121/Description, which transcludes Template:Enum/JP/Bios key 121)",
+   "match": "overlap"
+  },
+  "107": {
+   "sha256": "7604694ba4fa6e0936a25fa00d63ec53fd78caec5b19cf846e7f9e8575a9f8cb",
+   "chars": 223,
+   "page": "JP/Character/107",
+   "page_rev": 67532,
+   "section": "introduction paragraph under the infobox (Template:JP/Character/107/Description, which transcludes Template:Enum/JP/Bios key 107)",
+   "match": "overlap"
+  },
+  "20100": {
+   "sha256": "a3825ece130023ce83c55019fa04c089fa5e1c5ac90474afb239a6ff074d9edb",
+   "chars": 202,
+   "page": "JP/Character/20100",
+   "page_rev": 69838,
+   "section": "introduction paragraph under the infobox (Template:JP/Character/20100/Description, which transcludes Template:Enum/JP/Bios key 20100)",
+   "match": "overlap"
+  },
+  "147": {
+   "sha256": "c51c9dac566f1dc1a825776397f2b39adec4acfe380d21ac9c9052f98753cf11",
+   "chars": 122,
+   "page": "JP/Character/147",
+   "page_rev": 68740,
+   "section": "introduction paragraph under the infobox (Template:JP/Character/147/Description, which transcludes Template:Enum/JP/Bios key 147)",
+   "match": "overlap"
+  },
+  "137": {
+   "sha256": "ac6f0ff3ee4817c95e57b4b9871c7b043f60a595cba3501bb0c5fd0baaecf10f",
+   "chars": 151,
+   "page": "JP/Character/137",
+   "page_rev": 67562,
+   "section": "introduction paragraph under the infobox (Template:JP/Character/137/Description, which transcludes Template:Enum/JP/Bios key 137)",
+   "match": "overlap"
+  },
+  "310": {
+   "sha256": "42ad5a93b39f637a360012acbd055b34e4fffaf437611e4025448435dd004142",
+   "chars": 276,
+   "page": "JP/Character/310",
+   "page_rev": 68338,
+   "section": "introduction paragraph under the infobox (Template:JP/Character/310/Description, which transcludes Template:Enum/JP/Bios key 310)",
+   "match": "overlap"
+  },
+  "290": {
+   "sha256": "2297f0d6edae7e6b2601b7281ecde18d317dfad1b16cbd2103696b1962a33a2a",
+   "chars": 225,
+   "page": "JP/Character/290",
+   "page_rev": 67714,
+   "section": "introduction paragraph under the infobox (Template:JP/Character/290/Description, which transcludes Template:Enum/JP/Bios key 290)",
+   "match": "overlap"
+  },
+  "276": {
+   "sha256": "9e3cc1bf353596609ff463d09983c504cc114c5a510d4197f337a5b5884c65b6",
+   "chars": 192,
+   "page": "JP/Character/276",
+   "page_rev": 67700,
+   "section": "introduction paragraph under the infobox (Template:JP/Character/276/Description, which transcludes Template:Enum/JP/Bios key 276)",
+   "match": "no-jp-profile"
+  },
+  "308": {
+   "sha256": "da1591211e8278073f2e80ee1e4656a893ac95cf4d06db9aeb382511157e3420",
+   "chars": 206,
+   "page": "JP/Character/308",
+   "page_rev": 68298,
+   "section": "introduction paragraph under the infobox (Template:JP/Character/308/Description, which transcludes Template:Enum/JP/Bios key 308)",
+   "match": "overlap"
+  },
+  "175": {
+   "sha256": "cfa46c3fdd6265ab4be9c3fdb65cc7775a8aaf2215375c193caee2ab9d4682f7",
+   "chars": 121,
+   "page": "JP/Character/175",
+   "page_rev": 68769,
+   "section": "introduction paragraph under the infobox (Template:JP/Character/175/Description, which transcludes Template:Enum/JP/Bios key 175)",
+   "match": "overlap"
+  },
+  "59": {
+   "sha256": "ad8eecb222c0eabe4edc779b6e9c76641d95cc1c8593208c3babdc2a65a93422",
+   "chars": 129,
+   "page": "JP/Character/59",
+   "page_rev": 67485,
+   "section": "introduction paragraph under the infobox (Template:JP/Character/59/Description, which transcludes Template:Enum/JP/Bios key 59)",
+   "match": "overlap",
+   "global_description": {
+    "page": "Character/59",
+    "template": "Template:Character/59/Description",
+    "template_rev": 12432,
+    "template_user": "Arctia92",
+    "template_ts": "2021-04-13T13:19:46Z",
+    "sha256": "60fab6a37d8e93352107fc72fe6713736dc48c7de7732d94237beac67896afee"
+   }
+  },
+  "67": {
+   "sha256": "7b4ff93b7105c7a042cde4d5ddfc4aeac209bf2598687aa12ce31301244397bd",
+   "chars": 165,
+   "page": "JP/Character/67",
+   "page_rev": 68165,
+   "section": "introduction paragraph under the infobox (Template:JP/Character/67/Description, which transcludes Template:Enum/JP/Bios key 67)",
+   "match": "overlap"
+  },
+  "302": {
+   "sha256": "958176f1401378c6590b908dadd8e9b8f75a974bd0838cb91ab03be3ab5cccb3",
+   "chars": 230,
+   "page": "JP/Character/302",
+   "page_rev": 67726,
+   "section": "introduction paragraph under the infobox (Template:JP/Character/302/Description, which transcludes Template:Enum/JP/Bios key 302)",
+   "match": "overlap"
+  },
+  "95": {
+   "sha256": "bfbb2b4e373cc405a0310a0edada330a977ef9f631f91e2ed9f39a57d98ea13b",
+   "chars": 144,
+   "page": "JP/Character/95",
+   "page_rev": 67521,
+   "section": "introduction paragraph under the infobox (Template:JP/Character/95/Description, which transcludes Template:Enum/JP/Bios key 95)",
+   "match": "other-card",
+   "note": "the English describes the other card of this character (principal who transforms with the wand); the Japanese shown is card 1046",
+   "global_description": {
+    "page": "Character/95",
+    "template": "Template:Character/95/Description",
+    "template_rev": 48750,
+    "template_user": "ArctiaBot",
+    "template_ts": "2021-09-20T16:40:57Z",
+    "sha256": "91631ff08e91610f5ec506f9b655b72cdb40507b62fea05660386b0660b2bb7e"
+   }
+  },
+  "305": {
+   "sha256": "3eebed935d185e0caeebce66e83c758f1ab99d9697e4dfab6f4d68afdf16ff7c",
+   "chars": 135,
+   "page": "JP/Character/305",
+   "page_rev": 68238,
+   "section": "introduction paragraph under the infobox (Template:JP/Character/305/Description, which transcludes Template:Enum/JP/Bios key 305)",
+   "match": "overlap"
+  },
+  "277": {
+   "sha256": "3b5e2f5aec57d8c3532294352ad53c94cd37791e0da67dde587336067cd12cb6",
+   "chars": 197,
+   "page": "JP/Character/277",
+   "page_rev": 67701,
+   "section": "introduction paragraph under the infobox (Template:JP/Character/277/Description, which transcludes Template:Enum/JP/Bios key 277)",
+   "match": "overlap"
+  },
+  "90": {
+   "sha256": "a8e929f37eb6d11bc874820ae49819340905ad880cdb62658cadbfc449ac430e",
+   "chars": 171,
+   "page": "JP/Character/90",
+   "page_rev": 67516,
+   "section": "introduction paragraph under the infobox (Template:JP/Character/90/Description, which transcludes Template:Enum/JP/Bios key 90)",
+   "match": "overlap"
+  },
+  "72": {
+   "sha256": "fd4dfbcb9420303bad60887a404f1b3122f588c56b716686acc7de1fa85849da",
+   "chars": 141,
+   "page": "JP/Character/72",
+   "page_rev": 67498,
+   "section": "introduction paragraph under the infobox (Template:JP/Character/72/Description, which transcludes Template:Enum/JP/Bios key 72)",
+   "match": "other-card",
+   "note": "the English describes another card (popular beach shop, loves money); the Japanese shown is the treasure-hunt shop card"
+  },
+  "23": {
+   "sha256": "19b6de294db7c1fc14b84005dcda768094648cbe1bb7921f1d5662b614f14894",
+   "chars": 158,
+   "page": "JP/Character/23",
+   "page_rev": 67451,
+   "section": "introduction paragraph under the infobox (Template:JP/Character/23/Description, which transcludes Template:Enum/JP/Bios key 23)",
+   "match": "other-card",
+   "note": "the English describes another card (sophomore class leader); the Japanese shown is the pavilion-manager card",
+   "global_description": {
+    "page": "Character/23",
+    "template": "Template:Character/23/Description",
+    "template_rev": 11738,
+    "template_user": "Arctia92",
+    "template_ts": "2021-04-13T12:31:30Z",
+    "sha256": "1e00798007a168168d0a3db9f5d24c50e7106a0e1770874802ca229e11c25c1f"
+   }
+  },
+  "123": {
+   "sha256": "f54c7aebb061cb60b30854b9230fc5222423ca44cd74f0698d39d83a40eefe93",
+   "chars": 213,
+   "page": "JP/Character/123",
+   "page_rev": 67548,
+   "section": "introduction paragraph under the infobox (Template:JP/Character/123/Description, which transcludes Template:Enum/JP/Bios key 123)",
+   "match": "other-card",
+   "note": "the English describes another card (horror-movie fan, Love Laboratory); the Japanese shown is the maid-zombie ghost-fear card"
+  },
+  "118": {
+   "sha256": "4f689917858f048c1ba56f2d779fd534abe8c6524698adeae0a9a191f66dc487",
+   "chars": 125,
+   "page": "JP/Character/118",
+   "page_rev": 67543,
+   "section": "introduction paragraph under the infobox (Template:JP/Character/118/Description, which transcludes Template:Enum/JP/Bios key 118)",
+   "match": "overlap"
+  },
+  "246": {
+   "sha256": "5a65f3642f85e85759f11ae0890e3c681e9a217f5845be2ee445748d9984873c",
+   "chars": 191,
+   "page": "JP/Character/246",
+   "page_rev": 67670,
+   "section": "introduction paragraph under the infobox (Template:JP/Character/246/Description, which transcludes Template:Enum/JP/Bios key 246)",
+   "match": "overlap"
+  },
+  "20096": {
+   "sha256": "0ee9767ed4b2ff8c4ed5b627a4f7f13102f98b99706ffb87f48143bd74234d86",
+   "chars": 172,
+   "page": "JP/Character/20096",
+   "page_rev": 69419,
+   "section": "introduction paragraph under the infobox (Template:JP/Character/20096/Description, which transcludes Template:Enum/JP/Bios key 20096)",
+   "match": "no-jp-profile"
+  },
+  "46": {
+   "sha256": "4594ececbf7de64d9360baac04bac74a86f8af69e9ee81429a8597f839aa4d13",
+   "chars": 118,
+   "page": "JP/Character/46",
+   "page_rev": 67474,
+   "section": "introduction paragraph under the infobox (Template:JP/Character/46/Description, which transcludes Template:Enum/JP/Bios key 46)",
+   "match": "overlap",
+   "global_description": {
+    "page": "Character/46",
+    "template": "Template:Character/46/Description",
+    "template_rev": 12311,
+    "template_user": "Arctia92",
+    "template_ts": "2021-04-13T13:12:09Z",
+    "sha256": "4594ececbf7de64d9360baac04bac74a86f8af69e9ee81429a8597f839aa4d13"
+   }
+  },
+  "183": {
+   "sha256": "1f105c6a2c0f15bc235e3809d4775126de328fc53b5206e255315e8cba4cf6ac",
+   "chars": 119,
+   "page": "JP/Character/183",
+   "page_rev": 67608,
+   "section": "introduction paragraph under the infobox (Template:JP/Character/183/Description, which transcludes Template:Enum/JP/Bios key 183)",
+   "match": "overlap"
+  },
+  "20049": {
+   "sha256": "3af0c7ce8aa7d1a68e275bdcdc38d075fb0ed20ca9a5d21e07d65d69901a64e9",
+   "chars": 169,
+   "page": "JP/Character/20049",
+   "page_rev": 67839,
+   "section": "introduction paragraph under the infobox (Template:JP/Character/20049/Description, which transcludes Template:Enum/JP/Bios key 20049)",
+   "match": "overlap"
+  },
+  "340": {
+   "sha256": "961cfa706ec939cb91a220d8950439b582a76efd9fc969649ec2a538e5ba7839",
+   "chars": 172,
+   "page": "JP/Character/340",
+   "page_rev": 69614,
+   "section": "introduction paragraph under the infobox (Template:JP/Character/340/Description, which transcludes Template:Enum/JP/Bios key 340)",
+   "match": "overlap"
+  },
+  "20023": {
+   "sha256": "27cc0c7659f93960f0dc1caa805661b5a43c88cd8832a5f816c986b136efa4de",
+   "chars": 109,
+   "page": "JP/Character/20023",
+   "page_rev": 67813,
+   "section": "introduction paragraph under the infobox (Template:JP/Character/20023/Description, which transcludes Template:Enum/JP/Bios key 20023)",
+   "match": "overlap",
+   "global_description": {
+    "page": "Character/20023",
+    "template": "Template:Character/20023/Description",
+    "template_rev": 47385,
+    "template_user": "ArctiaBot",
+    "template_ts": "2021-09-18T15:46:34Z",
+    "sha256": "b6aafbbcfda0a4b3a179ac7fd617d8bb824eeb826ab9724b5b7c51de0d4027c5"
+   }
+  },
+  "20072": {
+   "sha256": "bea04bcc1fca0f5de979c9b880c1cf156c08cfc8f072cba282b9ba739d60078e",
+   "chars": 178,
+   "page": "JP/Character/20072",
+   "page_rev": 67862,
+   "section": "introduction paragraph under the infobox (Template:JP/Character/20072/Description, which transcludes Template:Enum/JP/Bios key 20072)",
+   "match": "overlap"
+  },
+  "224": {
+   "sha256": "86f2150c658c1efe4f39f1cb9dbb89d3cb8c19a63fb13dfffe712580d2e946ca",
+   "chars": 194,
+   "page": "JP/Character/224",
+   "page_rev": 67648,
+   "section": "introduction paragraph under the infobox (Template:JP/Character/224/Description, which transcludes Template:Enum/JP/Bios key 224)",
+   "match": "overlap"
+  },
+  "117": {
+   "sha256": "143c04bdc1057f98818b4bafc708b38c6d3ba950019e0b88581046a046d6a532",
+   "chars": 147,
+   "page": "JP/Character/117",
+   "page_rev": 67542,
+   "section": "introduction paragraph under the infobox (Template:JP/Character/117/Description, which transcludes Template:Enum/JP/Bios key 117)",
+   "match": "overlap"
+  },
+  "20006": {
+   "sha256": "c592f206ce80d29ac5445daaed058c21e32f21893a6fed495cb99ef7edbbbe21",
+   "chars": 164,
+   "page": "JP/Character/20006",
+   "page_rev": 67796,
+   "section": "introduction paragraph under the infobox (Template:JP/Character/20006/Description, which transcludes Template:Enum/JP/Bios key 20006)",
+   "match": "no-jp-profile",
+   "global_description": {
+    "page": "Character/20006",
+    "template": "Template:Character/20006/Description",
+    "template_rev": 13248,
+    "template_user": "Arctia92",
+    "template_ts": "2021-04-13T14:10:33Z",
+    "sha256": "c592f206ce80d29ac5445daaed058c21e32f21893a6fed495cb99ef7edbbbe21"
+   }
+  },
+  "20060": {
+   "sha256": "86cc51e56e2460f1b792f18784d30b099702b3fb3518babdfdc978cceed32b39",
+   "chars": 125,
+   "page": "JP/Character/20060",
+   "page_rev": 67850,
+   "section": "introduction paragraph under the infobox (Template:JP/Character/20060/Description, which transcludes Template:Enum/JP/Bios key 20060)",
+   "match": "no-jp-profile"
+  },
+  "1010": {
+   "sha256": "758c2d1c9e1515244977d1d7bcb3dc142ee68912b93d208b99ece413f369ee5b",
+   "chars": 88,
+   "page": "JP/Character/1010",
+   "page_rev": 67737,
+   "section": "introduction paragraph under the infobox (Template:JP/Character/1010/Description, which transcludes Template:Enum/JP/Bios key 1010)",
+   "match": "no-jp-profile",
+   "global_description": {
+    "page": "Character/1010",
+    "template": "Template:Character/1010/Description",
+    "template_rev": 12597,
+    "template_user": "Arctia92",
+    "template_ts": "2021-04-13T13:29:52Z",
+    "sha256": "758c2d1c9e1515244977d1d7bcb3dc142ee68912b93d208b99ece413f369ee5b"
+   }
+  },
+  "1004": {
+   "sha256": "2711e0fac7568c943ea0a9571773bac14ef487217058e4729dbae5c9559c5e27",
+   "chars": 65,
+   "page": "JP/Character/1004",
+   "page_rev": 67731,
+   "section": "introduction paragraph under the infobox (Template:JP/Character/1004/Description, which transcludes Template:Enum/JP/Bios key 1004)",
+   "match": "no-jp-profile",
+   "global_description": {
+    "page": "Character/1004",
+    "template": "Template:Character/1004/Description",
+    "template_rev": 12531,
+    "template_user": "Arctia92",
+    "template_ts": "2021-04-13T13:25:01Z",
+    "sha256": "2711e0fac7568c943ea0a9571773bac14ef487217058e4729dbae5c9559c5e27"
+   }
+  },
+  "1007": {
+   "sha256": "1d1f5f4572d4a99ea0cf92c21c05e92ecc75cdad0f720ea694e01ca50335c8bb",
+   "chars": 89,
+   "page": "JP/Character/1007",
+   "page_rev": 67734,
+   "section": "introduction paragraph under the infobox (Template:JP/Character/1007/Description, which transcludes Template:Enum/JP/Bios key 1007)",
+   "match": "no-jp-profile",
+   "global_description": {
+    "page": "Character/1007",
+    "template": "Template:Character/1007/Description",
+    "template_rev": 12564,
+    "template_user": "Arctia92",
+    "template_ts": "2021-04-13T13:27:26Z",
+    "sha256": "1d1f5f4572d4a99ea0cf92c21c05e92ecc75cdad0f720ea694e01ca50335c8bb"
+   }
+  },
+  "1006": {
+   "sha256": "e31789dcdd5aa6959e87db1d3aaac8d0942703c485ab9b091f572d3f99494fca",
+   "chars": 74,
+   "page": "JP/Character/1006",
+   "page_rev": 67733,
+   "section": "introduction paragraph under the infobox (Template:JP/Character/1006/Description, which transcludes Template:Enum/JP/Bios key 1006)",
+   "match": "no-jp-profile",
+   "global_description": {
+    "page": "Character/1006",
+    "template": "Template:Character/1006/Description",
+    "template_rev": 12553,
+    "template_user": "Arctia92",
+    "template_ts": "2021-04-13T13:27:18Z",
+    "sha256": "e31789dcdd5aa6959e87db1d3aaac8d0942703c485ab9b091f572d3f99494fca"
+   }
+  },
+  "1008": {
+   "sha256": "5e5e988f88be9475498ecc77cdf143b95c17a1b2cc087317ef0d1fdd2819c86d",
+   "chars": 87,
+   "page": "JP/Character/1008",
+   "page_rev": 67735,
+   "section": "introduction paragraph under the infobox (Template:JP/Character/1008/Description, which transcludes Template:Enum/JP/Bios key 1008)",
+   "match": "no-jp-profile",
+   "global_description": {
+    "page": "Character/1008",
+    "template": "Template:Character/1008/Description",
+    "template_rev": 12575,
+    "template_user": "Arctia92",
+    "template_ts": "2021-04-13T13:27:35Z",
+    "sha256": "5e5e988f88be9475498ecc77cdf143b95c17a1b2cc087317ef0d1fdd2819c86d"
+   }
+  },
+  "1005": {
+   "sha256": "a3e10a1c92aa56054258bcc074ab1bc9e30b298080825bda89eda50b65520d34",
+   "chars": 109,
+   "page": "JP/Character/1005",
+   "page_rev": 67732,
+   "section": "introduction paragraph under the infobox (Template:JP/Character/1005/Description, which transcludes Template:Enum/JP/Bios key 1005)",
+   "match": "no-jp-profile",
+   "global_description": {
+    "page": "Character/1005",
+    "template": "Template:Character/1005/Description",
+    "template_rev": 12542,
+    "template_user": "Arctia92",
+    "template_ts": "2021-04-13T13:27:10Z",
+    "sha256": "a3e10a1c92aa56054258bcc074ab1bc9e30b298080825bda89eda50b65520d34"
+   }
+  },
+  "1009": {
+   "sha256": "742804bfe09f951aac7af4b4607395460157c45ca3d8f9f085267ab2bd2c4060",
+   "chars": 88,
+   "page": "JP/Character/1009",
+   "page_rev": 67736,
+   "section": "introduction paragraph under the infobox (Template:JP/Character/1009/Description, which transcludes Template:Enum/JP/Bios key 1009)",
+   "match": "no-jp-profile",
+   "global_description": {
+    "page": "Character/1009",
+    "template": "Template:Character/1009/Description",
+    "template_rev": 12586,
+    "template_user": "Arctia92",
+    "template_ts": "2021-04-13T13:29:44Z",
+    "sha256": "742804bfe09f951aac7af4b4607395460157c45ca3d8f9f085267ab2bd2c4060"
+   }
+  },
+  "21002": {
+   "sha256": "7311876f94cf959a128fd2695b07e4e1296cecb07542f9314793cdd9470d2949",
+   "chars": 153,
+   "page": "JP/Character/21002",
+   "page_rev": 67885,
+   "section": "introduction paragraph under the infobox (Template:JP/Character/21002/Description, which transcludes Template:Enum/JP/Bios key 21002)",
+   "match": "overlap",
+   "global_description": {
+    "page": "Character/21002",
+    "template": "Template:Character/21002/Description",
+    "template_rev": 13435,
+    "template_user": "Arctia92",
+    "template_ts": "2021-04-13T14:23:02Z",
+    "sha256": "edec4a23b01ae42990747c207fea1982c586c46cafe2a7b7389a3b0e007f04ed"
+   }
+  },
+  "74": {
+   "sha256": "c4445754768a3158449cf1898e8fdf1d13ed47519dd04f264d30a82c3c10056e",
+   "chars": 155,
+   "page": "JP/Character/74",
+   "page_rev": 67500,
+   "section": "introduction paragraph under the infobox (Template:JP/Character/74/Description, which transcludes Template:Enum/JP/Bios key 74)",
+   "match": "overlap"
+  },
+  "319": {
+   "sha256": "2bd754bb0941db4c6034d4754add1a1b402d69a924fcd0cd46c37061f90cd8e0",
+   "chars": 176,
+   "page": "JP/Character/319",
+   "page_rev": 69020,
+   "section": "introduction paragraph under the infobox (Template:JP/Character/319/Description, which transcludes Template:Enum/JP/Bios key 319)",
+   "match": "overlap"
+  },
+  "158": {
+   "sha256": "268cfc9f6c503653b77642ea792c38808fd5fc05f4a5d9fc8f439e431573c538",
+   "chars": 131,
+   "page": "JP/Character/158",
+   "page_rev": 67583,
+   "section": "introduction paragraph under the infobox (Template:JP/Character/158/Description, which transcludes Template:Enum/JP/Bios key 158)",
+   "match": "no-jp-profile"
+  },
+  "20031": {
+   "sha256": "94080c80eae460957369d12eb774205b50dd5bea402634e2290c78707c29bba1",
+   "chars": 135,
+   "page": "JP/Character/20031",
+   "page_rev": 67821,
+   "section": "introduction paragraph under the infobox (Template:JP/Character/20031/Description, which transcludes Template:Enum/JP/Bios key 20031)",
+   "match": "overlap"
+  },
+  "20032": {
+   "sha256": "d6a30f58f5e5b83d39f3e5c978b13f59da7e61b446b7f3e68ef4ec82dec05150",
+   "chars": 147,
+   "page": "JP/Character/20032",
+   "page_rev": 67822,
+   "section": "introduction paragraph under the infobox (Template:JP/Character/20032/Description, which transcludes Template:Enum/JP/Bios key 20032)",
+   "match": "overlap"
+  },
+  "165": {
+   "sha256": "0159d9b083d86904a8adf6b96dfa405c819061bca2044692ac0e0c023c6dff15",
+   "chars": 192,
+   "page": "JP/Character/165",
+   "page_rev": 67590,
+   "section": "introduction paragraph under the infobox (Template:JP/Character/165/Description, which transcludes Template:Enum/JP/Bios key 165)",
+   "match": "overlap"
+  },
+  "20101": {
+   "sha256": "1ed7118cbf4a2d85ed65ff4275a46a3c7770c9a04e471dd9da2ab7ec40db9fd1",
+   "chars": 193,
+   "page": "JP/Character/20101",
+   "page_rev": 69858,
+   "section": "introduction paragraph under the infobox (Template:JP/Character/20101/Description, which transcludes Template:Enum/JP/Bios key 20101)",
+   "match": "overlap"
+  },
+  "164": {
+   "sha256": "f6b1c1c7c9e3e5f4956112cc193d02b3e9f01d4816a3ebc27dafa4d78d93e332",
+   "chars": 135,
+   "page": "JP/Character/164",
+   "page_rev": 67589,
+   "section": "introduction paragraph under the infobox (Template:JP/Character/164/Description, which transcludes Template:Enum/JP/Bios key 164)",
+   "match": "overlap"
+  },
+  "100": {
+   "sha256": "7562cc4dd0d4c4f784f2b71bbce48f44416b13f7ad5622549f05bb0639ea1ab0",
+   "chars": 111,
+   "page": "JP/Character/100",
+   "page_rev": 67525,
+   "section": "introduction paragraph under the infobox (Template:JP/Character/100/Description, which transcludes Template:Enum/JP/Bios key 100)",
+   "match": "overlap"
+  },
+  "135": {
+   "sha256": "8ef9e80e114df25d66a335b8803fc071f8cd2292eda3c8869bed4921069a51d1",
+   "chars": 182,
+   "page": "JP/Character/135",
+   "page_rev": 67560,
+   "section": "introduction paragraph under the infobox (Template:JP/Character/135/Description, which transcludes Template:Enum/JP/Bios key 135)",
+   "match": "overlap"
+  },
+  "341": {
+   "sha256": "e51ad4c50a5a3d41e075787eb880b17897d9bbda4de3e4f41bc1c125377fc094",
+   "chars": 197,
+   "page": "JP/Character/341",
+   "page_rev": 69634,
+   "section": "introduction paragraph under the infobox (Template:JP/Character/341/Description, which transcludes Template:Enum/JP/Bios key 341)",
+   "match": "overlap"
+  },
+  "338": {
+   "sha256": "d3a0c7c0b386d256f6a60c73fbcba8f42eaca8ce4bd3722296e9558058f9009f",
+   "chars": 159,
+   "page": "JP/Character/338",
+   "page_rev": 69594,
+   "section": "introduction paragraph under the infobox (Template:JP/Character/338/Description, which transcludes Template:Enum/JP/Bios key 338)",
+   "match": "overlap"
+  },
+  "20077": {
+   "sha256": "90c782309cbd7b7cd8f56335c8b0225c2fa14e4e51914d93373f1800d491c98a",
+   "chars": 214,
+   "page": "JP/Character/20077",
+   "page_rev": 69817,
+   "section": "introduction paragraph under the infobox (Template:JP/Character/20077/Description, which transcludes Template:Enum/JP/Bios key 20077)",
+   "match": "overlap"
+  },
+  "166": {
+   "sha256": "2fb71a5f92b2e04c7fe428dc5eef22a9d4ac20ab732f0f1b2119794328fab569",
+   "chars": 121,
+   "page": "JP/Character/166",
+   "page_rev": 67591,
+   "section": "introduction paragraph under the infobox (Template:JP/Character/166/Description, which transcludes Template:Enum/JP/Bios key 166)",
+   "match": "overlap"
+  },
+  "20087": {
+   "sha256": "5025dc7df8bf3d12b8ea3a3e9d88f1bcb14ba810be09d87c9bb6590fec7c0867",
+   "chars": 258,
+   "page": "JP/Character/20087",
+   "page_rev": 67877,
+   "section": "introduction paragraph under the infobox (Template:JP/Character/20087/Description, which transcludes Template:Enum/JP/Bios key 20087)",
+   "match": "overlap"
+  },
+  "111": {
+   "sha256": "961988ca7c9df3d2be82418d6033f71f6d2276c411e4b0a06e9cb6868ca23fe3",
+   "chars": 186,
+   "page": "JP/Character/111",
+   "page_rev": 67536,
+   "section": "introduction paragraph under the infobox (Template:JP/Character/111/Description, which transcludes Template:Enum/JP/Bios key 111)",
+   "match": "overlap"
+  },
+  "20009": {
+   "sha256": "ed4467d6937a551b0287d58be086791d29196ffa8ea137b6a8a374a68fed5206",
+   "chars": 140,
+   "page": "JP/Character/20009",
+   "page_rev": 67799,
+   "section": "introduction paragraph under the infobox (Template:JP/Character/20009/Description, which transcludes Template:Enum/JP/Bios key 20009)",
+   "match": "overlap",
+   "global_description": {
+    "page": "Character/20009",
+    "template": "Template:Character/20009/Description",
+    "template_rev": 13281,
+    "template_user": "Arctia92",
+    "template_ts": "2021-04-13T14:12:58Z",
+    "sha256": "6e3e3307e0d03c3e4c7dd8e4c50975543f8d589b2e39d8079ce54f955f2f8ce9"
+   }
+  },
+  "99": {
+   "sha256": "331d7f2f0e7a06b5463af89772ae9cc7d49a86ff7531b788b592d27d1c930c54",
+   "chars": 133,
+   "page": "JP/Character/99",
+   "page_rev": 67524,
+   "section": "introduction paragraph under the infobox (Template:JP/Character/99/Description, which transcludes Template:Enum/JP/Bios key 99)",
+   "match": "overlap"
+  },
+  "138": {
+   "sha256": "3a07ae8070ada67c36efcdaaa3f4946627487cf297ef571d0df481e54dd29cee",
+   "chars": 153,
+   "page": "JP/Character/138",
+   "page_rev": 67563,
+   "section": "introduction paragraph under the infobox (Template:JP/Character/138/Description, which transcludes Template:Enum/JP/Bios key 138)",
+   "match": "overlap"
+  },
+  "20037": {
+   "sha256": "2bca22835e29ff0da3a0128ae4c04341c9f29cf8b6187a686be08db6fee0198d",
+   "chars": 148,
+   "page": "JP/Character/20037",
+   "page_rev": 67827,
+   "section": "introduction paragraph under the infobox (Template:JP/Character/20037/Description, which transcludes Template:Enum/JP/Bios key 20037)",
+   "match": "overlap"
+  },
+  "20011": {
+   "sha256": "a6cc9081ec77aef419e9ef0ff689508002d5ac280a15855d3ee9f0a1578bd2d3",
+   "chars": 156,
+   "page": "JP/Character/20011",
+   "page_rev": 67801,
+   "section": "introduction paragraph under the infobox (Template:JP/Character/20011/Description, which transcludes Template:Enum/JP/Bios key 20011)",
+   "match": "no-jp-profile",
+   "global_description": {
+    "page": "Character/20011",
+    "template": "Template:Character/20011/Description",
+    "template_rev": 13303,
+    "template_user": "Arctia92",
+    "template_ts": "2021-04-13T14:15:17Z",
+    "sha256": "1093a91e756664ae2d9749024435185af87b2d6e6bcda69aaf23ea3ac2d64288"
+   }
+  },
+  "307": {
+   "sha256": "44fa5191ce5d733e5d2d61ed93cae1a35917b598622b67e1be5d697aaa6d161b",
+   "chars": 152,
+   "page": "JP/Character/307",
+   "page_rev": 68278,
+   "section": "introduction paragraph under the infobox (Template:JP/Character/307/Description, which transcludes Template:Enum/JP/Bios key 307)",
+   "match": "overlap"
+  },
+  "65": {
+   "sha256": "73bf23d72ba838edb318c7581a7765a1e33f35258bedd1ba04382da74a1aedda",
+   "chars": 144,
+   "page": "JP/Character/65",
+   "page_rev": 68148,
+   "section": "introduction paragraph under the infobox (Template:JP/Character/65/Description, which transcludes Template:Enum/JP/Bios key 65)",
+   "match": "overlap"
+  },
+  "196": {
+   "sha256": "04cbab0638896497d566b2f5c11b504c026fb11013b5dff78ce780de7491bf03",
+   "chars": 119,
+   "page": "JP/Character/196",
+   "page_rev": 69525,
+   "section": "introduction paragraph under the infobox (Template:JP/Character/196/Description, which transcludes Template:Enum/JP/Bios key 196)",
+   "match": "overlap"
+  },
+  "20039": {
+   "sha256": "642179a4cf1bd7e143f55aa4868a47f1ddd7062a17767b813a1b4f9492fba08e",
+   "chars": 221,
+   "page": "JP/Character/20039",
+   "page_rev": 67829,
+   "section": "introduction paragraph under the infobox (Template:JP/Character/20039/Description, which transcludes Template:Enum/JP/Bios key 20039)",
+   "match": "overlap"
+  },
+  "64": {
+   "sha256": "2a76d0b0d22bb88c554e2ceff9fd56d6f6730dd92866a0ba4a78d293b1cb4951",
+   "chars": 117,
+   "page": "JP/Character/64",
+   "page_rev": 67490,
+   "section": "introduction paragraph under the infobox (Template:JP/Character/64/Description, which transcludes Template:Enum/JP/Bios key 64)",
+   "match": "overlap",
+   "global_description": {
+    "page": "Character/64",
+    "template": "Template:Character/64/Description",
+    "template_rev": 46518,
+    "template_user": "XYZexal",
+    "template_ts": "2021-07-22T08:28:55Z",
+    "sha256": "2a76d0b0d22bb88c554e2ceff9fd56d6f6730dd92866a0ba4a78d293b1cb4951"
+   }
+  },
+  "275": {
+   "sha256": "061e60ad9991d68241f14f85ae3f30893b817f2bc27ff392f0670906ec5eca73",
+   "chars": 190,
+   "page": "JP/Character/275",
+   "page_rev": 68921,
+   "section": "introduction paragraph under the infobox (Template:JP/Character/275/Description, which transcludes Template:Enum/JP/Bios key 275)",
+   "match": "overlap"
+  },
+  "162": {
+   "sha256": "b5278c5ffead9506144a5e03d654ae17325eaaf58045db412b375bede227bfb8",
+   "chars": 157,
+   "page": "JP/Character/162",
+   "page_rev": 67587,
+   "section": "introduction paragraph under the infobox (Template:JP/Character/162/Description, which transcludes Template:Enum/JP/Bios key 162)",
+   "match": "overlap"
+  },
+  "136": {
+   "sha256": "e23f5bcce9df4af7525dbc3fb97145fd54eab734a2bc22dcf335122fad377072",
+   "chars": 191,
+   "page": "JP/Character/136",
+   "page_rev": 67561,
+   "section": "introduction paragraph under the infobox (Template:JP/Character/136/Description, which transcludes Template:Enum/JP/Bios key 136)",
+   "match": "overlap"
+  },
+  "167": {
+   "sha256": "e6ed93d93939f7e7db7368a9c0e482cd11e093eef085811b3f63d0dd98d53256",
+   "chars": 195,
+   "page": "JP/Character/167",
+   "page_rev": 67592,
+   "section": "introduction paragraph under the infobox (Template:JP/Character/167/Description, which transcludes Template:Enum/JP/Bios key 167)",
+   "match": "overlap"
+  },
+  "240": {
+   "sha256": "aceaa7b124192fb9ab4e1451ce7ead1b9874aa749097450d35496b921ea46bbc",
+   "chars": 176,
+   "page": "JP/Character/240",
+   "page_rev": 69697,
+   "section": "introduction paragraph under the infobox (Template:JP/Character/240/Description, which transcludes Template:Enum/JP/Bios key 240)",
+   "match": "overlap"
+  },
+  "20092": {
+   "sha256": "5f7b961ae53beed2869d3c24f83e473ec02a59d7c0d657af35a7d3f4422bff9d",
+   "chars": 219,
+   "page": "JP/Character/20092",
+   "page_rev": 67882,
+   "section": "introduction paragraph under the infobox (Template:JP/Character/20092/Description, which transcludes Template:Enum/JP/Bios key 20092)",
+   "match": "overlap"
+  },
+  "47": {
+   "sha256": "974b3a432fef630c4439dff4deff21e055e6bd184eb2dbe233a259c03ef850dc",
+   "chars": 210,
+   "page": "JP/Character/47",
+   "page_rev": 67475,
+   "section": "introduction paragraph under the infobox (Template:JP/Character/47/Description, which transcludes Template:Enum/JP/Bios key 47)",
+   "match": "overlap",
+   "global_description": {
+    "page": "Character/47",
+    "template": "Template:Character/47/Description",
+    "template_rev": 12322,
+    "template_user": "Arctia92",
+    "template_ts": "2021-04-13T13:12:19Z",
+    "sha256": "0be67a67786b59d3a53a4269032cfb2b40145d0a0a524fc856d55175a352233e"
+   }
+  },
+  "94": {
+   "sha256": "7b8031aceb2907a7bc1d244c0a123961fef2257d06676609484d7e44dc741c34",
+   "chars": 151,
+   "page": "JP/Character/94",
+   "page_rev": 67520,
+   "section": "introduction paragraph under the infobox (Template:JP/Character/94/Description, which transcludes Template:Enum/JP/Bios key 94)",
+   "match": "overlap",
+   "global_description": {
+    "page": "Character/94",
+    "template": "Template:Character/94/Description",
+    "template_rev": 47365,
+    "template_user": "ArctiaBot",
+    "template_ts": "2021-09-18T15:46:18Z",
+    "sha256": "70ff535c3b78e7e81b419dbe0bce3ca6df81d6b3bd66a746c182dfe5c59beb64"
+   }
+  },
+  "311": {
+   "sha256": "462060b7c93b73ba1f19bb2b580fd23bc0c96ec214d1c7e9d38602bae6288e71",
+   "chars": 184,
+   "page": "JP/Character/311",
+   "page_rev": 68358,
+   "section": "introduction paragraph under the infobox (Template:JP/Character/311/Description, which transcludes Template:Enum/JP/Bios key 311)",
+   "match": "overlap"
+  },
+  "106": {
+   "sha256": "79c98d490c8c360f391db876fa60e4b857c788a7b0c683cda19b1a9bba225fc4",
+   "chars": 107,
+   "page": "JP/Character/106",
+   "page_rev": 67531,
+   "section": "introduction paragraph under the infobox (Template:JP/Character/106/Description, which transcludes Template:Enum/JP/Bios key 106)",
+   "match": "overlap"
+  },
+  "55": {
+   "sha256": "75e7e5271e3cb755efb79ac3373ce896a7d1d4587d8ea2d27246bed2cc67673d",
+   "chars": 115,
+   "page": "JP/Character/55",
+   "page_rev": 67481,
+   "section": "introduction paragraph under the infobox (Template:JP/Character/55/Description, which transcludes Template:Enum/JP/Bios key 55)",
+   "match": "overlap",
+   "global_description": {
+    "page": "Character/55",
+    "template": "Template:Character/55/Description",
+    "template_rev": 12388,
+    "template_user": "Arctia92",
+    "template_ts": "2021-04-13T13:17:11Z",
+    "sha256": "75e7e5271e3cb755efb79ac3373ce896a7d1d4587d8ea2d27246bed2cc67673d"
+   }
+  }
+ },
+ "not_found": {
+  "374": {
+   "pack": "DRPG_Core_Ainikki_374",
+   "description": true,
+   "title": true,
+   "page_exists": false,
+   "bios_entry": "absent",
+   "titles_entry": "absent",
+   "search_rpg_wiki": [],
+   "search_main_wiki": [
+    "List of Disgaea RPG characters",
+    "Disgaea RPG",
+    "Pleinair",
+    "Asagi"
+   ]
+  },
+  "20104": {
+   "pack": "DRPG_Core_Amagi_20104",
+   "description": true,
+   "title": true,
+   "page_exists": false,
+   "bios_entry": "absent",
+   "titles_entry": "absent",
+   "search_rpg_wiki": [
+    "JP/Characters"
+   ],
+   "search_main_wiki": [
+    "Disgaea RPG",
+    "List of Disgaea RPG characters",
+    "Asagi",
+    "Disgaea Wiki"
+   ]
+  },
+  "371": {
+   "pack": "DRPG_Core_Berkanan_371",
+   "description": true,
+   "title": true,
+   "page_exists": false,
+   "bios_entry": "absent",
+   "titles_entry": "absent",
+   "search_rpg_wiki": [],
+   "search_main_wiki": [
+    "List of Disgaea RPG characters",
+    "Disgaea RPG",
+    "Zeroken",
+    "Bieko"
+   ]
+  },
+  "377": {
+   "pack": "DRPG_Core_BeyondX_377",
+   "description": true,
+   "title": true,
+   "page_exists": false,
+   "bios_entry": "absent",
+   "titles_entry": "absent",
+   "search_rpg_wiki": [
+    "JP/Character/50016",
+    "Des X",
+    "Humans Sprite",
+    "Cockatrice B"
+   ],
+   "search_main_wiki": [
+    "Beyond X",
+    "List of Disgaea RPG characters",
+    "DES X",
+    "Disgaea RPG"
+   ]
+  },
+  "20116": {
+   "pack": "DRPG_Core_BlackPiichan_20116",
+   "description": true,
+   "title": true,
+   "page_exists": false,
+   "bios_entry": "absent",
+   "titles_entry": "absent",
+   "search_rpg_wiki": [
+    "JP/Character/50006",
+    "JP/Character/50010",
+    "JP/Character/50011",
+    "JP/Character/50004"
+   ],
+   "search_main_wiki": [
+    "Pii-chan",
+    "List of Disgaea RPG characters",
+    "Pirilika",
+    "Melodia"
+   ]
+  },
+  "20114": {
+   "pack": "DRPG_Core_Bruist_20114",
+   "description": true,
+   "title": true,
+   "page_exists": false,
+   "bios_entry": "absent",
+   "titles_entry": "absent",
+   "search_rpg_wiki": [],
+   "search_main_wiki": [
+    "Disgaea RPG",
+    "List of Disgaea RPG characters",
+    "Raspberyl",
+    "Warrior"
+   ]
+  },
+  "392": {
+   "pack": "DRPG_Core_CheshireCatMajorita_392",
+   "description": true,
+   "title": true,
+   "page_exists": false,
+   "bios_entry": "absent",
+   "titles_entry": "absent",
+   "search_rpg_wiki": [
+    "Majorita",
+    "Slumber Cat C",
+    "Slumber Cat B",
+    "Void Chara Template"
+   ],
+   "search_main_wiki": [
+    "Majorita",
+    "List of Disgaea RPG characters",
+    "Former Demon General",
+    "Sayaka Miki"
+   ]
+  },
+  "60019": {
+   "pack": "DRPG_Core_ColossalPrinnyBlue_60019",
+   "description": true,
+   "title": true,
+   "page_exists": true,
+   "bios_entry": "None",
+   "titles_entry": "absent",
+   "search_rpg_wiki": [
+    "Prinny A",
+    "Prinny C",
+    "Prinny B",
+    "Prinny Kurtis"
+   ],
+   "search_main_wiki": [
+    "Prinny",
+    "Prinny: Can I Really Be the Hero?",
+    "Prinny (Class)",
+    "Prinny (Disgaea 2)"
+   ]
+  },
+  "60025": {
+   "pack": "DRPG_Core_DarkLordValvolga_60025",
+   "description": true,
+   "title": true,
+   "page_exists": false,
+   "bios_entry": "absent",
+   "titles_entry": "absent",
+   "search_rpg_wiki": [
+    "Void Dark",
+    "JP/Character/12",
+    "Dark Sun",
+    "Logan"
+   ],
+   "search_main_wiki": [
+    "Valvoga",
+    "List of Disgaea RPG characters",
+    "Void Dark",
+    "Ash"
+   ]
+  },
+  "372": {
+   "pack": "DRPG_Core_Garbage_372",
+   "description": true,
+   "title": true,
+   "page_exists": false,
+   "bios_entry": "absent",
+   "titles_entry": "absent",
+   "search_rpg_wiki": [],
+   "search_main_wiki": [
+    "Disgaea RPG",
+    "List of Disgaea RPG characters",
+    "Altar of Waste",
+    "Delinquent Teacher"
+   ]
+  },
+  "20117": {
+   "pack": "DRPG_Core_Haru_20117",
+   "description": true,
+   "title": true,
+   "page_exists": false,
+   "bios_entry": "absent",
+   "titles_entry": "absent",
+   "search_rpg_wiki": [],
+   "search_main_wiki": [
+    "List of Disgaea RPG characters",
+    "Disgaea RPG",
+    "Makai Wars (Mobile)",
+    "Pleinair"
+   ]
+  },
+  "391": {
+   "pack": "DRPG_Core_HatterSicilyXENO_391",
+   "description": true,
+   "title": true,
+   "page_exists": false,
+   "bios_entry": "absent",
+   "titles_entry": "absent",
+   "search_rpg_wiki": [
+    "JP/Character/286",
+    "JP/Character/227",
+    "JP/Character/309",
+    "JP/Character/206"
+   ],
+   "search_main_wiki": [
+    "List of Disgaea RPG characters",
+    "XENO Dimension (Disgaea RPG)",
+    "Sicily/Gallery",
+    "Sicily"
+   ]
+  },
+  "347": {
+   "pack": "DRPG_Core_Liam_347",
+   "description": true,
+   "title": true,
+   "page_exists": false,
+   "bios_entry": "absent",
+   "titles_entry": "absent",
+   "search_rpg_wiki": [
+    "JP/Characters"
+   ],
+   "search_main_wiki": [
+    "List of Disgaea RPG characters",
+    "Disgaea RPG",
+    "XENO Dimension (Disgaea RPG)",
+    "Eren Yeager"
+   ]
+  },
+  "20103": {
+   "pack": "DRPG_Core_LiamsPringer_20103",
+   "description": true,
+   "title": true,
+   "page_exists": false,
+   "bios_entry": "absent",
+   "titles_entry": "absent",
+   "search_rpg_wiki": [
+    "JP/Characters"
+   ],
+   "search_main_wiki": [
+    "Pringer X",
+    "Mythical Robot",
+    "List of Disgaea RPG characters",
+    "Vengeance of Pringer X"
+   ]
+  },
+  "20108": {
+   "pack": "DRPG_Core_LordDesdeath_20108",
+   "description": true,
+   "title": true,
+   "page_exists": false,
+   "bios_entry": "absent",
+   "titles_entry": "absent",
+   "search_rpg_wiki": [],
+   "search_main_wiki": [
+    "List of Disgaea RPG characters",
+    "Overlord Zenon",
+    "Demon Lord (Disgaea 4)",
+    "Desco"
+   ]
+  },
+  "394": {
+   "pack": "DRPG_Core_MarchUsalia_394",
+   "description": true,
+   "title": true,
+   "page_exists": false,
+   "bios_entry": "absent",
+   "titles_entry": "absent",
+   "search_rpg_wiki": [
+    "Summer Desco",
+    "JP/Character/262",
+    "JP/Character/98",
+    "Disgaea RPG Wiki"
+   ],
+   "search_main_wiki": [
+    "Usalia",
+    "List of Disgaea RPG characters",
+    "Majorita",
+    "Disgaea RPG"
+   ]
+  },
+  "358": {
+   "pack": "DRPG_Core_Mayfair_358",
+   "description": true,
+   "title": true,
+   "page_exists": false,
+   "bios_entry": "absent",
+   "titles_entry": "absent",
+   "search_rpg_wiki": [],
+   "search_main_wiki": [
+    "Disgaea RPG",
+    "List of Disgaea RPG characters",
+    "Disgaea Wiki",
+    "Usalia"
+   ]
+  },
+  "398": {
+   "pack": "DRPG_Core_NA_398",
+   "description": true,
+   "title": true,
+   "page_exists": false,
+   "bios_entry": "absent",
+   "titles_entry": "absent",
+   "search_rpg_wiki": [
+    "JP/Character/224",
+    "CV List",
+    "Yellow Prinny",
+    "Ban"
+   ],
+   "search_main_wiki": [
+    "Disgaea RPG",
+    "List of Disgaea RPG characters",
+    "Disgaea Wiki",
+    "Disgaea"
+   ]
+  },
+  "20112": {
+   "pack": "DRPG_Core_Nyandamonchan_20112",
+   "description": true,
+   "title": true,
+   "page_exists": false,
+   "bios_entry": "absent",
+   "titles_entry": "absent",
+   "search_rpg_wiki": [],
+   "search_main_wiki": [
+    "List of Disgaea RPG characters",
+    "Pii-chan",
+    "Disgaea RPG",
+    "Nisa"
+   ]
+  },
+  "400": {
+   "pack": "DRPG_Core_PiyoriXENO_400",
+   "description": true,
+   "title": true,
+   "page_exists": false,
+   "bios_entry": "absent",
+   "titles_entry": "absent",
+   "search_rpg_wiki": [
+    "Fuka XENO",
+    "JP/Character/60003",
+    "Desco XENO",
+    "Desco XENO Badass"
+   ],
+   "search_main_wiki": [
+    "Piyori Nijino",
+    "XENO Dimension (Disgaea RPG)",
+    "List of Disgaea RPG characters",
+    "Madoka Kaname"
+   ]
+  },
+  "20115": {
+   "pack": "DRPG_Core_PuddingDesco_20115",
+   "description": true,
+   "title": true,
+   "page_exists": false,
+   "bios_entry": "absent",
+   "titles_entry": "absent",
+   "search_rpg_wiki": [],
+   "search_main_wiki": [
+    "Desco",
+    "List of Disgaea RPG characters",
+    "DES X",
+    "Factory Desco"
+   ]
+  },
+  "395": {
+   "pack": "DRPG_Core_RedQueenSeraphina_395",
+   "description": true,
+   "title": true,
+   "page_exists": false,
+   "bios_entry": "absent",
+   "titles_entry": "absent",
+   "search_rpg_wiki": [
+    "Seraphina",
+    "Bunny Seraphina",
+    "Red Mage",
+    "JP/Character/60022"
+   ],
+   "search_main_wiki": [
+    "Seraphina",
+    "List of Disgaea RPG characters",
+    "Red Magnus",
+    "Seraphina's Secret"
+   ]
+  },
+  "359": {
+   "pack": "DRPG_Core_Rouen_359",
+   "description": true,
+   "title": true,
+   "page_exists": false,
+   "bios_entry": "absent",
+   "titles_entry": "absent",
+   "search_rpg_wiki": [],
+   "search_main_wiki": [
+    "Disgaea RPG",
+    "List of Disgaea RPG characters",
+    "XENO Dimension (Disgaea RPG)",
+    "Rozalin"
+   ]
+  },
+  "397": {
+   "pack": "DRPG_Core_Rozala_397",
+   "description": true,
+   "title": true,
+   "page_exists": false,
+   "bios_entry": "absent",
+   "titles_entry": "absent",
+   "search_rpg_wiki": [],
+   "search_main_wiki": [
+    "Rozalin",
+    "Rozalin?",
+    "Rozalin/Gallery",
+    "Rozalin's mother"
+   ]
+  },
+  "402": {
+   "pack": "DRPG_Core_StrategistHigan_402",
+   "description": true,
+   "title": true,
+   "page_exists": false,
+   "bios_entry": "absent",
+   "titles_entry": "absent",
+   "search_rpg_wiki": [
+    "JP/Character/222",
+    "JP/Character/266",
+    "Ampoule Characters",
+    "JP/Character/301"
+   ],
+   "search_main_wiki": [
+    "Higan Zesshosai",
+    "List of Disgaea RPG characters",
+    "Wickedest of All",
+    "Suisen"
+   ]
+  },
+  "349": {
+   "pack": "DRPG_Core_Tia_349",
+   "description": true,
+   "title": true,
+   "page_exists": false,
+   "bios_entry": "absent",
+   "titles_entry": "absent",
+   "search_rpg_wiki": [],
+   "search_main_wiki": [
+    "Disgaea RPG",
+    "List of Disgaea RPG characters",
+    "Asagi",
+    "Stella Grossular"
+   ]
+  },
+  "396": {
+   "pack": "DRPG_Core_Tichelle_396",
+   "description": true,
+   "title": true,
+   "page_exists": false,
+   "bios_entry": "absent",
+   "titles_entry": "absent",
+   "search_rpg_wiki": [],
+   "search_main_wiki": [
+    "List of Disgaea RPG characters",
+    "Disgaea RPG",
+    "Madoka Kaname",
+    "Mami Tomoe"
+   ]
+  },
+  "356": {
+   "pack": "DRPG_Core_Urumi_356",
+   "description": true,
+   "title": true,
+   "page_exists": false,
+   "bios_entry": "absent",
+   "titles_entry": "absent",
+   "search_rpg_wiki": [],
+   "search_main_wiki": [
+    "Disgaea RPG",
+    "List of Disgaea RPG characters",
+    "Aurum",
+    "Usalia"
+   ]
+  },
+  "20118": {
+   "pack": "DRPG_Core_Yui_20118",
+   "description": true,
+   "title": true,
+   "page_exists": false,
+   "bios_entry": "absent",
+   "titles_entry": "absent",
+   "search_rpg_wiki": [
+    "JP/Character/266",
+    "JP/Character/124",
+    "JP/Character/222",
+    "JP/Character/242"
+   ],
+   "search_main_wiki": [
+    "Disgaea RPG",
+    "List of Disgaea RPG characters",
+    "Sayaka Miki",
+    "Madoka Kaname"
+   ]
+  }
+ },
+ "source": {
+  "wiki": "https://disgaea-rpg.fandom.com",
+  "retrieved": "2026-11-27",
+  "bios_template": "Template:Enum/JP/Bios",
+  "bios_template_rev": 69649,
+  "bios_template_user": "ArctiaBot",
+  "bios_template_ts": "2025-05-08T09:11:44Z",
+  "titles_template": "Template:Enum/JP/Titles",
+  "titles_template_rev": 69651,
+  "translators": "Djinn, XYZexal, Moot, DurianNoodle and google translate (as stated on both template pages)",
+  "licence": "Fandom community content, CC-BY-SA unless otherwise noted"
+ },
+ "counts": {
+  "titles": 114,
+  "title_withheld": 3,
+  "descriptions": 117,
+  "not_found": 29
+ }
+}

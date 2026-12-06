@@ -55,7 +55,24 @@ def decompress(data: bytes) -> bytes:
     return out
 
 
-def compress(raw: bytes, level: int = 9) -> bytes:
-    """Always writes the zlib (type 7) variant, which the game accepts."""
+CACHE_MIN = 1 << 16        # smaller inputs compress in under a millisecond: not worth a cache file
+_code = None
+
+
+def _compress(raw: bytes, level: int = 9) -> bytes:
     z = zlib.compress(raw, level)
     return MAGIC + struct.pack("<III", 7, len(z) + 20, len(raw)) + z
+
+
+def compress(raw: bytes, level: int = 9) -> bytes:
+    """Always writes the zlib (type 7) variant, which the game accepts.  The result of a large input is kept in the
+    build cache (d5lib.buildcache), keyed by the bytes, the level, this function and the zlib in use: the same effect
+    models are compressed again by every install (INSTALLFAST1)."""
+    global _code
+    from . import buildcache
+    if len(raw) < CACHE_MIN or buildcache.cache_dir() is None:
+        return _compress(raw, level)
+    if _code is None:
+        _code = buildcache.code_hash(_compress, zlib.ZLIB_VERSION, zlib.ZLIB_RUNTIME_VERSION, MAGIC)
+    return buildcache.cached("ykcmp", buildcache.make_key("ykcmp", _code, bytes(raw), level),
+                             lambda: _compress(raw, level))

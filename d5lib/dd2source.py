@@ -459,6 +459,60 @@ def drop_unresolved_attachments(anmf) -> int:
     return changed
 
 
+def hold_late_group_keys(anmf) -> int:
+    """Give a parent node that starts late a neutral key at time 0 (DD2FIX1: Plume's missing sword).
+
+    The DD2 draw code walks a node's children whether or not the node has a key yet (the parent just adds no
+    transform before its first key; reader rule DD2-ANM-01, Tools/source_readers/dd2/motion.py `visit`).  D5 hides
+    the children of a node that has keys but none active (`anm.evaluate`: `visible = not ks or act is not None`).
+    Plume's special 7001 (so her 1501 spawn too) has a group node whose first key is at tick 10 and whose children
+    carry the sword at ticks 0..9: the pack drew the body only for those ticks.  Each such node (not an animation
+    root, a drawing somewhere below it) gets a key at time 0 with the identity transform, the first key's colour
+    and param, no cell and no flags, so the children draw from tick 0 as in the source and nothing else changes.
+    The new run is written at the end of the key table (the old keys stay unused, as in
+    ownanim.hold_blank_keys).  Idempotent; returns the number of nodes changed (0 for every other DD2 bank)."""
+    import copy
+    from . import anm
+    changed = 0
+    for block in anmf.blocks:
+        identity = next((i for i, t in enumerate(block.transforms)
+                         if (t.x, t.y, t.sx, t.sy, t.rot) == (0, 0, 100, 100, 0) and t.pivot == 0), None)
+        todo = set()
+        for a in block.animations:
+            for ni, depth, _ in block.walk(a.root):
+                n = block.nodes[ni]
+                if ni == a.root or n.child < 0 or n.first_key < 0 or n.num_keys < 1:
+                    continue
+                if block.node_keys(n)[0].time > 0 and _draws_below(block, n.child):
+                    todo.add(ni)
+        for ni in sorted(todo):
+            n = block.nodes[ni]
+            ks = block.node_keys(n)
+            if identity is None:
+                block.transforms.append(anm.Transform(0, 0, 0, 0, 100, 100, 0))
+                identity = len(block.transforms) - 1
+            new = anm.Key(0, 0, 0, identity, ks[0].color, ks[0].param)
+            n.first_key, n.num_keys = len(block.keys), len(ks) + 1
+            block.keys.extend([new] + [copy.copy(k) for k in ks])
+            changed += 1
+    return changed
+
+
+def _draws_below(block, ni) -> bool:
+    """True when the node `ni`, a later sibling or anything below has a key with a cell."""
+    seen, stack = set(), [ni]
+    while stack:
+        i = stack.pop()
+        if not 0 <= i < len(block.nodes) or i in seen:
+            continue
+        seen.add(i)
+        n = block.nodes[i]
+        if any(k.cell for k in block.node_keys(n)):
+            return True
+        stack += [n.child, n.next]
+    return False
+
+
 def normalize_image_byte_order(anmf) -> int:
     """Normalize DD2-converted ANM image markers to the D5 little-endian marker.
 

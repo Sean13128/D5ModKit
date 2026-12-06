@@ -109,7 +109,7 @@ def build(o, eid=0):
                 continue
             tris.append(v[idx, 0:3].reshape(-1, 3, 3))
             uvs.append(v[idx, 13:15].reshape(-1, 3, 2))
-            cols.append(v[idx, 9:13].mean(0) * 2.0 * np.array(m.color, float) / 255.0)
+            cols.append(obf.vcol_rgba(v[idx]).mean(0) * 2.0 * np.array(m.color, float) / 255.0)   # file A,R,G,B
             tex = m.texture_index if tex is None else tex
             blends.append(m.flags[0])
         if tris:

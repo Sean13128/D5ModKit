@@ -141,7 +141,7 @@ def eligible(character_id: int, body: anm.AnmFile, motion_block: anm.AnmBlock):
 
 
 def build_bank(body: anm.AnmFile, motion_block: anm.AnmBlock, sprite_id: int, palettes: int = PALETTES,
-               report: dict | None = None) -> anm.AnmFile:
+               report: dict | None = None, scene_block: anm.AnmBlock | None = None) -> anm.AnmFile:
     """The D1C humanoid rig bank for ``sprite_id`` (see the module docstring).  ``body``: the D1C body block as a
     one-block AnmFile; ``motion_block``: D5 ``anm_resident`` block 1 (id 1).  Raises RigError when the body is not
     one indexed block."""
@@ -187,13 +187,185 @@ def build_bank(body: anm.AnmFile, motion_block: anm.AnmBlock, sprite_id: int, pa
     b.texture_infos = [copy.deepcopy(t) for t in body.blocks[0].texture_infos]
     out = anm.AnmFile([b], textures, pals[:len(b.palette_infos)])
     b.fix_virtual_offsets()
+    scene = add_scene_poses(out, scene_block) if scene_block is not None else None
     out = anm.parse(out.to_bytes())          # recompute offsets; proves the bank serialises
     if report is not None:
         report.update(sprite=int(sprite_id), motions=len(motion_block.animations), own=own_ids, own_unused=shadowed,
                       held_specials=held, blanked_cells=blanked, pages=[(t.width, t.height) for t in textures],
                       source_palettes=len(body.palettes), palettes=len(out.palettes),
                       animations=len(out.blocks[0].animations))
+        if scene is not None:
+            report['scene_poses'] = sorted(scene['copy'].values())
+            report['scene_pose_source'] = {str(v): k for k, v in scene['copy'].items() if k != v}
+            report['scene_family_map'] = {str(k): v for k, v in scene['family_map'].items()}
     return out
+
+
+def _anim_nodes(block: anm.AnmBlock, root: int) -> range:
+    """The contiguous node range an animation occupies (root .. its last reachable node).  Raises RigError when the
+    reachable set is not that whole range (the copy keeps node order, so the game's root+1 draw rule still holds)."""
+    seen, stack = set(), [root]
+    while stack:
+        i = stack.pop()
+        while 0 <= i < len(block.nodes) and i not in seen:
+            seen.add(i)
+            n = block.nodes[i]
+            if n.child >= 0:
+                stack.append(n.child)
+            i = n.next
+    span = range(root, max(seen) + 1)
+    if min(seen) != root or len(seen) != len(span):
+        raise RigError(f'animation at node {root} is not one contiguous node range')
+    return span
+
+
+REMAP_FAMILY = 900   # first D5 family for a D1C pose whose own id D5's resident set uses for another motion
+
+
+def _body_reference(block: anm.AnmBlock, aid: int) -> bool:
+    """True when D1C animation ``aid`` shows a body motion below 6000 through a nested key on node 1 (the 50x1 stubs:
+    the bound body's own 5001 / 5007 ...).  In a rig bank those ids are D5 resident motions, not the body's art."""
+    a = next(x for x in block.animations if x.id == aid)
+    for ni, *_ in block.walk(a.root):
+        n = block.nodes[ni]
+        for k in block.node_keys(n):
+            if n.id == 1 and anm.is_nested(k) and 0 <= k.param < len(block.params) and block.params[k.param] < 6000:
+                return True
+    return False
+
+
+def scene_plan(bank_block: anm.AnmBlock, d1c_block: anm.AnmBlock):
+    """-> (copy, family_map): how a rig bank serves every D1C shared block-1 pose pair (front n1 / back n7).
+
+    A D1C skill scene plays a caster pose by family (``6a f`` -> pose 10 f + 1 / 7, carried as D5 ``cmd_6510 a, f``):
+    * the bank lacks the pair (weapon attacks 2511-2577, 2071, 2151-2187, 2611, 2631 ...): copy it under its own ids;
+    * the bank has the pair and it is the same motion (``D5_TO_D1C`` x -> x, e.g. 1001, 1061): nothing to do;
+    * the bank has the pair as another motion and a D5 twin exists (D1C 1501 = D5 2001, 1601 = 4001): play the
+      twin's family (``family_map``);
+    * the bank has the pair as another motion and no twin exists (D1C 2041, 2001 ...): copy it under a free family
+      from ``REMAP_FAMILY`` up and play that family;
+    * a stub that shows a body motion below 6000 (5001 / 5007: the body's own 5001) is left out: the rig bank holds
+      D5 resident motions under those ids, not the body's.
+    copy: {D1C id: bank id}; family_map: {D1C family: D5 family}."""
+    have = {a.id for a in bank_block.animations}
+    src = {a.id for a in d1c_block.animations}
+    inverse = {}
+    for d5, d1 in sorted(D5_TO_D1C.items()):
+        inverse.setdefault(d1, []).append(d5)
+    copy_, fmap = {}, {}
+    nxt = REMAP_FAMILY
+    for i in sorted(src):
+        if i % 10 != 1 or i + 6 not in src:
+            continue
+        f = i // 10
+        if _body_reference(d1c_block, i) or _body_reference(d1c_block, i + 6):
+            continue
+        if i not in have and i + 6 not in have:
+            copy_[i], copy_[i + 6] = i, i + 6
+        elif D5_TO_D1C.get(i) == i and D5_TO_D1C.get(i + 6) == i + 6:
+            continue
+        else:
+            twin = next((t for t in inverse.get(i, ()) if D5_TO_D1C.get(t + 6) == i + 6 and t in have
+                         and t + 6 in have and t % 10 == 1), None)
+            if twin is not None:
+                fmap[f] = twin // 10
+                continue
+            while {nxt * 10 + 1, nxt * 10 + 7} & have:
+                nxt += 1
+            copy_[i], copy_[i + 6] = nxt * 10 + 1, nxt * 10 + 7
+            fmap[f] = nxt
+            nxt += 1
+    return copy_, fmap
+
+
+def scene_pose_ids(bank_block: anm.AnmBlock, d1c_block: anm.AnmBlock) -> list:
+    """the D1C pose ids ``scene_plan`` copies under their own ids (the pairs the bank lacks entirely)"""
+    return sorted(k for k, v in scene_plan(bank_block, d1c_block)[0].items() if k == v)
+
+
+def add_scene_poses(bank: anm.AnmFile, d1c_block: anm.AnmBlock, ids=None) -> dict:
+    """D1CPOSES1: copy D1C shared block-1 animations into a rig bank (in place) -> {'copy': {D1C id: bank id},
+    'family_map': {D1C family: D5 family}}.
+
+    D1C binds block 1 to the body (binding key 1), so a block-1 motion draws the body's pictures through block 1's
+    cells; 124 of those rectangles are D5 resident cells already in the bank (matched by value), any other is
+    appended (zeroed when its page is not one of the body's).  Nodes are copied as each animation's contiguous range
+    in source order, keys follow their nodes, and the transform / pivot / colour / param tables are appended whole
+    with their indices shifted.  ``ids`` None = ``scene_plan`` (every pair, own id or remapped family); a list =
+    copy exactly those under their own ids.  A target id the bank already has is refused (RigError), so nothing
+    D5's own logic plays changes."""
+    if len(bank.blocks) != 1:
+        raise RigError('the rig bank must be one block')
+    b = bank.blocks[0]
+    if ids is None:
+        plan, fmap = scene_plan(b, d1c_block)
+    else:
+        plan, fmap = {int(i): int(i) for i in ids}, {}
+    have = {a.id for a in b.animations}
+    clash = sorted(set(plan.values()) & have)
+    if clash:
+        raise RigError(f'scene poses {clash} are already in the bank')
+    src = {a.id: a for a in d1c_block.animations}
+    absent = [i for i in plan if i not in src]
+    if absent:
+        raise RigError(f'scene poses {absent} are not in the D1C shared block')
+    result = dict(copy=dict(sorted(plan.items())), family_map=dict(sorted(fmap.items())))
+    if not plan:
+        return result
+    from tools.animall2_tracks import on_page
+    xo, po, co, pa = len(b.transforms), len(b.pivots), len(b.colors), len(b.params)
+    cell_at = {}
+    for i, c in enumerate(b.cells):
+        cell_at.setdefault((c.tex, c.pal, c.unk2, c.flags, c.x, c.y, c.w, c.h, c.unk8), i)
+
+    def cell(ci):
+        if not ci:
+            return 0
+        c = d1c_block.cells[ci]
+        k = (c.tex, c.pal, c.unk2, c.flags, c.x, c.y, c.w, c.h, c.unk8)
+        if k not in cell_at:
+            nc = copy.deepcopy(c)
+            if nc.w and nc.h and not on_page(nc, bank.textures):
+                nc = anm.Cell(0, c.pal, c.unk2, c.flags, 0, 0, 0, 0, c.unk8)
+            cell_at[k] = len(b.cells)
+            b.cells.append(nc)
+        return cell_at[k]
+
+    for aid, target in sorted(plan.items()):
+        root = src[aid].root
+        span = _anim_nodes(d1c_block, root)
+        shift = len(b.nodes) - root
+        for ni in span:
+            n = copy.deepcopy(d1c_block.nodes[ni])
+            keys = d1c_block.node_keys(d1c_block.nodes[ni])
+            n.first_key = len(b.keys) if keys else -1
+            for k in keys:
+                k = copy.deepcopy(k)
+                k.cell = cell(k.cell)
+                k.xform += xo
+                k.color += co
+                k.param += pa
+                b.keys.append(k)
+            for f in ('child', 'next'):
+                v = getattr(n, f)
+                if v >= 0:
+                    if v not in span:
+                        raise RigError(f'animation {aid}: node {ni} links outside its range')
+                    setattr(n, f, v + shift)
+            b.nodes.append(n)
+        b.animations.append(anm.Animation(target, root + shift))
+    for x in d1c_block.transforms:
+        x = copy.deepcopy(x)
+        x.pivot += po
+        b.transforms.append(x)
+    b.pivots.extend(copy.deepcopy(d1c_block.pivots))
+    b.colors.extend(copy.deepcopy(d1c_block.colors))
+    b.params.extend(d1c_block.params)
+    if len(b.nodes) > 32767 or len(b.keys) > 32767 or len(b.transforms) > 65535 or len(b.cells) > 65535:
+        raise RigError('scene poses overflow the bank tables')
+    b.animations.sort(key=lambda a: a.id)
+    b.fix_virtual_offsets()
+    return result
 
 
 def standard_banner(a: anm.AnmFile) -> bool:

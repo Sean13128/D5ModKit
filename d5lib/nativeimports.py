@@ -239,6 +239,10 @@ def validate_source(source, prepared):
     if (not isinstance(help_lines, list) or not 1 <= len(help_lines) <= 3 or
             any(not isinstance(v, str) for v in help_lines) or not any(v.strip() for v in help_lines)):
         raise ValueError('Source product help needs one to three source text lines')
+    by_slot = source.get('help_by_slot')
+    if by_slot is not None and (set(by_slot) != {'JP', 'EN', 'FR', 'CHN', 'KOR'} or any(
+            not isinstance(v, list) or len(v) != 3 or any(not isinstance(t, str) for t in v) for v in by_slot.values())):
+        raise ValueError('help_by_slot needs three text lines for each of JP, EN, FR, CHN, KOR')
     receipt = prepared['evidence'].get('source_receipt', {})
     if receipt:
         if (receipt.get('rank_palette_bindings') != bindings or
@@ -337,6 +341,21 @@ def _check_physical_key(fs, physical, kind):
     if taken:
         raise ValueError('physical art keys %s are already used by %s' % (taken, kind))
     return sorted(keyed)
+
+
+def unique_kind_gender(value):
+    """QUESTNAMES1: the char.dat kind_gender a UNIQUE row must carry so that the unit keeps its own name.
+
+    unit_construct 0x14021b510 asks unit_class_name_bank 0x14021b440 for the row's kind byte (+0x378): kinds 0..2 keep
+    the row's own name, every other kind (11/12 human class, 13, 21/22 monster class) draws a random name from
+    name.dat.  A recruit quest (Quest.dat reward_type 5) builds its unit through that constructor, so a unique that
+    copied a generic donor's 11/12/21/22 arrived with a random name.  A unique keeps only the gender digit (1 male,
+    2 female), the same rule D4 uniques follow (d4unique.py, D4-KG1).  1 and 2 pass through unchanged.
+    """
+    gender = int(value) % 10
+    if gender not in (1, 2):
+        raise ValueError('unique kind_gender %r has no male/female digit' % (value,))
+    return gender
 
 
 def _gameplay_row(donor, desc, color_id, battle=None):
@@ -618,18 +637,28 @@ def build_entry(*, source, prepared_root, library_root, game_path, original_stat
                            palette_report.get('exact_entries')))
         battle_record = None
         if any(rank.get('battle_fields') for rank in ranks):
-            from .dd2source import BATTLE_DONOR as donor_fields
+            if source['game'] == 'd1c':
+                from .importers._d1c_batch import BATTLE_DONOR as donor_fields
+                tag = 'D1CFIELDS1'
+            else:
+                from .dd2source import BATTLE_DONOR as donor_fields
+                tag = 'DD2FIELDS1'
             battle_record = dict(
-                rule='DD2FIELDS1: battle block read from the source char.dat row; every field below is source-exact '
+                rule=tag + ': battle block read from the source char.dat row; every field below is source-exact '
                      'or rule-converted, the donor fields are listed with their reason',
                 ranks=[dict(source_id=rank['id'], fields={k: dict(value=rank['battle_fields'][k], **rank['battle_provenance'][k])
                                                           for k in rank['battle_fields']},
                             donor=sorted(k for k in donor_fields if k not in rank['battle_fields']))
                        for rank in ranks if rank.get('battle_fields')],
                 donor_reasons=dict(donor_fields))
-            gaps[0] = ('D5 receiver timing, attachments and progression are adaptations; movement, jump, throw, counter, '
-                       'critical, range, flying, resistances (fire/wind/ice), weapon aptitudes and kind/gender are source '
-                       'values (mod.json battle_fields); HL/EXP/Mana, is_unique, star and weapon resistances stay donor')
+            if source['game'] == 'd1c':
+                gaps[0] = ('D5 receiver timing, attachments and progression are adaptations; movement, jump, throw (where the '
+                           'source has one), counter and move type 0/1 are source values (mod.json battle_fields); '
+                           'resistances, mastery and the rest of the battle block stay donor')
+            else:
+                gaps[0] = ('D5 receiver timing, attachments and progression are adaptations; movement, jump, throw, counter, '
+                           'critical, range, flying, resistances (fire/wind/ice), weapon aptitudes and kind/gender are source '
+                           'values (mod.json battle_fields); HL/EXP/Mana, is_unique, star and weapon resistances stay donor')
         mod.meta.update(name=(product_name if generic else class_display_name(product_name, source['game'])),
             author='Local source import', version='0.1.0', category='classes' if generic else 'characters',
             description='Source art and exact stored source bases/aptitudes; receiver mechanics adapted.',
@@ -663,6 +692,13 @@ def build_entry(*, source, prepared_root, library_root, game_path, original_stat
             row, report = _gameplay_row(byid[template + k] if generic else donor, desc,
                                         physical + source['rank_palette_bindings'][k]['palette'],
                                         battle=rank.get('battle_fields'))
+            if not generic:
+                before = int(row['kind_gender'])
+                row.set('kind_gender', unique_kind_gender(before))
+                report['fields'] = dict(report['fields'], kind_gender=row['kind_gender'])
+                if before != row['kind_gender']:
+                    report['kind_gender_rule'] = dict(donor_or_source=before, written=int(row['kind_gender']),
+                        rule='QUESTNAMES1: a unique keeps only the gender digit, so its recruit keeps its own name')
             gameplay.append(report)
             encoded.append(row)
             _apply_learn(row, plan[k])
@@ -676,7 +712,8 @@ def build_entry(*, source, prepared_root, library_root, game_path, original_stat
                     row.set(key, encoded[k][key])
                 _apply_learn(row, plan[k])
             newclasses.fill_class(fs, mod, target, template, product_name, product_titles,
-                help_lines=display_help, edit=edit, log=log, sprite_family=physical)
+                help_lines=display_help, edit=edit, log=log, sprite_family=physical,
+                help_by_slot=source.get('help_by_slot'))
             # The Recruiter's personality page lists charPersonal.dat rows whose voice_group is the
             # class id / 10 and dereferences all three choices without a bounds check (Overlord
             # patches that page for the same reason: d5_custom_classes.c "the page needs 3").  A
@@ -718,6 +755,9 @@ def build_entry(*, source, prepared_root, library_root, game_path, original_stat
             raw_help = dbpatch.help_lines(source['help_lines'])
             for k, text in enumerate(dbpatch.help_lines(display_help), 1):
                 _set_latin(hr, f'line{k}', text, raw_help[k - 1])
+            for slot, slot_lines in (source.get('help_by_slot') or {}).items():    # D1CTEXT1: fitted per slot, verbatim
+                for k in range(3):
+                    hr.set(f'line{k + 1}_{slot}', slot_lines[k])
             ht.rows.append(hr)
             mod.save_patch('db', 'charhelp.dat.json', dbpatch.diff_table(original_help, ht))
             qt = database.load_table('Quest.dat', fs.read(DB + 'Quest.dat'))

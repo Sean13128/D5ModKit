@@ -172,6 +172,13 @@ bundle faithful merely because parsing and byte roundtrip passed.
 - **`1440` op 3 differs.** D4 (0x1401496c0) divides the two operands as floats (`divss`); D5 (0x140184cd0)
   truncates both and uses `idiv`. Ops 0/1/2/4 agree (C06). `choreo.Context(float_divide=True)` traces a D4
   scene with the D4 rule; a division by zero (D4: an infinite float) is kept as 0 by the simulator.
+- **Integer operands fed by a local (KITREAD1, 2026-12-06).** D4's call decoder stores a call argument / 10 in the helper's
+  local (a float); an operand registered as a plain 4-byte integer (`int` / `unsigned_int` in D4's registration
+  function `FUN_140001540`: `3ca0` op 1, `2860` op 0, `2870` op 4, `2880` op 1, `2881` op 1) casts that float straight to
+  int (`FUN_140113200`), where D5's 4-byte read of a local multiplies by ten. `choreo.Context(int_operands=
+  choreo.D4_INT_OPERANDS)` reads those positions the D4 way; the default (empty) reads exactly as before, so D5, DD2 and
+  D1C traces are unchanged. `6492` operand 1 shares `3ca0`'s vtable and decoder; it is the separate set
+  `choreo.D4_INT_OPERANDS_6492`. `tests/test_kitread1.py`.
 - **`1442`** scales its operands by 1/256 on both engines (constant 0.00390625 in both handlers), while
   `choreo` treats it like `1440` (tenths). Not changed here: the parser's scaling of variable operands for this
   command is unverified. One D4 special (source 10493) is blocked on it.

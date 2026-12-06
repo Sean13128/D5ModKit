@@ -1355,7 +1355,7 @@
   },
   "2550": {
    "identity": 10030,
-   "physical": 862,
+   "physical": 886,
    "shape": "registry",
    "listing": 2550,
    "donor": 2140,
@@ -1363,7 +1363,9 @@
    "skills": 4,
    "help_id": 22796,
    "quest_id": 327,
-   "quest_slot": 570
+   "quest_slot": 570,
+   "physical_supersedes": 862,
+   "physical_why": "COPYBANK2 (2026-12-06): a caster copy of 862 binds anm 864, a 3-animation stub, so the caster copies of skills 29104 / 29105 (6500 1611 / 1617) draw nothing; 886 ends in 6, so the copy binds the base bank. 886-888 came from the released lease of D1C_Unique_2910 (descoped 2026-11-22); art row only, character content unchanged. 862-864 are released, not handed on"
   },
   "2570": {
    "identity": 10680,
@@ -1557,7 +1559,6 @@
   },
   "2910": {
    "identity": 10110,
-   "physical": 886,
    "shape": "registry",
    "listing": 2910,
    "donor": 1040,
@@ -1565,7 +1566,11 @@
    "skills": 0,
    "help_id": 22804,
    "quest_id": 335,
-   "quest_slot": 578
+   "quest_slot": 578,
+   "art_released": {
+    "was": 886,
+    "why": "descoped for good (Sean 2026-11-22, Research/class-registry/IMPORT-EXCLUSIONS.json: 'Never build, stage or install these folders again'); art window released by COPYBANK2 (coordinator DECISIONS 2026-12-06) so a unique that needs a base bank with a free copy offset can use it; the character, help, quest and slot leases are unchanged"
+   }
   },
   "2911": {
    "identity": 10120,
@@ -1617,7 +1622,6 @@
   },
   "3000": {
    "identity": 10760,
-   "physical": 586,
    "shape": "registry",
    "listing": 3000,
    "donor": 2130,
@@ -1625,7 +1629,11 @@
    "skills": 0,
    "help_id": 22881,
    "quest_id": 412,
-   "quest_slot": 625
+   "quest_slot": 625,
+   "art_released": {
+    "was": 586,
+    "why": "descoped for good (Sean 2026-11-22, Research/class-registry/IMPORT-EXCLUSIONS.json: 'Never build, stage or install these folders again'); art window released by COPYBANK2 (coordinator DECISIONS 2026-12-06) so a unique that needs a base bank with a free copy offset can use it; the character, help, quest and slot leases are unchanged"
+   }
   },
   "3010": {
    "identity": 10770,

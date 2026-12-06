@@ -310,10 +310,9 @@ class SpriteCache:
         if a is None or aid is None:
             return None
         inf = self.info(num, aid)
-        loop = inf.get("loop")
         length = max(1, inf.get("length", 1))
-        if loop and t > loop[1] and loop[1] > loop[0]:
-            t = loop[0] + (t - loop[0]) % (loop[1] - loop[0])
+        if inf.get("control"):              # the game's control-key clock (anm.control_clock, D1CBULK1)
+            t = anm.control_clock(inf["control"], int(t))[0]
         t = int(max(0, min(t, length)))
         key = (num, aid, t, palette, wtype)
         f = self.frames.get(key)
@@ -449,11 +448,15 @@ class SceneRenderer:
         for a, num, pal in ((choreo.CASTER, self.caster_sprite, self.caster_palette),
                             (choreo.TARGET, self.target_sprite, self.target_palette)):
             st = scene["actors"].get(a)
+            if st is not None and st.get("visible", True) is False:   # cmd_6488 actor, 0
+                continue
             p = self.actor_pos(scene, a)
             _, d = cam.project(p[None], w, h)
             items.append((float(d[0]), "sprite", (a, num, pal, st, p)))
         for a, st in scene["actors"].items():           # extra actors: summoned sprites, copies of the caster
             if a in (choreo.CASTER, choreo.TARGET) or not (st.get("sprite") or st.get("copy")):
+                continue
+            if st.get("visible", True) is False:        # cmd_6488 actor, 0
                 continue
             if st.get("sprite"):
                 num, pal = st["sprite"], 0

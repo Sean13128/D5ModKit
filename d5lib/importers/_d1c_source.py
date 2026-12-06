@@ -147,7 +147,8 @@ def use(d1c):
     """Make ``d1c`` (a :class:`D1cData`) the input every reader below uses; clears the per-input caches."""
     global _ACTIVE
     if _ACTIVE is None or _ACTIVE.subdata != d1c.subdata:
-        for fn in (start_dat, pack, characters, _face_spans, face_ids, fad_member, text_pool):
+        for fn in (start_dat, pack, characters, _face_spans, face_ids, fad_member, text_pool, description_ids,
+                   descriptions, french_path):
             fn.cache_clear()
         import sys
         for mod, name in (('d5lib.importers.d1c_hdfaces', 'index'), ('d5lib.importers.d1c_art', '_cutin_ids')):
@@ -252,6 +253,97 @@ def characters():
 
 def character(cid):
     return next((c for c in characters() if int(c['id']) == int(cid)), None)
+
+
+# ------------------------------------------------------------------------------------------- descriptions
+# D1CTEXT1.  A character's description is one u16 id in its table row (+0x68 of the 224-byte EN row, 0 = none) that
+# names a record of start.dat member 47: u16 id, 114 bytes of text (EN: Shift-JIS, full-width Latin; the FR file's
+# member 47 is UTF-16LE).  No JP / CHN / KOR description exists in either file.
+DESCRIPTION_MEMBER, DESCRIPTION_ROW, DESCRIPTION_STRIDE = 47, 0x68, 116
+# SHA-256 of SUBDATA_FR.DAT (Switch romfs, PS4 EU): the French descriptions live there, beside SUBDATA.DAT.
+FRENCH_SHA256 = ('430edf258b9db5b083a0eff74f0b13edca0dad0b6275c961e31813ca87aad380',
+                 '9a98380ebe77ebc14b70abc8cd20a2d775d57542cce7d6ef5b1109b9f2da2e16')
+
+
+@functools.lru_cache(maxsize=1)
+def french_path():
+    """``SUBDATA_FR.DAT`` next to the active SUBDATA.DAT when it is there and is a known build, else None."""
+    path = subdata_path().with_name('SUBDATA_FR.DAT')
+    if not path.is_file():
+        return None
+    h = hashlib.sha256()
+    with open(path, 'rb') as f:
+        for chunk in iter(lambda: f.read(1 << 22), b''):
+            h.update(chunk)
+    return path if h.hexdigest() in FRENCH_SHA256 else None
+
+
+def _archive_member(path, name):
+    with open(path, 'rb') as f:
+        magic, count = struct.unpack('<8sQ', f.read(16))
+        if magic != b'PS_FS_V1':
+            raise ValueError(f'{path} is not a PS_FS_V1 archive')
+        for _ in range(count):
+            e = f.read(64)
+            if e[:48].split(b'\0', 1)[0].decode('latin1') == name:
+                size, off = struct.unpack('<QQ', e[48:])
+                f.seek(off)
+                return f.read(size)
+    raise FileNotFoundError(f'{path} has no {name}')
+
+
+def _start_member(blob, idx):
+    n = struct.unpack_from('<I', blob)[0]
+    offs = struct.unpack_from('<%dI' % (n + 1), blob, 4)
+    return blob[offs[idx]:offs[idx + 1]]
+
+
+@functools.lru_cache(maxsize=1)
+def description_ids():
+    """{character id: description id} for every row of the EN table that has one."""
+    t = member(TABLE_MEMBER)
+    out = {}
+    for i in range(struct.unpack_from('<I', t)[0]):
+        r = t[8 + i * 224:8 + (i + 1) * 224]
+        did = struct.unpack_from('<H', r, DESCRIPTION_ROW)[0]
+        if did:
+            out.setdefault(struct.unpack_from('<H', r, 0x5e)[0], did)
+    return out
+
+
+@functools.lru_cache(maxsize=2)
+def descriptions(lang='EN'):
+    """{description id: text} of start.dat member 47 (NFKC: the EN file's full-width Latin becomes ASCII).  ``FR`` is {}
+    when SUBDATA_FR.DAT is not beside the source."""
+    if lang == 'EN':
+        blob, enc = member(DESCRIPTION_MEMBER), 'shift_jis'
+    elif lang == 'FR':
+        path = french_path()
+        if path is None:
+            return {}
+        blob, enc = _start_member(_archive_member(path, 'start.dat'), DESCRIPTION_MEMBER), 'utf-16-le'
+    else:
+        raise ValueError(f'D1C has no {lang} description text')
+    out = {}
+    for i in range(struct.unpack_from('<I', blob)[0]):
+        r = blob[8 + i * DESCRIPTION_STRIDE:8 + (i + 1) * DESCRIPTION_STRIDE]
+        raw = r[2:]
+        if enc == 'utf-16-le':
+            text = raw[:len(raw) // 2 * 2].decode(enc, 'replace').split('\0')[0]
+        else:
+            text = raw.split(b'\0', 1)[0].decode(enc, 'replace')
+        out[struct.unpack_from('<H', r)[0]] = unicodedata.normalize('NFKC', text).strip()
+    return out
+
+
+def description(cid):
+    """``{'id': description id, 'EN': text, 'FR': text or None}`` for a character row id, None when the row has no
+    description id or its record is blank (Thursday's record 2200 exists and is empty)."""
+    did = description_ids().get(int(cid))
+    en = descriptions('EN').get(did) if did else None
+    if not en:
+        return None
+    return dict(id=did, EN=en, FR=descriptions('FR').get(did) or None)
 
 
 @functools.lru_cache(maxsize=1)

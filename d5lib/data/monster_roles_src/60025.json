@@ -1,0 +1,45 @@
+{
+ "_about": "read from the source clips of DRPG look 60025 (tools/drpg_monster_roles.py, DRPGFIELDS1)",
+ "front": {
+  "hit": 227031,
+  "crouch": 99191,
+  "jump": [
+   225112,
+   34031,
+   34191,
+   163030,
+   99191,
+   163111
+  ],
+  "other": [
+   34111,
+   99030,
+   100111
+  ]
+ },
+ "back": "grid",
+ "wait_front": {
+  "walk": [
+   33032,
+   97031,
+   34112,
+   98112,
+   34192,
+   97193
+  ],
+  "attack": [
+   33032
+  ],
+  "idle": [
+   33032,
+   97031,
+   34112,
+   98112,
+   34192,
+   97193
+  ],
+  "stand": 33032
+ },
+ "wait_back": "grid",
+ "_flash": []
+}

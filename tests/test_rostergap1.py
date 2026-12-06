@@ -61,7 +61,7 @@ def test_d1c_overlay_makes_2400_2580_buildable_with_free_leases():
     assert rows[6701]["feasibility"] == "hard"           # props stay out
     both = d1c.unique_leases()
     extra = {k: both[k] for k in ("2400", "2580")}
-    others = [v for k, v in both.items() if k not in extra]
+    others = [v for k, v in both.items() if k not in extra and v.get("physical")]   # COPYBANK2: released art leases have none
     for v in extra.values():
         assert all(v["identity"] != o["identity"] for o in others)
         assert all(abs(v["physical"] - o["physical"]) >= 3 for o in others)

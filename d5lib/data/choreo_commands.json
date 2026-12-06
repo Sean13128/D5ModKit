@@ -908,7 +908,7 @@
     "p4",
     "p5"
    ],
-   "desc": "place a screen actor (cut-in) at x / y tenths of a 1080p pixel from the screen centre",
+   "desc": "place a screen actor (cut-in) at x / y tenths of a 720p pixel from the screen centre (x / 10 + 640, y / 10 + 360), over the 5th value frames",
    "sure": "traced"
   },
   "cmd_6664": {
@@ -921,7 +921,7 @@
     "ease",
     "flag"
    ],
-   "desc": "move a screen actor (cut-in) to x / y (tenths of a 1080p pixel from the centre) over N frames, eased",
+   "desc": "move a screen actor (cut-in) to x / y (tenths of a 720p pixel from the centre) over N frames, eased",
    "sure": "traced"
   },
   "cmd_66b8": {

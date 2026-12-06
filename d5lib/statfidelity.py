@@ -137,6 +137,19 @@ def d1c_rows():
     return out
 
 
+def drpg_rows_from_master(master_rows):
+    """{character id: {name, unique, type, base, per_lv, mastery}} from the `character` master's rows (a list of dicts)"""
+    out = {}
+    for r in master_rows:
+        out[r["id"]] = dict(name=r["name"], unique=r["unique_flg"], type=r["character_type"],
+                            base=[r["hp_min"], None, r["atk_min"], r["def_min"], r["inte_min"], r["res_min"], None,
+                                  r["spd_min"]],
+                            per_lv=[r["hp_per_lv"], None, r["atk_per_lv"], r["def_per_lv"], r["inte_per_lv"],
+                                    r["res_per_lv"], None, r["spd_per_lv"]],
+                            mastery=[r[f"weapon_mastery_rank_{i}"] for i in range(1, 10)])
+    return out
+
+
 def drpg_rows(cache=None):
     """{character id: {name, base: [HP, None, ATK, DEF, INT, RES, None, SPD] at lv1, per_lv, kind}} from masters"""
     if cache and Path(cache).is_file():
@@ -149,14 +162,7 @@ def drpg_rows(cache=None):
             for v in obj.read_typetree().values():
                 if isinstance(v, list) and v and isinstance(v[0], dict):
                     rows = v
-    out = {}
-    for r in rows:
-        out[r["id"]] = dict(name=r["name"], unique=r["unique_flg"], type=r["character_type"],
-                            base=[r["hp_min"], None, r["atk_min"], r["def_min"], r["inte_min"], r["res_min"], None,
-                                  r["spd_min"]],
-                            per_lv=[r["hp_per_lv"], None, r["atk_per_lv"], r["def_per_lv"], r["inte_per_lv"],
-                                    r["res_per_lv"], None, r["spd_per_lv"]],
-                            mastery=[r[f"weapon_mastery_rank_{i}"] for i in range(1, 10)])
+    out = drpg_rows_from_master(rows)
     if cache:
         Path(cache).write_text(json.dumps(out, ensure_ascii=False))
     return out
@@ -304,6 +310,15 @@ def drpg_map(src_base, donor_base, medians):
         out[k] = max(1, min(255, round(raw[k] * f)))   # <= 255: the level-up growth is the low byte of the base
     out[7] = max(1, min(255, round(donor_base[7] * src_base[7] / medians[7])))
     return out
+
+
+# DRPGOWN1 (outfits) and DRPGFIELDS1 (Core / Sample packs) copy the master's element percentages the same way
+DRPG_RES = (("res_fire", "attr_fire"), ("res_ice", "attr_water"), ("res_wind", "attr_wind"), ("res_star", "attr_star"))
+
+
+def drpg_res_map(master_row):
+    """{D5 res_* field: percent} from the master row's attr_* (same percent scale; water is D5's ice)"""
+    return {f: max(-128, min(127, int(master_row[a]))) for f, a in DRPG_RES}
 
 
 def drpg_profile_distance(built, src_base, donor_base, medians):
