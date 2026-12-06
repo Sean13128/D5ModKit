@@ -35,6 +35,9 @@ class GameStatus(QObject):
         self.worker = None
         self._checking = False
         self._again = False
+        self.changes = None           # pending: the files that differ from the install ([(file, kind)]; None unknown)
+        self.check_error = ""         # the install state could not be read: why
+        self._said = None             # the last changes / error written to the log (once each, not every check)
         self._checked.connect(self._apply)
         self._timer = QTimer(self)
         self._timer.timeout.connect(self.refresh_later)
@@ -45,15 +48,17 @@ class GameStatus(QObject):
         self.refresh()
 
     def _check(self):
+        changes, err = None, ""
         try:
             st = self.ws.install_state()
-        except Exception:
-            st = "pending"
+            changes = getattr(self.ws, "pending_changes", None) if st == "pending" else None
+        except Exception as e:
+            st, err = "pending", f"{type(e).__name__}: {e}"
         try:
             run = self.ws.is_game_running()
         except Exception:
             run = False
-        return st, run
+        return st, run, changes, err
 
     def refresh(self):
         """check now (after an install / restore, where the next step needs the answer)"""
@@ -79,10 +84,31 @@ class GameStatus(QObject):
                 QTimer.singleShot(0, self.refresh_later)
         if self.busy:
             return
-        st, run = res
-        if (st, run) != (self.state, self.running):
-            self.state, self.running = st, run
+        st, run, changes, err = res
+        if (st, run, changes, err) != (self.state, self.running, self.changes, self.check_error):
+            self.state, self.running, self.changes, self.check_error = st, run, changes, err
+            self._say()
             self.changed.emit()
+
+    def changes_text(self, limit=4):
+        if not self.changes:
+            return ""
+        try:
+            return self.ws.describe_changes(self.changes, limit)
+        except Exception:
+            return f"{len(self.changes)} file(s)"
+
+    def _say(self):
+        """the reason for 'not in the game yet' goes to the log once, when it changes"""
+        what = (self.check_error, tuple(self.changes or ())) if self.state == "pending" else None
+        if what == self._said:
+            return
+        self._said = what
+        if self.check_error:
+            self.ws.log("The kit could not check whether the mods are installed: " + self.check_error)
+        elif what and self.changes:
+            self.ws.log(f"Not in the game yet ({len(self.changes)} file(s) differ from the last install): "
+                        + self.changes_text(12))
 
     def _log(self, msg):
         if self.busy and msg:
@@ -135,13 +161,22 @@ class GameStatus(QObject):
             self.ws.log("✔ " + self.last_result + " The game is ready to play.")
             self.state = None
             self.refresh()
+            if self.state == "pending" and n:
+                # the install wrote the game, yet the mods differ from what it read: something changed them while
+                # it ran.  Say what, and don't send the user round the "install first?" question again.
+                why = self.changes_text(12) or "the kit could not tell which files"
+                self.ws.log("The install finished, but some files changed while it ran, so the kit still shows "
+                            "changes: " + why + ". If you did not edit them, the game already has your mods and "
+                            "you can play; please report this line.")
+                self.last_result += " Files changed during the install: see the log."
+                self.changed.emit()
             try:                                      # units made before a weapon mastery change (savecleanup)
                 from .savecleanup import after_install
                 after_install(self.main, self.ws)
             except Exception as e:
                 self.ws.log(f"(saves not checked for weapon mastery: {e})")
             if play:
-                self.play()
+                self.play(just_installed=True)
 
         def failed(msg):
             self.busy = None
@@ -155,11 +190,13 @@ class GameStatus(QObject):
         self.worker.failed.connect(failed)
         self.worker.start()
 
-    def play(self):
+    def play(self, _clicked=False, *, just_installed=False):
+        """just_installed: called by a finished Install & Play.  The game was written a moment ago, so the "install
+        first?" question is not asked again (a state that stays pending would loop the user through it for ever)."""
         if self.running:
             QMessageBox.information(self.main, "Game is running", "Disgaea 5 is already running.")
             return
-        if self.state in ("pending", "not_installed", "other_profile"):
+        if self.state in ("pending", "not_installed", "other_profile") and not just_installed:
             r = QMessageBox.question(self.main, "Install first?",
                                      "Your latest changes are not in the game yet.\n\nInstall them before playing?",
                                      QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No |
@@ -231,6 +268,11 @@ class GameStatus(QObject):
                           f"'{self.ws.profile.name}' in.")
             except Exception:
                 pass
+        if self.state == "pending":
+            if self.check_error:
+                detail = "The kit could not check your mods (" + self.check_error[:160] + "). Installing is safe."
+            elif self.changes:
+                detail = "Changed since the last install: " + self.changes_text(3) + ". Install to see it in game."
         if self.running:
             if self.state in ("pending", "not_installed", "other_profile"):
                 return ("#f5a524", "Game running — changes not in it",

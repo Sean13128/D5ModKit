@@ -1,5 +1,16 @@
 # D5 Mod Kit — changes
 
+## Unreleased
+
+**Install**
+* **"Changes not in the game yet" now says what changed.** The status panel and the log name the files that differ
+  from the last install (mod, file, changed / added / removed), instead of only showing the banner.
+* **A file whose modified time moved but whose content is the same no longer counts as a change** (sync tools,
+  antivirus, a save that wrote the same bytes). Files up to 1 MB are compared by content for this.
+* **Install & Play starts the game after a successful install** even when the kit still sees changes, instead of
+  asking to install again. The log says which files changed while the install ran.
+* If the kit cannot check the mods at all, the panel and the log say why.
+
 ## 1.6.8 (2026-12-06)
 
 **Install**

@@ -7,7 +7,7 @@ import time
 
 from PyQt6.QtCore import QObject, pyqtSignal
 
-from d5lib import modsys, paths
+from d5lib import installcheck, modsys, paths
 from d5lib.gamefs import GameFS
 
 KIT_DIR = modsys.KIT_DIR
@@ -78,7 +78,9 @@ class Workspace(QObject):
         self.mods = modsys.ModManager(KIT_DIR, self.settings.get("profile"))
         self._open_game()
         self.active_mod = self._profile_active_mod()
-        self._sig_cache = None   # (key, time, signature) of the last full mods_signature scan
+        self._sig_cache = None   # (key, time, signature, mod ids, files, mod names) of the last full scan
+        self._diff_cache = None  # ((installed signature, signature), changes) of the last comparison
+        self.pending_changes = None
 
     # ------------------------------------------------------------------ setup
     def _open_game(self):
@@ -255,32 +257,55 @@ class Workspace(QObject):
         if not fresh and c is not None and c[0] == key and time.monotonic() - c[1] < SIG_MAX_AGE:
             return c[2]
         now = time.monotonic()
-        sig = self._scan_signature(mods)
-        self._sig_cache = (key, now, sig)
+        files = installcheck.scan(mods, KIT_DIR)
+        ids = [m.id for m in mods]
+        sig = installcheck.signature(ids, files)
+        self._sig_cache = (key, now, sig, ids, files, {m.id: m.name for m in mods})
         return sig
 
-    @staticmethod
-    def _scan_signature(mods):
-        import hashlib
-        h = hashlib.sha1()
-        for mod in mods:
-            h.update(mod.id.encode())
-            for root, _, files in os.walk(mod.folder):
-                for fn in sorted(files):
-                    p = os.path.join(root, fn)
-                    st = os.stat(p)
-                    h.update(f"{os.path.relpath(p, mod.folder)}|{st.st_size}|{st.st_mtime_ns}".encode())
-        lib = os.path.join(KIT_DIR, "d5lib")
-        for root, _, files in os.walk(lib):
-            for fn in sorted(files):
-                if fn.endswith((".py", ".json", ".c", ".dll")):
-                    p = os.path.join(root, fn)
-                    h.update(f"{fn}|{os.stat(p).st_mtime_ns}".encode())
-        return h.hexdigest()
+    def _manifest(self):
+        """the list behind the fingerprint just taken (mods_signature(fresh=True)), with content hashes: what an
+        install stores so a later difference can be named (d5lib.installcheck)"""
+        c = getattr(self, "_sig_cache", None)
+        if not c or len(c) < 6:
+            return None
+        return installcheck.manifest(c[2], c[3], c[4], c[5])
+
+    def _store_manifest(self, doc):
+        try:
+            installcheck.save(self.installer.game_state, doc)
+        except Exception as e:                   # the install itself is fine without it
+            self.log(f"(the list of installed files was not saved: {e})")
+
+    def changes_since_install(self, info, sig):
+        """why the fingerprint differs from the installed one: [(file, kind)], [] = nothing really changed (only
+        file times moved), None = not known (installed by an older kit, which kept no list)"""
+        c = self._sig_cache
+        k = (info.get("signature"), sig)
+        if self._diff_cache and self._diff_cache[0] == k:
+            return self._diff_cache[1]
+        doc = installcheck.load(self.installer.game_state)
+        if not doc or doc.get("signature") != info.get("signature") or not c or c[2] != sig:
+            return None
+        changes, touched = installcheck.diff(doc, c[3], c[4])
+        if not changes:
+            # only times moved: the game has exactly these files.  The stored install takes the new times, so the
+            # contents are not read again at every check.
+            for key in touched:
+                doc["files"][key][:2] = list(c[4][key][:2])
+            doc["signature"] = sig
+            self._store_manifest(doc)
+            self.installer.set_installed(dict(info, signature=sig))
+            self.log(f"{len(touched)} mod file(s) got a new modified time but hold the same content as the "
+                     "installed ones: nothing to install.")
+        self._diff_cache = (k, changes)
+        return changes
 
     def install_state(self):
         """'pending' (mods changed since the install) | 'not_installed' | 'ready' | 'vanilla' (no mods at all) |
-        'other_profile' (the game has another profile's mods)"""
+        'other_profile' (the game has another profile's mods).  For 'pending', self.pending_changes says which
+        files differ (None: not known)."""
+        self.pending_changes = None
         enabled = self.mods.load_order()
         installed = bool(self.installer.modified_archives())
         info = self.installer.installed_info() if installed else {}
@@ -290,12 +315,26 @@ class Workspace(QObject):
             return "pending" if installed else "vanilla"
         if not installed:
             return "not_installed"
-        return "ready" if info.get("signature") == self.mods_signature() else "pending"
+        sig = self.mods_signature()
+        if info.get("signature") == sig:
+            return "ready"
+        changes = self.changes_since_install(info, sig)
+        if changes == []:
+            return "ready"
+        self.pending_changes = changes
+        return "pending"
+
+    def describe_changes(self, changes, limit=4):
+        c = self._sig_cache
+        names = dict((installcheck.load(self.installer.game_state) or {}).get("names") or {})
+        names.update(c[5] if c and len(c) >= 6 else {})
+        return installcheck.describe(changes, names, limit)
 
     def mark_installed(self, installed=True):
         p = self.mods.profile
         self.installer.set_installed({"signature": self.mods_signature(fresh=True), "profile": p.id, "profile_name": p.name,
                                       "mods": self.mods.load_order()} if installed else None)
+        self._store_manifest(self._manifest() if installed else None)
 
     def revert(self, vpath, mod=None):
         mod = mod or self.owner(vpath)
@@ -328,10 +367,13 @@ class Workspace(QObject):
             self.sync_saves(prof)
             return 0
         self.log(f"Installing {len(mods)} mod(s) of the profile '{prof.name}': " + ", ".join(m.name for m in mods))
+        manifest = Workspace._manifest(self)     # the files' contents are hashed now, before the build runs
         ctx = modsys.build(self.fs, mods, log=self.log)
         self.installer.install(self.fs, ctx)
         self.installer.set_installed({"signature": sig, "profile": prof.id, "profile_name": prof.name,
                                       "mods": [m.id for m in mods], "game": self.installer.game_stamp()})
+        if manifest is not None:
+            Workspace._store_manifest(self, manifest)
         self.sync_saves(prof)                    # a profile with its own saves: they go with its mods
         return len(ctx.outputs)
 
