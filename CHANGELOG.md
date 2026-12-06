@@ -1,6 +1,6 @@
 # D5 Mod Kit — changes
 
-## Unreleased (after 1.6.7; source only, no packaged download yet)
+## 1.6.8 (2026-12-06)
 
 **Install**
 * **Installs are faster.** Compressed sprites, effect models and assembled script events are kept in a build cache
