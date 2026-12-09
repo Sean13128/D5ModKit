@@ -305,7 +305,7 @@ class HomePage(QWidget):
                          ("Import folder…", self.import_folder),
                          ("Make my own version…", self.derive_mod), (None, None),
                          ("Check saves…", self.check_saves),
-                         ("Delete mod…", self.delete_mod)]:
+                         ("Delete selected mod(s)…", self.delete_mod)]:
             if text is None:
                 menu.addSeparator()
             else:
@@ -926,7 +926,8 @@ class HomePage(QWidget):
         if modinfo.Packs(self.ws.mods.mods_dir).pack_of(mid):
             m.addAction("Take out of its pack", lambda: self.leave_pack(mid))
         m.addSeparator()
-        m.addAction("Delete mod…", self.delete_mod)
+        n = len(self._mods_to_delete())
+        m.addAction(f"Delete {n} mods…" if n > 1 else "Delete mod…", self.delete_mod)
         m.exec(view.mapToGlobal(pos))
 
     def _show_checks(self, ok):
@@ -1308,27 +1309,55 @@ class HomePage(QWidget):
         from .. import savecleanup
         savecleanup.check_saves(self, self.ws)
 
+    def _mods_to_delete(self):
+        """the selected mods (several with Ctrl/Shift+click; a selected pack counts as its mods), else the current one"""
+        ids = self._selected_ids() if hasattr(self, "mod_views") else []
+        mods = [m for m in (self.ws.mods.get(i) for i in ids) if m]
+        if not mods:
+            mod = self._selected_mod()
+            mods = [mod] if mod else []
+        return mods
+
     def delete_mod(self):
-        mod = self._selected_mod()
-        if not mod:
+        mods = self._mods_to_delete()
+        if not mods:
             return
-        if QMessageBox.question(self, "Delete mod", f"Permanently delete the mod '{mod.name}' and all its files?") \
+        if len(mods) == 1:
+            ask = f"Permanently delete the mod '{mods[0].name}' and all its files?"
+        else:
+            names = "\n".join(f"  • {m.name}" for m in mods[:15]) + (f"\n  … and {len(mods) - 15} more"
+                                                                    if len(mods) > 15 else "")
+            ask = f"Permanently delete these {len(mods)} mods and all their files?\n\n{names}"
+        if QMessageBox.question(self, "Delete mod" if len(mods) == 1 else "Delete mods", ask) \
                 != QMessageBox.StandardButton.Yes:
             return
         from .. import savecleanup
-        try:
-            held = savecleanup.mod_info(self.ws, mod)      # read before its files go: what saves can hold of it
-        except Exception as e:
-            held = None
-            self.ws.log(f"(saves not checked for '{mod.name}': {e})")
-        if self.ws.active_mod and self.ws.active_mod.id == mod.id:
-            self.ws.set_active_mod(None)
-        self.ws.mods.delete(mod.id)
-        modinfo.Packs(self.ws.mods.mods_dir).remove_member(mod.id)
+        held = {"classes": {}, "outfits": {}, "quests": {}, "guard": {}}
+        for mod in mods:
+            try:
+                h = savecleanup.mod_info(self.ws, mod)     # read before its files go: what saves can hold of it
+            except Exception as e:
+                h = None
+                self.ws.log(f"(saves not checked for '{mod.name}': {e})")
+            for k in ("classes", "outfits", "quests"):
+                held[k].update((h or {}).get(k) or {})
+            for slot, ids in ((h or {}).get("guard") or {}).items():
+                held["guard"].setdefault(slot, set()).update(ids)
+        gone = {int(c) for c in held["classes"]} | {int(c) for c in held["outfits"]}
+        held["guard"] = {k: v - gone for k, v in held["guard"].items() if v - gone}   # mods deleted together guard nothing
+        packs = modinfo.Packs(self.ws.mods.mods_dir)
+        for mod in mods:
+            if self.ws.active_mod and self.ws.active_mod.id == mod.id:
+                self.ws.set_active_mod(None)
+            self.ws.mods.delete(mod.id)
+            packs.remove_member(mod.id)
+        if len(mods) > 1:
+            self.ws.log(f"Deleted {len(mods)} mods: " + ", ".join(m.name for m in mods))
         self.ws.mods_changed.emit()
-        if held:
-            savecleanup.offer(self, self.ws, f"the mod '{mod.name}'", held["classes"], held["outfits"], held["quests"],
-                              guard=held.get("guard"))
+        what = f"the mod '{mods[0].name}'" if len(mods) == 1 else f"the {len(mods)} deleted mods"
+        if held["classes"] or held["outfits"]:
+            savecleanup.offer(self, self.ws, what, held["classes"], held["outfits"], held["quests"],
+                              guard={k: sorted(v) for k, v in held["guard"].items()} or None)
 
     def remove_change(self):
         it = self.mod_files.currentItem()

@@ -11,6 +11,7 @@ from PyQt6.QtWidgets import (QMenu, QWidget, QVBoxLayout, QHBoxLayout, QSplitter
 from d5lib import anm, framesheet, frameconvert, outfits, sprites
 from ..common import PageHeader, ImageView, SearchBox, Worker, error_box, info_box, pil_to_pixmap
 from ..dbservice import get_service, char_names
+from .home import ModDialog
 from .stages import SearchCombo, set_choice_tips
 
 
@@ -210,6 +211,8 @@ BUTTON_TIPS = {
             "presets' so the other colour presets follow your new colours.",
     "presets": "Rebuild colour presets 1-4 from the character's own presets (the hoodie follows the scarf, the "
                "hair follows the hair …). Uses the outfit's current default colours.",
+    "move": "Move the selected outfit, with its sprite, face, cut-in and data, into another mod (or a new one). "
+            "Slots and sprite numbers stay the same; refused if the other mod already uses them.",
     "remove": "Delete the selected outfit from this mod (its sprite, face, cut-in and data).",
 }
 
@@ -439,7 +442,8 @@ class OutfitsPage(QWidget):
                 ("Edit ▾", [("✏ Rename outfit…", self.rename, "rename"), ("🙂 Set face picture…", self.face, "face"),
                             ("🖼 Set cut-in portrait…", self.cutin, "cutin"),
                             ("🧽 Fix cut-in background…", self.fix_cutin, "fix_cutin"),
-                            ("Replace outfit sprite from sheet…", self.replace, "replace"), None,
+                            ("Replace outfit sprite from sheet…", self.replace, "replace"),
+                            ("📦 Move to another mod…", self.move, "move"), None,
                             ("⚔ Own Overload, evilities, stats & weapons…", self.own_values, "own_values")]),
                 ("Colors ▾", [("🖌 Edit parts (part painter)…", self.paint_parts, "paint_parts"),
                               ("🎨 Edit outfit colors (Sprites & Colors)", self.edit, "edit"),
@@ -913,6 +917,60 @@ class OutfitsPage(QWidget):
             return
         self._run(lambda: outfits.regenerate_presets(self.ws.fs, mod, d[1], self.ws.log),
                   "Color presets re-derived. Check the preview; fine-tune them with 'Edit outfit colors'.")
+
+    def move(self):
+        d = self._cur()
+        src = self._mod()
+        if not d or not src:
+            return
+        from PyQt6.QtWidgets import QInputDialog
+        base, slot, _n = d
+        others = [m for m in self.ws.mods.all_mods() if m.id != src.id]
+        NEW = "New mod…"
+        labels = [f"{m.name}  ({m.id})" for m in others] + [NEW]
+        label, ok = QInputDialog.getItem(self, "Move outfit", f"Move “{outfits.outfit_name(src, slot)}” out of "
+                                         f"'{src.name}' into:", labels, len(labels) - 1, False)
+        if not ok:
+            return
+        dst = None if label == NEW else others[labels.index(label)]
+        try:
+            plans = outfits.plan_move(self.ws.fs, src, dst, [slot])
+        except outfits.OutfitMoveError as e:
+            QMessageBox.warning(self, "Move outfit", "This outfit cannot be moved:\n\n• " + "\n• ".join(e.problems))
+            return
+        p = plans[0]
+        where = f"'{dst.name}'" if dst else "a new mod"
+        if QMessageBox.question(
+                self, "Move outfit", f"Move this outfit from '{src.name}' to {where}?\n\n"
+                f"It takes its character row{'s' if len(p['ids']) > 1 else ''}, {len(p['files'])} sprite file(s) "
+                f"and {len(p['paths'])} other file(s) (face, parts, grips ...) with it, keeps slot {slot}, and is "
+                f"removed from '{src.name}'. The other mod needs the Outfit System mod, which is added to its "
+                "requirements.") != QMessageBox.StandardButton.Yes:
+            return
+        if dst is None:
+            dlg = ModDialog({"name": f"{src.name} - outfits"}, self)
+            if not dlg.exec():
+                return
+            v = dlg.values()
+            dst = self.ws.mods.create(v["name"] or "My Mod", v["author"], v["description"])
+            dst.meta["version"] = v["version"]
+            dst.save_meta()
+            created = dst
+        else:
+            created = None
+
+        def work():
+            try:
+                return outfits.move_outfits(self.ws.fs, src, dst, [slot], self.ws.log)
+            except BaseException:
+                if created is not None:
+                    self.ws.mods.delete(created.id)      # nothing moved: do not leave an empty mod behind
+                raise
+
+        def done_msg(_res):
+            self.ws.mods_changed.emit()
+            return f"Moved to '{dst.name}'. Press Install to try it in game."
+        self._run(work, done_msg, busy="Moving the outfit…")
 
     def remove(self):
         d = self._cur()

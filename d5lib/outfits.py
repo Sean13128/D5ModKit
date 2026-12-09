@@ -2035,6 +2035,14 @@ def outfit_sprites(fs, mod):
     return {r["id"]: r["sprite_id"] for r in ed.rows if r["id"] in slots}
 
 
+def outfit_anm_files(slot, N, family):
+    """the anm files one outfit owns (virtual paths): its sprite N, N+1, standing picture N+2, portraits, and (not for a
+    generic family) the files keyed by the slot itself.  What remove_outfit deletes and move_outfits carries."""
+    extra = range(N + 10000, N + 10000 + GENERIC_COLOURS) if family else (N + 10000, N + 10001)
+    nums = [N, N + 1, N + 2, *extra] + ([] if family else [slot + 2, slot + 10000])
+    return [f"Anime/ANM_HI_JP.dat/anm{n:05d}.lzs" for n in nums]
+
+
 def remove_outfit(fs, mod, slot):
     pairs = load(mod)
     pair = next((p for p in pairs if p[1] == slot), None)
@@ -2061,9 +2069,8 @@ def remove_outfit(fs, mod, slot):
         d = dbpatch.diff_table(jvan, jed)
         mod.save_patch("db", "JobRank.dat.json", None if dbpatch.is_empty(d) else d)
     if N:
-        extra = range(N + 10000, N + 10000 + GENERIC_COLOURS) if family else (N + 10000, N + 10001)
-        for n in [N, N + 1, N + 2, *extra] + ([] if family else [slot + 2, slot + 10000]):
-            mod.remove_file(f"Anime/ANM_HI_JP.dat/anm{n:05d}.lzs")
+        for vp in outfit_anm_files(slot, N, family):
+            mod.remove_file(vp)
     if os.path.exists(face_path(mod, slot)):
         os.remove(face_path(mod, slot))
     if N and not any(outfit_sprite(fs, mod, p[1]) == N for p in pairs if p[1] != slot):
@@ -2839,3 +2846,393 @@ def renumber_sprite(fs, mod, old, new, all_mods=None, log=print):
     if log:
         log(f"{mod.id}: sprite anm{old:05d} -> anm{new:05d} ({len(group)} files)")
     return group
+
+
+# ------------------------------------------------------------------------------------------ moving outfits to another mod
+class OutfitMoveError(ValueError):
+    """a move that is refused before anything changed; `problems` says why, one line each"""
+
+    def __init__(self, problems):
+        self.problems = list(problems)
+        super().__init__("Cannot move: " + "; ".join(self.problems))
+
+
+# the per-outfit keys of outfits.json that are dicts keyed by slot (save() filters these by the slots in `pairs`)
+_SLOT_KEYS = ("names", "colours", "bodies", "portraits", "icons", "own_fields")
+_MOVE_PATCHES = (("db", "char.dat.json"), ("db", "JobRank.dat.json"), ("outfits", "outfits.json"),
+                 ("outfits", "event_sheets.json"), ("outfits", "drpg_units.json"))
+
+
+def _defined_ids(mod):
+    """ids the mod itself defines: {"skill": set (magic.dat), "evility": set (Skill.dat), "overload": set}"""
+    from . import skills as skills_mod
+
+    def added(name):
+        out = set()
+        for r in (mod.load_patch("db", f"{name}.json") or {}).get("added") or []:
+            try:
+                out.add(int(r["id"]))
+            except (KeyError, TypeError, ValueError):
+                pass
+        return out
+    out = {"skill": added("magic.dat"), "evility": added("Skill.dat"), "overload": added("OverlordSkill.dat")}
+    for k in ((mod.load_patch("skills", "skills.json") or {}).get("skills") or {}):
+        try:
+            k = int(k)
+        except (TypeError, ValueError):
+            continue
+        if skills_mod.is_ovl_key(k):
+            out["overload"].add(k - skills_mod.OVL_KEY)
+        else:
+            out["skill"].add(k)
+    return out
+
+
+def _own_id_clashes(groups, defined):
+    """[(kind, id)] an outfit's own_fields name that the source mod itself defines"""
+    hits = []
+    sk = (groups.get("skills") or {})
+    for f, v in sk.items():
+        if f.endswith("_skill") and int(v) in defined["skill"]:
+            hits.append(("skill", int(v)))
+    for f, v in (groups.get("evilities") or {}).items():
+        if int(v) and int(v) in defined["evility"]:
+            hits.append(("evility", int(v)))
+    ov = (groups.get("overload") or {}).get("overload_id")
+    if ov is not None and int(ov) in defined["overload"]:
+        hits.append(("overload", int(ov)))
+    return hits
+
+
+def _listdir(path):
+    return os.listdir(path) if os.path.isdir(path) else []
+
+
+def _outfit_patch_paths(mod, slot, arts, portraits):
+    """the files / folders under patches/ that belong to one outfit and exist in `mod`: relative paths"""
+    out = []
+    for rel in [f"outfits/face_{slot}.png", f"characters/face_{slot}.png"] + \
+            [x for n in sorted(arts) for x in (f"outfits/parts_{n}.json", f"outfits/source_{n}.anm",
+                                               f"outfits/partmap_{n}", f"grips/{n}.json", f"grips/{n + 1}.json")]:
+        if os.path.exists(os.path.join(mod.patches_dir, *rel.split("/"))):
+            out.append(rel)
+    for d in ("outfits", "characters"):
+        for fn in sorted(_listdir(os.path.join(mod.patches_dir, d))):
+            for pn in portraits:
+                if fn.startswith((f"portrait_{pn}.", f"portrait_mask_{pn}.")):
+                    out.append(f"{d}/{fn}")
+    return out
+
+
+def _anm_nums(vpaths):
+    return {int(v[-9:-4]) for v in vpaths}
+
+
+def _outfit_info(fs, mod, slot, sprites_of, colours, sheets):
+    """everything one outfit of `mod` consists of (see move_outfits)"""
+    N = sprites_of.get(slot)
+    family = is_generic(slot) and slot not in colours
+    arts = {N} if N else set()
+    if slot in colours:
+        arts.add(colours[slot])
+    vps = []
+    if N:
+        vps += outfit_anm_files(slot, N, family)
+    sheet = {k: int(v) for k, v in (sheets.get(str(slot)) or {}).items()}
+    vps += [f"Anime/ANM_HI_JP.dat/anm{v:05d}.lzs" for v in sorted(set(sheet.values()))]
+    portraits = set()
+    if N:
+        portraits |= set(range(N + 10000, N + 10000 + (GENERIC_COLOURS if family else 2)))
+    portraits.add(slot + 10000)
+    for a in arts:
+        portraits |= {a + 10000, a + 10001}
+    return {"slot": slot, "N": N, "family": family, "arts": arts,
+            "ids": set(range(slot, slot + 10)) if family else {slot},
+            "files": [v for v in dict.fromkeys(vps) if mod.has_file(v)],
+            "paths": _outfit_patch_paths(mod, slot, arts, portraits),
+            "sheet": sheet}
+
+
+def plan_move(fs, src, dst, slots):
+    """Work out what moving outfit `slots` from mod `src` to mod `dst` carries (dst None: a new, empty mod).
+    -> list of dicts (one per outfit: slot, pair, N, family, ids, files, paths, sheet, uids, rec).
+    Raises OutfitMoveError, changing nothing, when the move would clash or is out of scope."""
+    slots = [int(s) for s in slots]
+    problems = []
+    if dst is not None and dst.folder == src.folder:
+        raise OutfitMoveError(["the target is the source mod"])
+    if not slots:
+        raise OutfitMoveError(["no outfit selected"])
+    pairs = load(src)
+    have = {int(p[1]): [int(p[0]), int(p[1])] for p in pairs}
+    for s in slots:
+        if s not in have:
+            problems.append(f"{s} is not an outfit of '{src.name}'")
+    if problems:
+        raise OutfitMoveError(problems)
+    data = _data(src)
+    colours, bodies = load_colours(src), load_bodies(src)
+    sprites_of = outfit_sprites(fs, src)
+    sheets = src.load_patch("outfits", "event_sheets.json") or {}
+    infos = {s: _outfit_info(fs, src, s, sprites_of, colours, sheets) for s in have}
+    # a sprite another outfit (staying behind) also uses cannot move: it would break that outfit
+    staying = [s for s in have if s not in slots]
+    for s in slots:
+        mine = infos[s]
+        for o in staying:
+            other = infos[o]
+            common = (mine["arts"] & other["arts"]) | (_anm_nums(mine["files"]) & _anm_nums(other["files"]))
+            if common and (mine["N"] or other["N"]):
+                problems.append(f"outfit {s} shares sprite art {sorted(common)[0]} with outfit {o}, which stays in "
+                                f"'{src.name}': move them together")
+    # skill / overload ids the source mod itself defines are not carried (out of scope)
+    defined = _defined_ids(src)
+    own = load_own_fields(src)
+    for s in slots:
+        for kind, i in _own_id_clashes(own.get(s) or {}, defined):
+            problems.append(f"outfit {s} uses {kind} id {i}, which '{src.name}' defines itself "
+                            f"(moving that is not supported)")
+    own_voice = set(load_own_voice(src))
+    if own_voice & set(slots) and _listdir(os.path.join(src.patches_dir, "voices")):
+        problems.append(f"outfit {sorted(own_voice & set(slots))[0]} has its own voice and '{src.name}' holds voice "
+                        f"files (they are not moved)")
+    uids = {str(k): int(v) for k, v in (src.load_patch("outfits", "drpg_units.json") or {}).items()}
+    plans = []
+    for s in slots:
+        info = infos[s]
+        key = str(s)
+        rec = {k: (data.get(k) or {}).get(key) for k in _SLOT_KEYS}
+        info.update(pair=have[s], uids={u: v for u, v in uids.items() if v == s}, rec=rec,
+                    own_voice=s in own_voice, hidden=s in {int(h) for h in data.get("hide") or []},
+                    own_sprites=[n for n in load_own(src) if info["N"] and n in (info["N"], info["N"] + 1)])
+        plans.append(info)
+    if dst is not None:
+        problems += _move_clashes(fs, dst, plans)
+    if problems:
+        raise OutfitMoveError(problems)
+    return plans
+
+
+def _move_clashes(fs, dst, plans):
+    """what in `dst` is already where the moved outfits would go"""
+    out = []
+    dpairs = load(dst)
+    taken_slots = {int(b) for _, b in dpairs}
+    _, ded = _char_tables(fs, dst)
+    dvan = database.load_table("char.dat", fs.read(CHAR))
+    van_rows = {r["id"]: r for r in dvan.rows}
+    changed = {r["id"] for r in ded.rows if r["id"] not in van_rows or r.to_dict() != van_rows[r["id"]].to_dict()}
+    dsprites = {r["sprite_id"] for r in ded.rows if r["id"] in {int(b) for _, b in dpairs}}
+    dcolours, dsheets = load_colours(dst), dst.load_patch("outfits", "event_sheets.json") or {}
+    dunits = dst.load_patch("outfits", "drpg_units.json") or {}
+    dicons = {int(x) for v in (_data(dst).get("icons") or {}).values() for x in v}
+    d_own = set(load_own(dst))
+    jvan, jed = _jobrank_tables(fs, dst)
+    jchanged = {r["id"] for r in jed.rows} - {r["id"] for r in jvan.rows}
+    for p in plans:
+        s = p["slot"]
+        if s in taken_slots:
+            out.append(f"'{dst.name}' already has an outfit in slot {s}")
+        if p["ids"] & changed:
+            out.append(f"'{dst.name}' already changes character row {sorted(p['ids'] & changed)[0]}")
+        if p["family"] and p["ids"] & jchanged:
+            out.append(f"'{dst.name}' already has JobRank row {sorted(p['ids'] & jchanged)[0]}")
+        if p["N"] and p["N"] in dsprites:
+            out.append(f"'{dst.name}' already has an outfit on sprite {p['N']}")
+        if p["N"] and p["N"] in dcolours.values() and s not in dcolours:
+            out.append(f"'{dst.name}' already declares art {p['N']}")
+        if set(p["own_sprites"]) & d_own:
+            out.append(f"'{dst.name}' already lists own sprite {sorted(set(p['own_sprites']) & d_own)[0]}")
+        for v in p["files"]:
+            if dst.has_file(v):
+                out.append(f"'{dst.name}' already has the file {v.split('/')[-1]}")
+        for rel in p["paths"]:
+            if os.path.exists(os.path.join(dst.patches_dir, *rel.split("/"))):
+                out.append(f"'{dst.name}' already has patches/{rel}")
+        if str(s) in dsheets:
+            out.append(f"'{dst.name}' already has event-pose sheets for slot {s}")
+        for u in p["uids"]:
+            if u in dunits:
+                out.append(f"'{dst.name}' already maps Disgaea RPG unit {u}")
+        icons = p["rec"].get("icons")
+        if icons and {int(x) for x in icons} & dicons:
+            out.append(f"'{dst.name}' already uses the list-icon cell of outfit {s}")
+    return list(dict.fromkeys(out))
+
+
+def _merge_slot_json(dst, plans, extra_sheets, extra_units):
+    """add the moved outfits' records to dst's outfits.json / event_sheets.json / drpg_units.json"""
+    data = dict(_data(dst))
+    data["pairs"] = [list(map(int, p)) for p in load(dst)] + [p["pair"] for p in plans]
+    for k in _SLOT_KEYS:
+        d = dict(data.get(k) or {})
+        for p in plans:
+            if p["rec"].get(k) is not None:
+                d[str(p["slot"])] = p["rec"][k]
+        if d:
+            data[k] = d
+    voice = sorted({int(x) for x in data.get("own_voice") or []} | {p["slot"] for p in plans if p["own_voice"]})
+    if voice:
+        data["own_voice"] = voice
+    own = sorted({int(x) for x in data.get("own_sprites") or []} | {n for p in plans for n in p["own_sprites"]})
+    if own:
+        data["own_sprites"] = own
+    hide = sorted({int(x) for x in data.get("hide") or []} | {p["slot"] for p in plans if p["hidden"]})
+    if hide:
+        data["hide"] = hide
+    dst.save_patch("outfits", "outfits.json", data)
+    if extra_sheets:
+        dst.save_patch("outfits", "event_sheets.json",
+                       dict(dst.load_patch("outfits", "event_sheets.json") or {}, **extra_sheets))
+    if extra_units:
+        dst.save_patch("outfits", "drpg_units.json",
+                       dict(dst.load_patch("outfits", "drpg_units.json") or {}, **extra_units))
+
+
+def _copy_rows(fs, src, dst, plans, name, tables):
+    """rows of char.dat / JobRank.dat of the moved outfits, from src's table into dst's (vanilla + its own diff)"""
+    sv, sed = tables(fs, src)
+    dv, ded = tables(fs, dst)
+    ids = set().union(*[p["ids"] for p in plans]) if name == "char.dat" else \
+        set().union(*[p["ids"] for p in plans if p["family"]]) if plans else set()
+    for r in sed.rows:
+        if r["id"] in ids:
+            put_row(ded, r.copy())
+    d = dbpatch.diff_table(dv, ded)
+    dst.save_patch("db", f"{name}.json", None if dbpatch.is_empty(d) else d)
+
+
+def _row_dicts(table, ids):
+    return {r["id"]: dbpatch._row_values(r) for r in table.rows if r["id"] in ids}
+
+
+def move_outfits(fs, src_mod, dst_mod, slots, log=print):
+    """Move outfits `slots` of mod `src_mod` into mod `dst_mod`, slots and sprite numbers unchanged.
+
+    What one outfit carries: its pair and outfits.json records (name, declared colour / body / portrait mode / list
+    icon cells, own voice flag, own values, own sprites, hidden flag), its char.dat row (a generic family: all ten rows
+    and its JobRank rows), its anm files (sprite N, N+1, standing picture N+2, portraits, slot-keyed files, event-pose
+    sheets), face pictures, painter / colour-part / source files, painted part maps, weapon grips, cut-in portrait
+    settings, event-pose sheet records and Disgaea RPG unit records.  The target gets the Outfit System requirement.
+
+    All or nothing: everything is copied into the target and checked first (the target is put back as it was if
+    that fails); only then are the outfits removed from the source.  Refuses (OutfitMoveError, nothing changed) when
+    the target already has any of the slots / sprites / files, when a sprite is shared with an outfit that stays, or
+    when an outfit uses skill / overload ids the source mod itself defines.  -> the plans of the moved outfits"""
+    import shutil
+    slots = [int(s) for s in slots]
+    plans = plan_move(fs, src_mod, dst_mod, slots)
+    # --- copy into the target
+    saved, created = {}, []
+
+    def snap(path):
+        if path not in saved:
+            saved[path] = open(path, "rb").read() if os.path.isfile(path) else None
+    for h, n in _MOVE_PATCHES:
+        snap(dst_mod.patch_path(h, n))
+    snap(os.path.join(dst_mod.folder, "mod.json"))
+    try:
+        seen = set()                                       # outfits that share a sprite share its files
+        for p in plans:
+            for vp in p["files"]:
+                if vp in seen:
+                    continue
+                seen.add(vp)
+                created.append(dst_mod.file_path(vp))
+                dst_mod.write_file(vp, src_mod.read_file(vp))
+            for rel in p["paths"]:
+                if rel in seen:
+                    continue
+                seen.add(rel)
+                a = os.path.join(src_mod.patches_dir, *rel.split("/"))
+                b = os.path.join(dst_mod.patches_dir, *rel.split("/"))
+                os.makedirs(os.path.dirname(b), exist_ok=True)
+                created.append(b)
+                if os.path.isdir(a):
+                    shutil.copytree(a, b)
+                else:
+                    shutil.copy2(a, b)
+        _copy_rows(fs, src_mod, dst_mod, plans, "char.dat", _char_tables)
+        if any(p["family"] for p in plans):
+            _copy_rows(fs, src_mod, dst_mod, plans, "JobRank.dat", _jobrank_tables)
+        _merge_slot_json(dst_mod, plans, {str(p["slot"]): p["sheet"] for p in plans if p["sheet"]},
+                         {u: v for p in plans for u, v in p["uids"].items()})
+        save(dst_mod, load(dst_mod))                       # normalises the records, adds the Outfit System requirement
+        _verify_move(fs, src_mod, dst_mod, plans)
+    except BaseException:
+        for path in created:
+            if os.path.isdir(path):
+                shutil.rmtree(path, ignore_errors=True)
+            elif os.path.exists(path):
+                os.remove(path)
+        for path, raw in saved.items():
+            if raw is None:
+                if os.path.exists(path):
+                    os.remove(path)
+            else:
+                with open(path, "wb") as f:
+                    f.write(raw)
+        raise
+    # --- the target is complete: take the outfits out of the source
+    for p in plans:
+        remove_outfit(fs, src_mod, p["slot"])
+    for p in plans:
+        for vp in p["files"]:
+            src_mod.remove_file(vp)
+        for rel in p["paths"]:
+            a = os.path.join(src_mod.patches_dir, *rel.split("/"))
+            if os.path.isdir(a):
+                shutil.rmtree(a, ignore_errors=True)
+            elif os.path.exists(a):
+                os.remove(a)
+    moved = {p["slot"] for p in plans}
+    data = dict(_data(src_mod))
+    if data.get("hide"):
+        data["hide"] = [h for h in data["hide"] if int(h) not in moved]
+        if not data["hide"]:
+            data.pop("hide")
+        src_mod.save_patch("outfits", "outfits.json", data or None)
+    sheets = src_mod.load_patch("outfits", "event_sheets.json")
+    if sheets:
+        src_mod.save_patch("outfits", "event_sheets.json", {k: v for k, v in sheets.items() if int(k) not in moved})
+    units = src_mod.load_patch("outfits", "drpg_units.json")
+    if units:
+        src_mod.save_patch("outfits", "drpg_units.json", {k: v for k, v in units.items() if int(v) not in moved})
+    for p in plans:
+        log(f"  outfit {p['slot']}: moved to '{dst_mod.name}' ({len(p['files'])} sprite file(s), "
+            f"{len(p['paths'])} other file(s), {len(p['ids'])} character row(s))")
+    return plans
+
+
+def _verify_move(fs, src, dst, plans):
+    """the target holds every piece (bytes equal to the source's); raises RuntimeError otherwise"""
+    import filecmp
+    bad = []
+    _, sed = _char_tables(fs, src)
+    _, ded = _char_tables(fs, dst)
+    dpairs = {(int(a), int(b)) for a, b in load(dst)}
+    names, cols = load_names(dst), load_colours(dst)
+    for p in plans:
+        s = p["slot"]
+        if tuple(p["pair"]) not in dpairs:
+            bad.append(f"pair of {s}")
+        if p["rec"].get("names") and names.get(s) != p["rec"]["names"]:
+            bad.append(f"name of {s}")
+        if p["rec"].get("colours") is not None and cols.get(s) != int(p["rec"]["colours"]):
+            bad.append(f"colour of {s}")
+        if _row_dicts(sed, p["ids"]) != _row_dicts(ded, p["ids"]):
+            bad.append(f"character row(s) of {s}")
+        for vp in p["files"]:
+            if not dst.has_file(vp) or dst.read_file(vp) != src.read_file(vp):
+                bad.append(vp.split("/")[-1])
+        for rel in p["paths"]:
+            a = os.path.join(src.patches_dir, *rel.split("/"))
+            b = os.path.join(dst.patches_dir, *rel.split("/"))
+            if os.path.isdir(a):
+                if not os.path.isdir(b) or sorted(os.listdir(a)) != sorted(os.listdir(b)):
+                    bad.append(rel)
+            elif not os.path.isfile(b) or not filecmp.cmp(a, b, shallow=False):
+                bad.append(rel)
+    if bad:
+        raise RuntimeError("the target mod does not hold everything after copying (" + ", ".join(bad[:8]) +
+                           "); nothing was removed from the source")
