@@ -96,6 +96,18 @@ def check(installer):
                                  f"back ({STEAM_VERIFY}). To keep using the old copy's backups instead, copy its "
                                  "'state' folder into this kit."))
             return out
+    orig = original_exe(installer)
+    if orig != exe:
+        secs = kit_sections(orig)
+        if secs:
+            # the kit's own backup of the exe already carries mod code (it was taken from a modded exe): every
+            # install starts from it, and an exe patch that refuses a site it already hooked stops the install
+            # (Discord 2026-12-08: "packed mastery: 0x1400b3ce8 is not a call of 0x14021ebe0")
+            out.append(("error", "The kit's backup of disgaea5.exe is not the original game: it already contains "
+                                 + ", ".join(secs) + " (mod code), so the kit cannot build on it. Press 'Restore "
+                                 "original game...' here first, then put the original game back "
+                                 f"({STEAM_VERIFY}), then install again: the kit then backs up the original program."))
+            return out
     try:
         h, desc = exe_version(installer)
     except OSError as e:
