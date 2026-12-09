@@ -1,5 +1,13 @@
 # D5 Mod Kit — changes
 
+## 1.6.10 (2026-12-08)
+
+**Install**
+* **An outfit on a character the kit adds no longer stops the install** ("Install failed", `KeyError` with a face
+  number such as 10616). An outfit worn by an imported or newly made character copies that character's face, and the
+  install tried to copy it before making it. Faces and name banners are now made in the order they depend on each
+  other, so the outfit also keeps its name banner. If a face really has nothing to copy from, the message says which.
+
 ## 1.6.9 (2026-12-06)
 
 **Install**
