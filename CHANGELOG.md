@@ -1,5 +1,22 @@
 # D5 Mod Kit — changes
 
+## 1.6.11 (2026-12-09)
+
+**Install**
+* **"packed mastery: … is not a call of …" now explains itself before the install starts.** That error meant the
+  kit's saved copy of the original `disgaea5.exe` already contained mod code (for example after the game folder was
+  copied, restored from another backup, or patched by another tool), so every install tripped over its own patch.
+  The game check on Home now spots this and says what to do: press *Restore original game…*, put the original game
+  back (Steam › Verify integrity of game files), then install again.
+
+**Mods**
+* **Delete several mods at once.** Select them with Ctrl+click or Shift+click (a selected pack counts as its mods)
+  and choose *Delete*: one question lists them all, and the offer to clean up your saves covers all of them.
+* **Move an outfit to another mod.** Outfits › Edit › *Move to another mod…* moves the selected outfit — its
+  character row, sprite, face, cut-in, colour parts and settings — into another mod or a new one, keeping its numbers.
+  Useful when outfits were saved into the wrong mod. The kit checks first and changes nothing if the other mod already
+  uses the same numbers or files, or if the outfit shares a sprite with one that stays behind.
+
 ## 1.6.10 (2026-12-08)
 
 **Install**
