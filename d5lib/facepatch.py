@@ -96,6 +96,9 @@ def _clone_anim(b, src_id, dst_id, face_cell):
     """Copy animation src_id's node tree to a new animation dst_id (replacing an existing one); the
     key that shows the source face picture shows face_cell instead."""
     A = {a.id: a for a in b.animations}
+    if src_id not in A:
+        raise KeyError(f"face/banner {dst_id}: its template {src_id} is neither in the game nor made by a mod "
+                       f"(the look it copies has no face of its own)")
     src = A[src_id]
     order = [ni for ni, d, p in b.walk(src.root)]
     remap = {ni: len(b.nodes) + k for k, ni in enumerate(order)}
@@ -126,6 +129,25 @@ def _clone_anim(b, src_id, dst_id, face_cell):
         b.animations.sort(key=lambda a: a.id)
 
 
+def template_order(entries):
+    """entries [(new id, template id, ...)] in an order where an entry whose template is another entry's new id
+    comes after that entry (otherwise in the order given).  An outfit worn by a character the kit itself adds has
+    that character's face as its template, and the character's face is only made in the same pass, later in the
+    list (Discord 2026-12-08: KeyError 10616 for an outfit of a new Ash).  A cycle keeps its given order."""
+    pending = list(entries)
+    out = []
+    while pending:
+        made_later = {int(e[0]) for e in pending}
+        ready = [e for e in pending if int(e[1]) == int(e[0]) or int(e[1]) not in made_later]
+        if not ready:
+            out += pending
+            break
+        ids = {id(e) for e in ready}
+        out += ready
+        pending = [e for e in pending if id(e) not in ids]
+    return out
+
+
 def add_faces(old_raw: bytes, faces, log=None, banners=(), grow_now=False) -> bytes:
     """faces: [(new colour id, template colour id, PIL image or None)] for the face block 9017;
     banners: [(new colour id, template colour id)] for the name banner block 9018 (copied as is)
@@ -144,6 +166,8 @@ def add_faces(old_raw: bytes, faces, log=None, banners=(), grow_now=False) -> by
         raise ValueError(f"face/banner animation id(s) {bad} exceed {MAX_ANIM_ID}: the game reads animation ids as a "
                          f"signed 16-bit number, so these would never draw. Key the face on 10000 + the look's art "
                          f"number instead of 10000 + its class id.")
+    faces = template_order(faces)    # a face made from another new face is made after it
+    banners = template_order(banners)
     data = lzs.decompress(old_raw)
     reps = []                        # (old offset, old length, new bytes): replaced / inserted spans
     edits = []                       # (absolute offset in the OLD data, bytes)
@@ -157,6 +181,7 @@ def add_faces(old_raw: bytes, faces, log=None, banners=(), grow_now=False) -> by
         for new_id, tmpl_id in banners:
             if tmpl_id in have:
                 _clone_anim(b2, tmpl_id, new_id, None)
+                have.add(new_id)
         b2.fix_virtual_offsets()
         reps.append((pos2, size2, b2.to_bytes()))
     return _assemble(data, old_raw, reps, edits, grows)
