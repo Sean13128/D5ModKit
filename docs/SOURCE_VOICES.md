@@ -70,6 +70,28 @@ its own characters.
 * Lines are Japanese with `fallback_language: "JP"`: the English setting plays the Japanese line. Personality 0.
 * Voice ids: `importers/drpg-voice-leases.json`, block 7000-7499, keyed by Disgaea RPG id.
 
+### Outfit looks of D5's own characters (OUTFITVOICE1, 2026-12-10)
+
+The `DRPG_Outfits_*` packs (`tools/drpg_outfits.py`: Disgaea RPG looks of Killia, Laharl, Etna ...) used to put every
+outfit row on its character's D5 voice. Each look has its own battle bank, and most are new recordings:
+`tools/drpg_outfit_voice.py` (and `tools/drpg_outfits.py build --voice own --drpg-source DIR`) compares the SHA-256
+set of the waves each look's cues play (`drpgvoice.plan_outfit_voices`) with the character's base look (the
+catalog's `twin`, whose recordings D5 shares):
+
+* every wave is one of the base look's (identical bank, or a subset) -> the row keeps following its character;
+* a bank with nothing audible, or no readable bank -> follows its character;
+* otherwise the bank is imported with `import_voice` (same route table and gate as the core packs) and the row is
+  declared in `outfits.json` `own_voice`; looks whose wave sets are equal share ONE voice (Laharl's 93 and 365).
+
+Census 2026-12-10 (24 packs, 163 looks): 154 looks speak with their own voice in 151 voices (3 pairs share), 9
+follow (8 with the base look's exact bank, Etna's 157 with a subset of it). Voice ids:
+`importers/drpg-outfit-voice-leases.json` (same block, keyed by the group's first look, owner = the pack; claimed in
+`importcore.lease_claims`), 7235-7385; 114 ids of the block stay free. A look that is also a `DRPG_Core_*` pack has
+its own id here (two packs never define one voice). `--mode base` puts a pack back on the old path; the pack keeps
+the receipt `patches/voices/drpg-outfit-voice-receipt.json` (old voice per row, decision and reason per look).
+Disgaea RPG id 1 (Laharl's base look) is damaged in `Disgaea Source/` (a text dump since 2026-11-10, VOICE1 section
+8); the manifest-verified copy (sha `1cf9ab93...`) is what the comparison used.
+
 ## Disgaea D2 (`d5lib/dd2voice.py`)
 
 * Files: `SndPakVoiceEN_N.pak` / `SndPakVoiceJP_N.pak` on the PS3 disc: big-endian `VAGp` PS-ADPCM, 22,050 Hz

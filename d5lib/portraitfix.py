@@ -6,7 +6,10 @@ background from white clothes is a guess; the portrait fixer (d5gui/portraitfix.
 background, starting from that guess, and builds the portrait again from the original picture.
 
 Kept in the mod, next to the portrait:
-    patches/characters/portrait_<anm>.json   {"source": "<file name>" or "drpg:<Disgaea RPG cut-in>", "fit": "cover"}
+    patches/characters/portrait_<anm>.json   {"source": "<file name>" or "drpg:<Disgaea RPG cut-in>", "fit": "frame",
+                                             "framing": {"zoom": 1.0, "dx": 0.0, "dy": 0.0}}
+        fit "frame": imgtools.portrait_placement (fills the texture when the proportions match, else scaled to the
+        texture's width, top kept) moved by the user's framing; "cover": the old rule (scaled to cover); "stretch".
     patches/characters/portrait_<anm>.png    the user's own original picture (Disgaea RPG cut-ins are found again)
     patches/characters/portrait_mask_<anm>.png   the background the user marked (white = transparent), source size
 """
@@ -45,8 +48,9 @@ def load_info(mod, anm_id):
         return {}
 
 
-def remember_source(mod, anm_id, image, fit="cover"):
-    """note where portrait anm_id came from: a Disgaea RPG cut-in by name, anything else copied into the mod"""
+def remember_source(mod, anm_id, image, fit="cover", framing=None):
+    """note where portrait anm_id came from: a Disgaea RPG cut-in by name, anything else copied into the mod.
+    framing: the user's zoom / position (kept only when it isn't the default, so the fixer rebuilds it the same)"""
     os.makedirs(_dir(mod), exist_ok=True)
     src = None
     if isinstance(image, str) and os.path.exists(image):
@@ -60,8 +64,11 @@ def remember_source(mod, anm_id, image, fit="cover"):
         name = f"portrait_{int(anm_id)}.png"
         img.convert("RGBA").save(os.path.join(_dir(mod), name))
         src = name
+    info = {"source": src, "fit": fit}
+    if framing is not None and not imgtools.is_default_framing(framing):
+        info["framing"] = imgtools.portrait_framing(framing)
     with open(info_path(mod, anm_id), "w", encoding="utf-8") as f:
-        json.dump({"source": src, "fit": fit}, f, indent=1)
+        json.dump(info, f, indent=1)
     try:
         os.remove(mask_path(mod, anm_id))                 # a new picture: the old marks don't fit it
     except OSError:
@@ -136,11 +143,44 @@ def load_portrait(mod, anm_id):
     return a, anm.texture_to_image(a, 0).convert("RGBA")
 
 
-def _cover(size, tex_size):
-    """scale and left crop of fit_portrait for a picture of `size` on a texture of `tex_size`"""
-    s = max(tex_size[0] / size[0], tex_size[1] / size[1])
-    w = max(tex_size[0], round(size[0] * s))
-    return s, (w - tex_size[0]) // 2
+def load_framing(mod, anm_id):
+    """the framing the user gave portrait anm_id (the default one when there is none)"""
+    return imgtools.portrait_framing(load_info(mod, anm_id).get("framing"))
+
+
+# What the game shows of the 336 x 1080 portrait texture, as fractions (left, top, right, bottom) of it.
+#   cut-in strip: the whole texture.  Source: the Status screen / unit-card windows draw the full-bleed strip
+#   (LIVE1127LOOK-REPORT: FUN_14021BEF0 gives the picture's block, the windows draw it as is; DD2CUTIN1: the game's
+#   own strips fill all 336 x 1080), and the exe scales it by 0.67 (scalepatch).  Disgaea 5 shows no cut-in during
+#   a skill.
+#   status window: the Status screen clips the portrait to a window (docs/OUTFITS.md).  Its size is NOT measured
+#   yet (it lives in the game's UI layout data, not in the code that picks the picture); None = unknown, and the
+#   preview says so instead of drawing a guess.  Fill it in from one in-game capture of a vanilla portrait.
+CUTIN_STRIP = (0.0, 0.0, 1.0, 1.0)
+STATUS_WINDOW = None
+
+
+def preview_image(src, tex_size=(336, 1080), framing=None, scale=0.5, background=None, legacy=False):
+    """what the portrait texture will hold for picture `src` (PIL RGBA, background already handled) with `framing`,
+    drawn on `background` (RGB tuple, or None for a checkerboard) with the guides of what the game shows ->
+    RGB PIL image of tex_size * scale.  Cut-in strip: the whole image's border; status window: STATUS_WINDOW
+    when it is known."""
+    from PIL import ImageDraw
+    tex = imgtools.fit_portrait_image(src, tex_size, framing, legacy)
+    w, h = tex.size
+    if background is None:
+        yy, xx = np.indices((h, w))
+        back = Image.fromarray((150 + (((yy // 16) + (xx // 16)) % 2) * 60).astype(np.uint8)).convert("RGBA")
+    else:
+        back = Image.new("RGBA", (w, h), tuple(background) + (255,))
+    back.alpha_composite(tex)
+    out = back.convert("RGB")
+    d = ImageDraw.Draw(out)
+    d.rectangle([0, 0, w - 1, h - 1], outline=(255, 230, 0), width=3)                      # the cut-in strip
+    if STATUS_WINDOW:
+        l, t, r, b = STATUS_WINDOW
+        d.rectangle([l * w, t * h, r * w - 1, b * h - 1], outline=(0, 220, 255), width=3)
+    return out.resize((max(1, round(w * scale)), max(1, round(h * scale))), Image.LANCZOS)
 
 
 def is_drpg_cutin(src):
@@ -157,9 +197,9 @@ def auto_mask(src):
     return np.zeros(src.size[::-1], bool) if m is None else m
 
 
-def current_mask(mod, anm_id, src, portrait=None, fit="cover"):
+def current_mask(mod, anm_id, src, portrait=None, fit="cover", framing=None):
     """the background of the portrait as it is now, in the source picture's pixels: the user's marks when there are
-    any, else read back from the portrait's transparency"""
+    any, else read back from the portrait's transparency (the picture was placed by `fit` / `framing`)"""
     p = mask_path(mod, anm_id)
     if os.path.exists(p):
         m = np.asarray(Image.open(p).convert("L").resize(src.size, Image.NEAREST)) >= 128
@@ -168,31 +208,37 @@ def current_mask(mod, anm_id, src, portrait=None, fit="cover"):
         portrait = load_portrait(mod, anm_id)[1]
     al = np.asarray(portrait)[:, :, 3]
     tw, th = portrait.size
-    if fit == "cover":
-        s, x0 = _cover(src.size, (tw, th))
-        W, H = max(tw, round(src.size[0] * s)), max(th, round(src.size[1] * s))
-        canvas = np.full((H, W), 255, np.uint8)
-        canvas[:th, x0:x0 + tw] = al
+    if fit in ("cover", "frame"):
+        w, h, x0, y0 = imgtools.portrait_placement(src.size, (tw, th), framing if fit == "frame" else None,
+                                                   legacy=fit == "cover")
+        canvas = np.full((h, w), 255, np.uint8)             # what the texture doesn't show counts as kept
+        cx0, cy0, cx1, cy1 = max(0, x0), max(0, y0), min(tw, x0 + w), min(th, y0 + h)
+        if cx1 > cx0 and cy1 > cy0:
+            canvas[cy0 - y0:cy1 - y0, cx0 - x0:cx1 - x0] = al[cy0:cy1, cx0:cx1]
         back = np.asarray(Image.fromarray(canvas).resize(src.size, Image.NEAREST))
     else:
         back = np.asarray(Image.fromarray(al).resize(src.size, Image.NEAREST))
     return back < 128
 
 
-def build(src, mask, tex_size, fit="cover"):
+def build(src, mask, tex_size, fit="cover", framing=None):
     """the portrait texture picture: `src` with `mask` transparent, fitted like the kit fits portraits"""
-    from .outfits import fit_portrait
     img = imgtools.apply_background(src, mask)
     if fit == "cover":
-        return fit_portrait(img, tex_size)
+        return imgtools.fit_portrait_image(img, tex_size, legacy=True)
+    if fit == "frame":
+        return imgtools.fit_portrait_image(img, tex_size, framing)
     return img.resize(tex_size, Image.LANCZOS)
 
 
-def save(mod, anm_id, src, mask, source=None, fit="cover", keep_marks=True):
-    """write portrait anm_id built from `src` with `mask` (and keep the marks, and where the picture came from)"""
+def save(mod, anm_id, src, mask, source=None, fit="cover", keep_marks=True, framing=None):
+    """write portrait anm_id built from `src` with `mask` (and keep the marks, the framing, and where the picture
+    came from).  A framing makes the fit "frame" (an old "cover" portrait is rebuilt by the new rule)."""
+    if fit == "cover" and framing is not None:
+        fit = "frame"
     a, _ = load_portrait(mod, anm_id)
     t = a.textures[0]
-    img = build(src, mask, (t.width, t.height), fit)
+    img = build(src, mask, (t.width, t.height), fit, framing)
     if t.indexed:
         raise ValueError("this portrait is a paletted picture; only full-colour portraits can be fixed")
     old = bytes(t.data)
@@ -207,8 +253,19 @@ def save(mod, anm_id, src, mask, source=None, fit="cover", keep_marks=True):
     os.makedirs(_dir(mod), exist_ok=True)
     if keep_marks:
         Image.fromarray((np.asarray(mask, bool) * 255).astype(np.uint8)).save(mask_path(mod, anm_id))
-    if source is not None and not load_info(mod, anm_id).get("source"):
+    info = load_info(mod, anm_id)
+    want = None if framing is None or imgtools.is_default_framing(framing) else imgtools.portrait_framing(framing)
+    if info.get("source") and (info.get("fit") != fit or info.get("framing") != want):
+        info["fit"] = fit                                 # what the portrait was just built with
+        info.pop("framing", None)
+        if want:
+            info["framing"] = want
+        with open(info_path(mod, anm_id), "w", encoding="utf-8") as f:
+            json.dump(info, f, indent=1)
+    if source is not None and not info.get("source"):
         info = {"fit": fit}
+        if want:
+            info["framing"] = want
         parts = os.path.normpath(source).replace("\\", "/").split("/")
         from . import drpgcutin
         if len(parts) >= 2 and parts[-2] in ("Cut-Ins", "Cutins") and not drpgcutin.is_own(source):   # made-from-illustration files are copied into the mod

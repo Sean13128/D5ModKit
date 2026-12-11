@@ -17,6 +17,12 @@ humanoid outfit of a monster-type character also its body fields and weapon mast
 row. A change any mod makes to the character -- stats, skills, evilities, Overload, names -- applies whatever outfit
 it wears (verified in game: Killia in a DRPG outfit got her new evility and skill). Before, outfit rows kept the
 values of the moment they were made.
+**Own voice** (VOICE1b; editor OUTFITVOICE1 2026-12-10, Outfits › Edit › *Own voice, Overload, evilities, stats &
+weapons…*): an outfit listed in `outfits.json` `own_voice` keeps the voice_id its row has (any game voice or a custom
+one); the rest follow the character's voice. The game reads the voice from the row the unit wears. In the editor the
+*Own voice* group ticks the declaration and picks the voice (the Characters page's list, ▶ Hear);
+`outfits.set_own_voice_id(mod, slot, voice_id | None)` writes both. The Disgaea RPG outfit packs declare the looks
+that have recordings of their own (docs/SOURCE_VOICES.md, "Outfit looks").
 **Own values** (OUTFITOWN1, 2026-11-18; OUTFITOVL1 added the Overload, 2026-12-01; OUTFITSKILL1 learned skills, 2026-12-02; Outfits › Edit › *Own evilities,
 stats & weapons…*): an outfit can keep values of its own for whole groups instead of following its character --
 Overload, evilities, base stats, aptitudes, weapon mastery, movement (MOV/JMP/counter/throw/crit), elemental
@@ -276,12 +282,28 @@ character.
   is 20000-29999, which the game never scales to 0.67: Liezerota's portrait (23040) was 1.5 times too big and spilled
   out of the frame.  `.d5sc` scales those portraits like the game's own (no vanilla block is numbered 20000-29999).
   The Status screen clips a portrait to its window; vanilla portraits are full-bleed close-ups.
-* **Portrait pictures.** Disgaea RPG cut-ins (260 x 836) have the game's portrait proportions: `outfits.fit_portrait`
-  scales them to fill the 336 x 1080 texture (a margin would show as a white bar in skill cut-ins, which put the
-  strip on a white panel).  Only white that touches the picture's edge **and reaches into its top quarter** is made
-  transparent (`imgtools.remove_white_background(..., upper=0.25)`; the light area is shrunk by 2 px first, with the
-  outside counted as light, so it can't leak through gaps in the outline): close-ups are cut off at the sides and
-  bottom, where white clothes (Santa Seraphina's fur) touch the edge too.  Regenerated for all 176 DRPG portraits.
+* **Portrait pictures.** The portrait texture is 336 x 1080 (about 1:3).  `imgtools.portrait_placement` /
+  `outfits.fit_portrait` decide where a picture goes: one with the strip's proportions (within 2%: Disgaea RPG cut-ins,
+  260 x 836) is scaled to fill it; **any other picture is scaled to the texture's width, centred, its top at the
+  top** (a square 900 x 900 picture becomes 336 x 336 and the rest stays transparent; a picture taller than 1:3
+  loses its bottom).  Before PORTRAITFIT1 every picture was scaled to *cover* the texture, so a square or wide picture
+  was enlarged until it was 1080 px tall and only its middle third was kept (Tec's Dark Eclair: a huge cut-off face
+  on the Status screen; the scale patch was not at fault).  The DRPG shape gives exactly the old pixels (tested on
+  all 252 `Cutins/*.png` of the JP data and synthetic sizes).  A user's **framing** (`{"zoom", "dx", "dy"}`: zoom 1 =
+  as wide as the texture; dx / dy move the picture by that fraction of the texture's width / height) is applied
+  from that starting position.  The framing window (`d5gui/portraitfix.FramingDialog`) is used by Characters ›
+  Portrait..., Outfits › Set cut-in portrait... and the fixer's Framing...; the framing is stored in
+  `patches/characters/portrait_<anm>.json` (`"fit": "frame"`, `"framing"`; `"cover"` = the old rule, still read
+  back by that rule), so *Fix portrait background* rebuilds the same framing.  Preview guides: the yellow frame is
+  the whole texture (the strip the Status screen / unit-card windows draw; Disgaea 5 shows no cut-in during a
+  skill, LIVE1127LOOK).  The Status screen's own window size is **not measured** yet (`portraitfix.STATUS_WINDOW`
+  is None: set it from one in-game capture and the preview draws it).  A transparent margin shows whatever sits
+  behind the portrait in the Status screen's window, not the white panel earlier notes feared; not yet looked at in
+  game.  Only white that touches the picture's edge **and reaches into its top quarter** is made transparent when
+  the matte is on (`imgtools.remove_white_background(..., upper=0.25)`; the light area is shrunk by 2 px first, with
+  the outside counted as light, so it can't leak through gaps in the outline): close-ups are cut off at the sides
+  and bottom, where white clothes (Santa Seraphina's fur) touch the edge too.  Regenerated for all 176 DRPG
+  portraits.
 * **Layered idle sheets.** Some DRPG wait sheets draw hair / capes as separate pieces in the right half of the atlas
   (Liezerota's long hair in her front idle): `drpg.wait_layers` pairs each piece with the body it overlaps and
   `wait_frames` composes them (in front of the body in back views, behind it otherwise).  A wait sheet drawn from the

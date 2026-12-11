@@ -133,6 +133,44 @@ def set_own_voice(mod, slots):
     return keep
 
 
+
+def own_voice_id(mod, slot):
+    """the voice_id the pack writes on outfit `slot`'s row (its added char.dat row), or None when the pack does not
+    add that row (OUTFITVOICE1)"""
+    patch = mod.load_patch("db", "char.dat.json") or {}
+    return next((int(r["voice_id"]) for r in patch.get("added") or [] if int(r["id"]) == int(slot)
+                 and r.get("voice_id") is not None), None)
+
+
+def set_own_voice_id(mod, slot, voice_id, fs=None):
+    """OUTFITVOICE1: outfit `slot` speaks with voice `voice_id` of its own (declared in `own_voice`, so
+    _follow_base keeps it), or -- voice_id None -- follows its character's voice again (undeclared; the row's value
+    is then overwritten at install).  The row's voice_id is written in the pack: on its added char.dat row, else
+    (an outfit made in a reserved row) through the table diff, which needs `fs`.  -> the slots declared"""
+    slot = int(slot)
+    if slot not in {int(p[1]) for p in load(mod)}:
+        raise ValueError(f"{slot} is not an outfit of this mod")
+    declared = set(load_own_voice(mod))
+    if voice_id is None:
+        return set_own_voice(mod, declared - {slot})
+    voice_id = int(voice_id)
+    patch = mod.load_patch("db", "char.dat.json") or {}
+    row = next((r for r in patch.get("added") or [] if int(r["id"]) == slot), None)
+    if row is not None:
+        if row.get("voice_id") != voice_id:
+            row["voice_id"] = voice_id
+            mod.save_patch("db", "char.dat.json", patch)
+    else:
+        if fs is None:
+            raise ValueError(f"outfit {slot} is not a row this mod adds: the game files are needed to change it")
+        van, ed = _char_tables(fs, mod)
+        r = next((x for x in ed.rows if int(x["id"]) == slot), None)
+        if r is None:
+            raise ValueError(f"char.dat has no row {slot}")
+        r.set("voice_id", voice_id)
+        mod.save_patch("db", "char.dat.json", dbpatch.diff_table(van, ed))
+    return set_own_voice(mod, declared | {slot})
+
 # OUTFITOWN1: field groups an outfit may keep values of its own for (`outfits.json` `own_fields`), instead of following
 # its character's row.  {group: (label, char.dat fields)}; the order is the GUI's.
 _STATS = ("HP", "SP", "ATK", "DEF", "INT", "RES", "HIT", "SPD")
@@ -1665,21 +1703,23 @@ def _table_pair(fs, mod, name):
     return van, ed
 
 
-# Cut-in / Status screen portraits (336 x 1080 textures) are full-bleed close-ups, like the game's own: the Status
-# screen shows a window of the picture, a skill's cut-in the whole strip (on a white panel -- an empty margin shows as
-# a white bar).  Disgaea RPG cut-ins (260 x 836) have exactly these proportions: they are scaled to fill the texture.
-# (A portrait that looked too big and spilled out of the frame was drawn at the wrong scale: scalepatch.)
-def fit_portrait(img, size=(336, 1080)):
-    """an RGBA cut-in -> a portrait texture it fills (scaled to cover, centred across, kept at the top)"""
-    from PIL import Image
-    s = max(size[0] / img.width, size[1] / img.height)
-    w, h = max(size[0], round(img.width * s)), max(size[1], round(img.height * s))
-    x = (w - size[0]) // 2
-    return img.convert("RGBA").resize((w, h), Image.LANCZOS).crop((x, 0, x + size[0], size[1]))
+# Cut-in / Status screen portraits are 336 x 1080 textures (about 1:3) and the game's own are full-bleed close-ups.
+# Disgaea RPG cut-ins (260 x 836) have exactly these proportions and fill the texture.  A picture of any other shape
+# (a square illustration, a wide one) is no longer scaled until its height fills the texture and cut down to its
+# middle third (PORTRAITFIT1, Tec): it is scaled to the texture's width with its top at the top (head first), and the
+# rest stays transparent; a taller picture loses its bottom.  The user can zoom / move it: `framing`
+# (imgtools.portrait_framing).  (A portrait that looked too big and spilled out of the frame was drawn at the wrong
+# scale: scalepatch.)
+def fit_portrait(img, size=(336, 1080), framing=None):
+    """an RGBA cut-in -> a portrait texture (imgtools.portrait_placement: fills it when the proportions match,
+    else scaled to its width, kept at the top; `framing` = the user's zoom / position)"""
+    from .imgtools import fit_portrait_image
+    return fit_portrait_image(img, size, framing)
 
 
-def _set_portrait(mod, anm_id, image):
-    """the cut-in / status portrait file anm `anm_id` (in the mod) painted with the Disgaea RPG cut-in `image`"""
+def _set_portrait(mod, anm_id, image, framing=None):
+    """the cut-in / status portrait file anm `anm_id` (in the mod) painted with the picture `image` (a Disgaea RPG
+    cut-in or the user's own; framing: where the user put it, imgtools.portrait_framing)"""
     import numpy as np
     from PIL import Image
     from .imgtools import screen_picture
@@ -1687,11 +1727,11 @@ def _set_portrait(mod, anm_id, image):
     a = anm.load(mod.read_file(vp))
     t = a.textures[0]
     img = Image.open(image) if isinstance(image, str) else image
-    img = fit_portrait(screen_picture(img, PORTRAIT_MATTE), (t.width, t.height))
+    img = fit_portrait(screen_picture(img, PORTRAIT_MATTE), (t.width, t.height), framing)
     t.data = anm._rgba_to_argb(np.asarray(img)).tobytes()
     mod.write_file(vp, a.to_bytes())
     from . import portraitfix
-    portraitfix.remember_source(mod, anm_id, image)
+    portraitfix.remember_source(mod, anm_id, image, fit="frame" if framing is not None else "cover", framing=framing)
 
 
 def _create_hybrid_files(fs, mod, base_row, slot, N, uid, hybrid, log, roots=None, slot_files=True):
@@ -1947,11 +1987,13 @@ def base_of(mod, slot):
     return next((int(a) for a, b in load(mod) if int(b) == int(slot) and (int(a) < 1000 or int(b) >= 1000)), None)
 
 
-def set_cutin(fs, mod, slot, image, drpg=False, portrait=None):
+def set_cutin(fs, mod, slot, image, drpg=False, portrait=None, framing=None):
     """Replace the outfit's cut-in / status portrait (anm 10000 + slot, one tall ARGB picture) with
     `image` (path or PIL image), resized to the original picture's size.  drpg: a Disgaea RPG cut-in (pure
     white background, close-up): only the white around it goes, scaled to fill (fit_portrait).  portrait: the
     portrait file's number when it is not class id + 10000 (a declared look's portrait is colour id + 10000).
+    framing: a user's picture placed as imgtools.portrait_framing says (zoom, position; fit_portrait's shape rule, no
+    stretching); None keeps the importers' behaviour (drpg: fit_portrait, otherwise stretched to the texture).
     (The parameter is not called `anm`: it would shadow this module's `anm` import.)"""
     import numpy as np
     from PIL import Image
@@ -1966,8 +2008,8 @@ def set_cutin(fs, mod, slot, image, drpg=False, portrait=None):
     N = next((int(r["sprite_id"]) for r in _char_tables(fs, mod)[1].rows if r["id"] == slot), None)
     img = Image.open(image) if isinstance(image, str) else image
     from .imgtools import screen_picture
-    if drpg:
-        img = fit_portrait(screen_picture(img, PORTRAIT_MATTE), (t.width, t.height))
+    if drpg or framing is not None:
+        img = fit_portrait(screen_picture(img, PORTRAIT_MATTE), (t.width, t.height), framing)
     else:
         img = screen_picture(img, PORTRAIT_MATTE).resize((t.width, t.height), Image.LANCZOS)
     if t.indexed:
@@ -1975,7 +2017,8 @@ def set_cutin(fs, mod, slot, image, drpg=False, portrait=None):
     t.data = anm._rgba_to_argb(np.asarray(img)).tobytes()
     mod.write_file(vp, a.to_bytes())
     from . import portraitfix
-    portraitfix.remember_source(mod, target, image, fit="cover" if drpg else "stretch")
+    portraitfix.remember_source(mod, target, image, fit=("frame" if framing is not None else "cover") if drpg or framing is not None
+                                else "stretch", framing=framing)
     if N and target != N + 10000:              # the copy the game loads by sprite number
         for b in a.blocks:
             if b.id == target:

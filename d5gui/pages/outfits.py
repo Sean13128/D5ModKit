@@ -201,8 +201,8 @@ BUTTON_TIPS = {
     "replace": "Convert a new sprite sheet into the selected outfit's sprite (the old sprite is replaced; face and "
                "cut-in stay).",
     "rename": "Change the name shown in the in-game Outfit list.",
-    "own_values": "Give the outfit its own evilities, base stats, aptitudes, weapon mastery, movement or "
-                  "resistances. Groups you don't tick keep following the character.",
+    "own_values": "Give the outfit its own voice, Overload, evilities, base stats, aptitudes, weapon mastery, "
+                  "movement, resistances or learned skills. Groups you don't tick keep following the character.",
     "face": "Set the square face picture (status panel, Status screen, battle, character list).",
     "cutin": "Set the tall cut-in portrait (special attacks, Status screen). White backgrounds are removed.",
     "fix_cutin": "Choose what of the cut-in portrait is see-through: click a white area or paint (left: transparent, "
@@ -444,7 +444,7 @@ class OutfitsPage(QWidget):
                             ("🧽 Fix cut-in background…", self.fix_cutin, "fix_cutin"),
                             ("Replace outfit sprite from sheet…", self.replace, "replace"),
                             ("📦 Move to another mod…", self.move, "move"), None,
-                            ("⚔ Own Overload, evilities, stats & weapons…", self.own_values, "own_values")]),
+                            ("⚔ Own voice, Overload, evilities, stats & weapons…", self.own_values, "own_values")]),
                 ("Colors ▾", [("🖌 Edit parts (part painter)…", self.paint_parts, "paint_parts"),
                               ("🎨 Edit outfit colors (Sprites & Colors)", self.edit, "edit"),
                               ("🔄 Re-derive color presets from the character", self.presets, "presets"), None,
@@ -771,9 +771,14 @@ class OutfitsPage(QWidget):
             return error_box(self, "Outfits", e)
         if dlg.exec() != QDialog.DialogCode.Accepted:
             return
-        kept = dlg.save()
+        try:
+            kept = dlg.save()
+        except Exception as e:
+            return error_box(self, "Outfits", e)
+        voice = getattr(dlg, "voice_saved", "")
         self.ws.log(f"outfit slot {d[1]}: " + (", ".join(f"own {outfits.OWN_GROUPS[g][0].lower()}" for g in kept)
-                                                or "follows its character again") + f" (saved in '{mod.name}')")
+                                                or "follows its character again") + (f"; {voice}" if voice else "")
+                    + f" (saved in '{mod.name}')")
         self.refresh()
         info_box(self, "Outfits", "Saved. Install to apply it in game.")
 
@@ -801,8 +806,12 @@ class OutfitsPage(QWidget):
         p, _ = QFileDialog.getOpenFileName(self, "Cut-in portrait (tall picture)", "", "Images (*.png *.jpg *.webp)")
         if not p:
             return
+        from ..portraitfix import ask_framing
+        framing = ask_framing(self, p, self.names().get(d[0], str(d[0])))
+        if framing is None:
+            return
         try:
-            outfits.set_cutin(self.ws.fs, mod, d[1], p)
+            outfits.set_cutin(self.ws.fs, mod, d[1], p, framing=framing)
         except Exception as e:
             QMessageBox.critical(self, "Outfits", str(e))
             return

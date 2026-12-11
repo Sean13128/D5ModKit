@@ -160,3 +160,54 @@ def fit_cutin(img, tex_size, mode="stretch"):
     canvas = Image.new("RGBA", tuple(tex_size), (0, 0, 0, 0))
     canvas.paste(resized, (x, y))
     return canvas, place
+
+
+# ------------------------------------------------------------------------------------ portrait framing (PORTRAITFIT1)
+PORTRAIT_TEX = (336, 1080)
+PORTRAIT_ASPECT_TOLERANCE = 0.02     # a picture this close to the strip's 336:1080 fills it (DRPG cut-ins: 260 x 836)
+FRAMING_ZOOM = (0.25, 4.0)
+DEFAULT_FRAMING = {"zoom": 1.0, "dx": 0.0, "dy": 0.0}
+
+
+def portrait_framing(f=None):
+    """a framing dict {zoom, dx, dy} with every key present and in range.  zoom 1 = the picture as wide as the
+    texture; dx / dy move the picture right / down by that fraction of the texture's width / height."""
+    f = f or {}
+    z = min(FRAMING_ZOOM[1], max(FRAMING_ZOOM[0], float(f.get("zoom", 1.0))))
+    return {"zoom": round(z, 4), "dx": round(float(f.get("dx", 0.0)), 4), "dy": round(float(f.get("dy", 0.0)), 4)}
+
+
+def is_default_framing(f):
+    return portrait_framing(f) == DEFAULT_FRAMING
+
+
+def portrait_placement(size, tex_size=PORTRAIT_TEX, framing=None, legacy=False):
+    """Where a picture of `size` goes in a portrait texture -> (w, h, x, y): the picture scaled to w x h with its
+    top left corner at x, y (x / y may be negative: that part is cut off).
+
+    framing None / default: a picture that already has the strip's proportions (within 2%) fills the texture, as
+    every portrait did before PORTRAIT_FIT1 (Disgaea RPG cut-ins); any other picture is scaled to the texture's
+    width, centred across, its top at the texture's top: a taller picture loses its bottom, a shorter one leaves
+    the rest of the texture transparent.  A framing (zoom, dx, dy) places the picture where the user put it, from that
+    same starting position.  legacy: the old rule for every picture (scale to cover, centred across, top kept)."""
+    (sw, sh), (tw, th) = size, tex_size
+    f = portrait_framing(framing)
+    if legacy or (f == DEFAULT_FRAMING and abs((sw / sh) / (tw / th) - 1.0) <= PORTRAIT_ASPECT_TOLERANCE):
+        s = max(tw / sw, th / sh)
+        w, h = max(tw, round(sw * s)), max(th, round(sh * s))
+        return w, h, -((w - tw) // 2), 0
+    s = tw / sw * f["zoom"]
+    w, h = max(1, round(sw * s)), max(1, round(sh * s))
+    return w, h, round((tw - w) / 2 + f["dx"] * tw), round(f["dy"] * th)
+
+
+def fit_portrait_image(img, tex_size=PORTRAIT_TEX, framing=None, legacy=False):
+    """An RGBA picture placed in a portrait texture as portrait_placement says -> RGBA image of `tex_size`."""
+    img = img.convert("RGBA")
+    w, h, x, y = portrait_placement(img.size, tex_size, framing, legacy)
+    resized = img.resize((w, h), Image.Resampling.LANCZOS)
+    if (w, h, x, y) == (tex_size[0], tex_size[1], 0, 0):
+        return resized
+    canvas = Image.new("RGBA", tuple(tex_size), (0, 0, 0, 0))
+    canvas.paste(resized, (x, y))
+    return canvas

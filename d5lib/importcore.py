@@ -1087,6 +1087,11 @@ def lease_claims(manifest=None, *, d1c_leases=True):
         out.append(("d1c-voice", folder, {"voice": {vid}}))
     for key, vid in dd2voice.leases().items():            # Disgaea D2 voice sets (7600-7699), owner = the voice key
         out.append(("dd2-voice", f"dd2-voice:{key}", {"voice": {vid}}))
+    by_mod = {}                                           # OUTFITVOICE1: DRPG_Outfits_* looks' own voices (same block)
+    for _look, (vid, owner) in drpgvoice.outfit_leases().items():
+        by_mod.setdefault(owner, set()).add(vid)
+    for owner, ids in sorted(by_mod.items()):             # owner = the pack folder
+        out.append(("drpg-outfit-voice", owner, {"voice": ids}))
     return out
 
 

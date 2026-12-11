@@ -1,0 +1,615 @@
+{
+ "schema": "drpg-outfit-voice-leases/1",
+ "lane": "OUTFITVOICE1",
+ "block": [
+  7000,
+  7499
+ ],
+ "note": "Custom voice ids for the Disgaea RPG looks of D5's own characters (DRPG_Outfits_* packs), keyed by the first look of each group of looks whose battle banks hold the same recordings.  Same block as drpg-voice-leases.json; recorded, never recomputed: a new group takes the next free id.",
+ "voice_ids": {
+  "34": {
+   "voice_id": 7235,
+   "mod": "DRPG_Outfits_Flonne"
+  },
+  "40": {
+   "voice_id": 7236,
+   "mod": "DRPG_Outfits_Killia"
+  },
+  "42": {
+   "voice_id": 7237,
+   "mod": "DRPG_Outfits_Etna"
+  },
+  "54": {
+   "voice_id": 7238,
+   "mod": "DRPG_Outfits_Laharl"
+  },
+  "56": {
+   "voice_id": 7239,
+   "mod": "DRPG_Outfits_Rozalin"
+  },
+  "57": {
+   "voice_id": 7240,
+   "mod": "DRPG_Outfits_Sicily"
+  },
+  "58": {
+   "voice_id": 7241,
+   "mod": "DRPG_Outfits_Artina"
+  },
+  "62": {
+   "voice_id": 7242,
+   "mod": "DRPG_Outfits_Fuka"
+  },
+  "69": {
+   "voice_id": 7243,
+   "mod": "DRPG_Outfits_Etna"
+  },
+  "70": {
+   "voice_id": 7244,
+   "mod": "DRPG_Outfits_Flonne"
+  },
+  "73": {
+   "voice_id": 7245,
+   "mod": "DRPG_Outfits_Fuka"
+  },
+  "75": {
+   "voice_id": 7246,
+   "mod": "DRPG_Outfits_Valvatorez"
+  },
+  "84": {
+   "voice_id": 7247,
+   "mod": "DRPG_Outfits_Etna"
+  },
+  "87": {
+   "voice_id": 7248,
+   "mod": "DRPG_Outfits_Flonne"
+  },
+  "90": {
+   "voice_id": 7249,
+   "mod": "DRPG_Outfits_Mao"
+  },
+  "91": {
+   "voice_id": 7250,
+   "mod": "DRPG_Outfits_Majorita"
+  },
+  "93": {
+   "voice_id": 7251,
+   "mod": "DRPG_Outfits_Laharl"
+  },
+  "96": {
+   "voice_id": 7252,
+   "mod": "DRPG_Outfits_Killia"
+  },
+  "98": {
+   "voice_id": 7253,
+   "mod": "DRPG_Outfits_Seraphina"
+  },
+  "99": {
+   "voice_id": 7254,
+   "mod": "DRPG_Outfits_Laharl"
+  },
+  "100": {
+   "voice_id": 7255,
+   "mod": "DRPG_Outfits_Sicily"
+  },
+  "101": {
+   "voice_id": 7256,
+   "mod": "DRPG_Outfits_Adell"
+  },
+  "102": {
+   "voice_id": 7257,
+   "mod": "DRPG_Outfits_Rozalin"
+  },
+  "104": {
+   "voice_id": 7258,
+   "mod": "DRPG_Outfits_Sicily"
+  },
+  "105": {
+   "voice_id": 7259,
+   "mod": "DRPG_Outfits_Laharl"
+  },
+  "119": {
+   "voice_id": 7260,
+   "mod": "DRPG_Outfits_Mao"
+  },
+  "120": {
+   "voice_id": 7261,
+   "mod": "DRPG_Outfits_Emizel"
+  },
+  "121": {
+   "voice_id": 7262,
+   "mod": "DRPG_Outfits_Rozalin"
+  },
+  "122": {
+   "voice_id": 7263,
+   "mod": "DRPG_Outfits_Majorita"
+  },
+  "126": {
+   "voice_id": 7264,
+   "mod": "DRPG_Outfits_Adell"
+  },
+  "127": {
+   "voice_id": 7265,
+   "mod": "DRPG_Outfits_Fuka"
+  },
+  "130": {
+   "voice_id": 7266,
+   "mod": "DRPG_Outfits_Etna"
+  },
+  "146": {
+   "voice_id": 7267,
+   "mod": "DRPG_Outfits_Flonne"
+  },
+  "148": {
+   "voice_id": 7268,
+   "mod": "DRPG_Outfits_Pleinair"
+  },
+  "151": {
+   "voice_id": 7269,
+   "mod": "DRPG_Outfits_Valvatorez"
+  },
+  "152": {
+   "voice_id": 7270,
+   "mod": "DRPG_Outfits_Artina"
+  },
+  "160": {
+   "voice_id": 7271,
+   "mod": "DRPG_Outfits_Majorita"
+  },
+  "164": {
+   "voice_id": 7272,
+   "mod": "DRPG_Outfits_Seraphina"
+  },
+  "165": {
+   "voice_id": 7273,
+   "mod": "DRPG_Outfits_Sapphire"
+  },
+  "168": {
+   "voice_id": 7274,
+   "mod": "DRPG_Outfits_Salvatore"
+  },
+  "169": {
+   "voice_id": 7275,
+   "mod": "DRPG_Outfits_Valvatorez"
+  },
+  "172": {
+   "voice_id": 7276,
+   "mod": "DRPG_Outfits_Asagi"
+  },
+  "173": {
+   "voice_id": 7277,
+   "mod": "DRPG_Outfits_Asagi"
+  },
+  "174": {
+   "voice_id": 7278,
+   "mod": "DRPG_Outfits_Asagi"
+  },
+  "175": {
+   "voice_id": 7279,
+   "mod": "DRPG_Outfits_Asagi"
+  },
+  "176": {
+   "voice_id": 7280,
+   "mod": "DRPG_Outfits_Asagi"
+  },
+  "177": {
+   "voice_id": 7281,
+   "mod": "DRPG_Outfits_Almaz"
+  },
+  "178": {
+   "voice_id": 7282,
+   "mod": "DRPG_Outfits_Sapphire"
+  },
+  "179": {
+   "voice_id": 7283,
+   "mod": "DRPG_Outfits_Seraphina"
+  },
+  "180": {
+   "voice_id": 7284,
+   "mod": "DRPG_Outfits_Rozalin"
+  },
+  "181": {
+   "voice_id": 7285,
+   "mod": "DRPG_Outfits_Killia"
+  },
+  "184": {
+   "voice_id": 7286,
+   "mod": "DRPG_Outfits_Artina"
+  },
+  "185": {
+   "voice_id": 7287,
+   "mod": "DRPG_Outfits_Etna"
+  },
+  "186": {
+   "voice_id": 7288,
+   "mod": "DRPG_Outfits_Flonne"
+  },
+  "187": {
+   "voice_id": 7289,
+   "mod": "DRPG_Outfits_Fenrich"
+  },
+  "190": {
+   "voice_id": 7290,
+   "mod": "DRPG_Outfits_Mao"
+  },
+  "195": {
+   "voice_id": 7291,
+   "mod": "DRPG_Outfits_Petta"
+  },
+  "197": {
+   "voice_id": 7292,
+   "mod": "DRPG_Outfits_Pram"
+  },
+  "198": {
+   "voice_id": 7293,
+   "mod": "DRPG_Outfits_Etna"
+  },
+  "199": {
+   "voice_id": 7294,
+   "mod": "DRPG_Outfits_Laharl"
+  },
+  "200": {
+   "voice_id": 7295,
+   "mod": "DRPG_Outfits_Pleinair"
+  },
+  "201": {
+   "voice_id": 7296,
+   "mod": "DRPG_Outfits_Etna"
+  },
+  "202": {
+   "voice_id": 7297,
+   "mod": "DRPG_Outfits_Rozalin"
+  },
+  "204": {
+   "voice_id": 7298,
+   "mod": "DRPG_Outfits_Flonne"
+  },
+  "206": {
+   "voice_id": 7299,
+   "mod": "DRPG_Outfits_Sicily"
+  },
+  "207": {
+   "voice_id": 7300,
+   "mod": "DRPG_Outfits_Nisa"
+  },
+  "212": {
+   "voice_id": 7301,
+   "mod": "DRPG_Outfits_Rozalin"
+  },
+  "213": {
+   "voice_id": 7302,
+   "mod": "DRPG_Outfits_Pram"
+  },
+  "217": {
+   "voice_id": 7303,
+   "mod": "DRPG_Outfits_Salvatore"
+  },
+  "218": {
+   "voice_id": 7304,
+   "mod": "DRPG_Outfits_Artina"
+  },
+  "219": {
+   "voice_id": 7305,
+   "mod": "DRPG_Outfits_Axel"
+  },
+  "220": {
+   "voice_id": 7306,
+   "mod": "DRPG_Outfits_Laharl"
+  },
+  "227": {
+   "voice_id": 7307,
+   "mod": "DRPG_Outfits_Sicily"
+  },
+  "228": {
+   "voice_id": 7308,
+   "mod": "DRPG_Outfits_Valvatorez"
+  },
+  "229": {
+   "voice_id": 7309,
+   "mod": "DRPG_Outfits_Majorita"
+  },
+  "234": {
+   "voice_id": 7310,
+   "mod": "DRPG_Outfits_Seraphina"
+  },
+  "236": {
+   "voice_id": 7311,
+   "mod": "DRPG_Outfits_Valvatorez"
+  },
+  "238": {
+   "voice_id": 7312,
+   "mod": "DRPG_Outfits_Flonne"
+  },
+  "245": {
+   "voice_id": 7313,
+   "mod": "DRPG_Outfits_Rozalin"
+  },
+  "247": {
+   "voice_id": 7314,
+   "mod": "DRPG_Outfits_Fenrich"
+  },
+  "250": {
+   "voice_id": 7315,
+   "mod": "DRPG_Outfits_Etna"
+  },
+  "255": {
+   "voice_id": 7316,
+   "mod": "DRPG_Outfits_Rozalin"
+  },
+  "256": {
+   "voice_id": 7317,
+   "mod": "DRPG_Outfits_Sicily"
+  },
+  "257": {
+   "voice_id": 7318,
+   "mod": "DRPG_Outfits_Pleinair"
+  },
+  "264": {
+   "voice_id": 7319,
+   "mod": "DRPG_Outfits_Fuka"
+  },
+  "265": {
+   "voice_id": 7320,
+   "mod": "DRPG_Outfits_Salvatore"
+  },
+  "267": {
+   "voice_id": 7321,
+   "mod": "DRPG_Outfits_Pram"
+  },
+  "271": {
+   "voice_id": 7322,
+   "mod": "DRPG_Outfits_Seraphina"
+  },
+  "272": {
+   "voice_id": 7323,
+   "mod": "DRPG_Outfits_Artina"
+  },
+  "274": {
+   "voice_id": 7324,
+   "mod": "DRPG_Outfits_Flonne"
+  },
+  "282": {
+   "voice_id": 7325,
+   "mod": "DRPG_Outfits_Valvatorez"
+  },
+  "283": {
+   "voice_id": 7326,
+   "mod": "DRPG_Outfits_Etna"
+  },
+  "284": {
+   "voice_id": 7327,
+   "mod": "DRPG_Outfits_Flonne"
+  },
+  "286": {
+   "voice_id": 7328,
+   "mod": "DRPG_Outfits_Sicily"
+  },
+  "287": {
+   "voice_id": 7329,
+   "mod": "DRPG_Outfits_Asagi"
+  },
+  "288": {
+   "voice_id": 7330,
+   "mod": "DRPG_Outfits_Emizel"
+  },
+  "291": {
+   "voice_id": 7331,
+   "mod": "DRPG_Outfits_Fuka"
+  },
+  "292": {
+   "voice_id": 7332,
+   "mod": "DRPG_Outfits_Rozalin"
+  },
+  "297": {
+   "voice_id": 7333,
+   "mod": "DRPG_Outfits_Flonne"
+  },
+  "299": {
+   "voice_id": 7334,
+   "mod": "DRPG_Outfits_Nisa"
+  },
+  "301": {
+   "voice_id": 7335,
+   "mod": "DRPG_Outfits_Seraphina"
+  },
+  "304": {
+   "voice_id": 7336,
+   "mod": "DRPG_Outfits_Fuka"
+  },
+  "306": {
+   "voice_id": 7337,
+   "mod": "DRPG_Outfits_Seraphina"
+  },
+  "309": {
+   "voice_id": 7338,
+   "mod": "DRPG_Outfits_Sicily"
+  },
+  "313": {
+   "voice_id": 7339,
+   "mod": "DRPG_Outfits_Flonne"
+  },
+  "315": {
+   "voice_id": 7340,
+   "mod": "DRPG_Outfits_Laharl"
+  },
+  "316": {
+   "voice_id": 7341,
+   "mod": "DRPG_Outfits_Pleinair"
+  },
+  "318": {
+   "voice_id": 7342,
+   "mod": "DRPG_Outfits_Salvatore"
+  },
+  "320": {
+   "voice_id": 7343,
+   "mod": "DRPG_Outfits_Rozalin"
+  },
+  "323": {
+   "voice_id": 7344,
+   "mod": "DRPG_Outfits_Artina"
+  },
+  "325": {
+   "voice_id": 7345,
+   "mod": "DRPG_Outfits_Fuka"
+  },
+  "326": {
+   "voice_id": 7346,
+   "mod": "DRPG_Outfits_Etna"
+  },
+  "328": {
+   "voice_id": 7347,
+   "mod": "DRPG_Outfits_Sapphire"
+  },
+  "331": {
+   "voice_id": 7348,
+   "mod": "DRPG_Outfits_Valvatorez"
+  },
+  "342": {
+   "voice_id": 7349,
+   "mod": "DRPG_Outfits_Flonne"
+  },
+  "343": {
+   "voice_id": 7350,
+   "mod": "DRPG_Outfits_Fenrich"
+  },
+  "345": {
+   "voice_id": 7351,
+   "mod": "DRPG_Outfits_Rozalin"
+  },
+  "351": {
+   "voice_id": 7352,
+   "mod": "DRPG_Outfits_Majorita"
+  },
+  "352": {
+   "voice_id": 7353,
+   "mod": "DRPG_Outfits_Asagi"
+  },
+  "353": {
+   "voice_id": 7354,
+   "mod": "DRPG_Outfits_Etna"
+  },
+  "361": {
+   "voice_id": 7355,
+   "mod": "DRPG_Outfits_Almaz"
+  },
+  "362": {
+   "voice_id": 7356,
+   "mod": "DRPG_Outfits_Fuka"
+  },
+  "363": {
+   "voice_id": 7357,
+   "mod": "DRPG_Outfits_Salvatore"
+  },
+  "366": {
+   "voice_id": 7358,
+   "mod": "DRPG_Outfits_Seraphina"
+  },
+  "367": {
+   "voice_id": 7359,
+   "mod": "DRPG_Outfits_Flonne"
+  },
+  "373": {
+   "voice_id": 7360,
+   "mod": "DRPG_Outfits_Nisa"
+  },
+  "375": {
+   "voice_id": 7361,
+   "mod": "DRPG_Outfits_Rozalin"
+  },
+  "376": {
+   "voice_id": 7362,
+   "mod": "DRPG_Outfits_Mao"
+  },
+  "380": {
+   "voice_id": 7363,
+   "mod": "DRPG_Outfits_Valvatorez"
+  },
+  "381": {
+   "voice_id": 7364,
+   "mod": "DRPG_Outfits_Artina"
+  },
+  "383": {
+   "voice_id": 7365,
+   "mod": "DRPG_Outfits_Etna"
+  },
+  "384": {
+   "voice_id": 7366,
+   "mod": "DRPG_Outfits_Pleinair"
+  },
+  "386": {
+   "voice_id": 7367,
+   "mod": "DRPG_Outfits_Flonne"
+  },
+  "388": {
+   "voice_id": 7368,
+   "mod": "DRPG_Outfits_Rozalin"
+  },
+  "389": {
+   "voice_id": 7369,
+   "mod": "DRPG_Outfits_Laharl"
+  },
+  "390": {
+   "voice_id": 7370,
+   "mod": "DRPG_Outfits_Fuka"
+  },
+  "391": {
+   "voice_id": 7371,
+   "mod": "DRPG_Outfits_Sicily"
+  },
+  "392": {
+   "voice_id": 7372,
+   "mod": "DRPG_Outfits_Majorita"
+  },
+  "393": {
+   "voice_id": 7373,
+   "mod": "DRPG_Outfits_Sicily"
+  },
+  "395": {
+   "voice_id": 7374,
+   "mod": "DRPG_Outfits_Seraphina"
+  },
+  "399": {
+   "voice_id": 7375,
+   "mod": "DRPG_Outfits_Etna"
+  },
+  "404": {
+   "voice_id": 7376,
+   "mod": "DRPG_Outfits_Valvatorez"
+  },
+  "405": {
+   "voice_id": 7377,
+   "mod": "DRPG_Outfits_Rozalin"
+  },
+  "406": {
+   "voice_id": 7378,
+   "mod": "DRPG_Outfits_Axel"
+  },
+  "409": {
+   "voice_id": 7379,
+   "mod": "DRPG_Outfits_Sapphire"
+  },
+  "410": {
+   "voice_id": 7380,
+   "mod": "DRPG_Outfits_Asagi"
+  },
+  "411": {
+   "voice_id": 7381,
+   "mod": "DRPG_Outfits_Salvatore"
+  },
+  "412": {
+   "voice_id": 7382,
+   "mod": "DRPG_Outfits_Artina"
+  },
+  "413": {
+   "voice_id": 7383,
+   "mod": "DRPG_Outfits_Asagi"
+  },
+  "414": {
+   "voice_id": 7384,
+   "mod": "DRPG_Outfits_Petta"
+  },
+  "418": {
+   "voice_id": 7385,
+   "mod": "DRPG_Outfits_Pram"
+  }
+ }
+}

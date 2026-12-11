@@ -1,5 +1,22 @@
 # D5 Mod Kit — changes
 
+## 1.6.12 (2026-12-10)
+
+**Mods**
+* **Portraits are no longer zoomed into a sliver, and you can frame them.** A square or wide picture set with
+  Characters › *Portrait…* (or Outfits › *Set cut-in portrait…*) used to be scaled until it was 1080 px tall and cut
+  down to its middle third, so the Status screen showed a huge, cut-off close-up of the face. Now the picture is
+  scaled to the portrait's width with its top at the top (the part below stays transparent; a taller-than-1:3
+  picture loses its bottom, as before). Both buttons open a framing window first: zoom, move (drag, mouse wheel)
+  and see the result on the portrait before it is saved. *Fix portrait background* has a *Framing…* button and
+  rebuilds with the framing that was chosen. Disgaea RPG cut-ins (the portrait's own proportions) come out exactly
+  as before.
+* **Outfits can keep their own voice.** Outfits › Edit › *Own voice, Overload, evilities, stats & weapons…* has an *Own voice* switch that lets an outfit keep the voice it was given
+  (any game voice or a custom one) instead of switching to the character's voice when worn; leave it off and the
+  outfit follows the character as before. The Disgaea RPG outfit tools (`tools/drpg_outfits.py`,
+  `tools/drpg_outfit_voice.py`) can now give each Disgaea RPG look the voice of its own battle bank and record the
+  voice numbers they use. The voice packs themselves are not part of the kit.
+
 ## 1.6.11 (2026-12-09)
 
 **Install**

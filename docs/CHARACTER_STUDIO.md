@@ -21,6 +21,15 @@ Everything that makes a custom character, on the Characters & Classes page (`d5g
 * **A new mod of its own** (default): one character = one mod (category "characters"), easy to share and update.
 * **Recruit quest**: objective copied from "Combat Lecture"; the recruit hook creates the unit.
 
+## Portrait
+
+* **🖼 Portrait…** (a new unique character): choose a picture, then a **framing window** shows the portrait
+  texture (336 x 1080) with the picture on it: drag to move, mouse wheel or the sliders to zoom, *Reset* = scaled to
+  the width with the head at the top.  The yellow frame is the whole portrait; the Status screen's own window is not
+  measured yet (not drawn).  A square or wide picture fills only the top of the portrait, the rest is transparent.
+  The framing is kept with the portrait (`patches/characters/portrait_<anm>.json`), so **🧽 Fix portrait
+  background** (which has its own *Framing…* button) rebuilds with it.  See docs/OUTFITS.md "Portrait pictures".
+
 ## Shaping it
 
 * **Quick setup**: *Apply preset* (base stats, aptitudes, movement), *Copy from another…* (`charstudio.copy_fields`:

@@ -1406,6 +1406,10 @@ class CharactersPage(QWidget):
                                            "Images (*.png *.jpg *.webp)")
         if not p:
             return
+        from ..portraitfix import ask_framing
+        framing = ask_framing(self, p, r["name_EN"])
+        if framing is None:
+            return
         cid = r["id"]
         dst = 10000 + cid
         vp = f"Anime/ANM_HI_JP.dat/anm{dst:05d}.lzs"
@@ -1415,7 +1419,7 @@ class CharactersPage(QWidget):
                 if not any(outfits._clone(self.ws.fs, mod, src, dst)
                            for src in (r["sprite_id"] + 10000, tmpl + 10000, 10010)):
                     raise RuntimeError("no portrait file to start from")
-            outfits._set_portrait(mod, dst, p)
+            outfits._set_portrait(mod, dst, p, framing)
         except Exception as e:
             error_box(self, "Portrait", e)
             return

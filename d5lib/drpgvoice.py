@@ -472,6 +472,207 @@ def apply(mod_dir, source, manifest=None, lease=None):
     return receipt
 
 
+# ------------------------------------------------------------------------------------------ outfit looks
+# OUTFITVOICE1 (2026-12-10): the DRPG_Outfits_* packs (Disgaea RPG looks of D5's own characters, tools/drpg_outfits.py)
+# put every outfit row on its character's D5 voice.  Disgaea RPG gives each look a battle bank of its own; many are
+# new recordings (Killia's look 40 shares none of the 17 waves of his base look 2).  A look gets its OWN custom voice
+# from its bank, declared in outfits.json `own_voice` so outfits._follow_base keeps it; looks whose banks hold the
+# same recordings share ONE voice; a look whose bank is the character's own (every wave is one of the base look's,
+# the "twin" of d5lib/data/drpg_outfit_catalog.json) or silent, or has no readable bank, keeps following the
+# character.  Voice ids: importers/drpg-outfit-voice-leases.json (DRPG block 7000-7499, recorded, keyed on the
+# group's first look), never the core leases: a look that is also a DRPG_Core pack keeps that pack's id there.
+OUTFIT_LEASES_FILE = HERE / "importers/drpg-outfit-voice-leases.json"
+OUTFIT_RECEIPT = "drpg-outfit-voice-receipt.json"
+OUTFIT_MODES = ("own", "base")        # own: the OUTFITVOICE1 path (default); base: every outfit follows (old path)
+DRPG_BLOCK = (7000, 7499)
+
+
+def outfit_leases(path=None):
+    """{group's first look: (voice id, mod folder)} recorded for the outfit packs ({} when the file is absent)."""
+    f = Path(path or OUTFIT_LEASES_FILE)
+    if not f.is_file():
+        return {}
+    return {int(k): (int(v["voice_id"]), v.get("mod", "")) for k, v in json.loads(f.read_text())["voice_ids"].items()}
+
+
+def allocate_outfit_leases(wanted, path=None):
+    """Record a voice id for every (first look, mod) in `wanted` that has none: the next free id of the DRPG block
+    after both lease files.  -> {look: voice id} (all of `wanted`).  Writes the lease file only when it grows."""
+    f = Path(path or OUTFIT_LEASES_FILE)
+    doc = json.loads(f.read_text()) if f.is_file() else dict(
+        schema="drpg-outfit-voice-leases/1", lane="OUTFITVOICE1", block=list(DRPG_BLOCK),
+        note="Custom voice ids for the Disgaea RPG looks of D5's own characters (DRPG_Outfits_* packs), keyed by the "
+             "first look of each group of looks whose battle banks hold the same recordings.  Same block as "
+             "drpg-voice-leases.json; recorded, never recomputed: a new group takes the next free id.",
+        voice_ids={})
+    taken = set(leases().values()) | {int(v["voice_id"]) for v in doc["voice_ids"].values()}
+    out, grew = {}, False
+    for look, mod in sorted(wanted):
+        e = doc["voice_ids"].get(str(int(look)))
+        if e is None:
+            vid = next((v for v in range(DRPG_BLOCK[0], DRPG_BLOCK[1] + 1) if v not in taken), None)
+            if vid is None:
+                raise RuntimeError("the Disgaea RPG voice block 7000-7499 is full")
+            taken.add(vid)
+            e = doc["voice_ids"][str(int(look))] = dict(voice_id=vid, mod=mod)
+            grew = True
+        out[int(look)] = int(e["voice_id"])
+    if grew:
+        doc["voice_ids"] = dict(sorted(doc["voice_ids"].items(), key=lambda kv: int(kv[1]["voice_id"])))
+        f.write_text(json.dumps(doc, indent=1) + "\n")
+    return out
+
+
+def bank_waves(source, look, manifest=None):
+    """The SHA-256 set of the waves a look's cues can play (its recordings), read without decoding."""
+    cues, waves, _prov = read_bank(source, look, manifest)
+    return frozenset(hashlib.sha256(waves[t["awb_id"]]).hexdigest() for takes in cues.values() for t in takes
+                     if t["awb_id"] in waves)
+
+
+def outfit_units(mod_dir):
+    """{Disgaea RPG look: outfit row} of a DRPG outfit pack (patches/outfits/drpg_units.json)."""
+    f = Path(mod_dir) / "patches/outfits/drpg_units.json"
+    return {int(k): int(v) for k, v in json.loads(f.read_text()).items()} if f.is_file() else {}
+
+
+def plan_outfit_voices(mod_dir, source, twin, manifest=None):
+    """Which looks of an outfit pack get their own voice.  -> dict(looks=[{look, row, decision, reason, group,
+    waves}], groups={first look: [looks]}, twin=..., twin_waves=n | None).
+
+    decision 'own': the look's bank holds recordings the character's base look (`twin`) does not; looks with the
+    same wave set form one group (one voice).  'base': no readable bank, or every wave is one of the twin's."""
+    twin_set, twin_note = None, ""
+    if twin is not None:
+        try:
+            twin_set = bank_waves(source, twin, manifest)
+        except Exception as exc:                                       # noqa: BLE001
+            twin_note = f"base look {twin}: {type(exc).__name__}: {exc}"
+    looks, by_set = [], {}
+    for look, row in sorted(outfit_units(mod_dir).items()):
+        e = dict(look=look, row=row, waves=None, group=None)
+        try:
+            ws = bank_waves(source, look, manifest)
+        except (FileNotFoundError, ValueError, KeyError, IndexError, struct.error) as exc:
+            looks.append(dict(e, decision="base", reason=f"no readable bank ({type(exc).__name__}: {exc})"))
+            continue
+        e["waves"] = len(ws)
+        if not ws:
+            looks.append(dict(e, decision="base", reason="the bank names no wave"))
+            continue
+        if twin_set is not None and ws <= twin_set:
+            same = "the same recordings as" if ws == twin_set else "only recordings of"
+            looks.append(dict(e, decision="base", reason=f"{same} the character's base look {twin}"))
+            continue
+        by_set.setdefault(ws, []).append(look)
+        looks.append(dict(e, decision="own", reason="own recordings" + (
+            f" ({len(ws & twin_set)} of {len(ws)} waves are the base look's)" if twin_set else
+            f" (base look not compared: {twin_note or 'no base look'})"), _set=ws))
+    groups = {min(v): sorted(v) for v in by_set.values()}
+    for e in looks:
+        ws = e.pop("_set", None)
+        if ws is not None:
+            e["group"] = min(by_set[ws])
+    return dict(looks=looks, groups=groups, twin=twin, twin_waves=None if twin_set is None else len(twin_set),
+                twin_note=twin_note)
+
+
+def _outfit_doc(mod_dir):
+    f = Path(mod_dir) / "patches/outfits/outfits.json"
+    return f, json.loads(f.read_text(encoding="utf-8"))
+
+
+def apply_outfit_voices(mod_dir, source, twin, mode="own", lease=None, manifest=None, names=None):
+    """Give an outfit pack's looks their own voices (mode 'own') or put every look back on its character's voice
+    (mode 'base', the pre-OUTFITVOICE1 pack).  lease: {first look: voice id} (default outfit_leases()).
+    names: {row: label} for the voice names.  -> receipt (also patches/voices/drpg-outfit-voice-receipt.json)."""
+    from . import modsys, voices
+    if mode not in OUTFIT_MODES:
+        raise ValueError(f"mode must be one of {OUTFIT_MODES}")
+    mod_dir = Path(mod_dir)
+    of, doc = _outfit_doc(mod_dir)
+    units = outfit_units(mod_dir)
+    rows_of_pack = set(units.values())
+    base_of = {int(b): int(a) for a, b in doc.get("pairs", [])}
+    chf = mod_dir / "patches/db/char.dat.json"
+    added = {int(r["id"]): r for r in json.loads(chf.read_text(encoding="utf-8-sig")).get("added", [])}
+    rf = mod_dir / "patches/voices" / OUTFIT_RECEIPT
+    old = json.loads(rf.read_text()) if rf.is_file() else {}
+    was = {int(k): v for k, v in (old.get("was") or {}).items()}
+    mod = modsys.Mod(str(mod_dir))
+    # start from the pack as tools/drpg_outfits.py made it: no outfit voice of ours, no declaration of our rows
+    data = voices.load(mod)
+    ours = {str(v["voice_id"]) for v in old.get("voices", [])}
+    if ours & set(data["voices"]):
+        for k in ours:
+            data["voices"].pop(k, None)
+        voices.save(mod, data)                                 # (also deletes the clips no voice uses any more)
+        if not data["voices"]:
+            (Path(voices.folder(mod)) / voices.FILE).unlink()
+    link = {r: v for r, v in was.items() if r in added}
+    plan = plan_outfit_voices(mod_dir, source, twin, manifest) if mode == "own" else dict(looks=[], groups={})
+    done, kept = [], []
+    if mode == "own":
+        lease = outfit_leases() if lease is None else lease
+        lease = {int(k): (v[0] if isinstance(v, tuple) else int(v)) for k, v in lease.items()}
+        names = names or {}
+        group_vid = {}
+        for first, members in sorted(plan["groups"].items()):
+            row = units[first]
+            label = names.get(row) or f"Disgaea RPG {first}"
+            try:
+                if first not in lease:
+                    raise KeyError(f"no recorded outfit voice lease for look {first} (allocate_outfit_leases)")
+                r = import_voice(mod_dir, source, first, lease[first], label, manifest)
+            except (FileNotFoundError, ValueError, KeyError, IndexError, struct.error) as exc:
+                kept += [dict(look=m, row=units[m], reason=f"{type(exc).__name__}: {exc}") for m in members]
+                continue
+            group_vid[first] = lease[first]
+            done.append(dict(r, looks=members, rows=[units[m] for m in members]))
+        for e in plan["looks"]:
+            if e["decision"] == "own" and e["group"] in group_vid:
+                row = e["row"]
+                if row in added:
+                    was.setdefault(row, added[row].get("voice_id"))
+                    link[row] = group_vid[e["group"]]
+            else:
+                if e["decision"] == "own":
+                    e["decision"], e["reason"] = "base", next(k["reason"] for k in kept if k["look"] == e["look"])
+    own_rows = sorted(r for r, v in link.items() if mode == "own" and int(v) >= voices.CUSTOM_FIRST
+                      and r in rows_of_pack and any(r in d["rows"] for d in done))
+    for r in rows_of_pack - set(own_rows):                    # follows: back to what the pack had before
+        if r in was and r in added:
+            link[r] = was[r]
+    if link:
+        link_rows(mod_dir, {r: v for r, v in link.items() if r in added})
+    declared = [int(x) for x in doc.get("own_voice") or [] if int(x) not in rows_of_pack] + own_rows
+    if sorted(set(declared)) != sorted(int(x) for x in doc.get("own_voice") or []):
+        doc.pop("own_voice", None)
+        if declared:
+            doc["own_voice"] = sorted(set(declared))
+        raw = of.read_text(encoding="utf-8")
+        indent, newline = _json_layout(raw)
+        of.write_text(json.dumps(doc, indent=indent, ensure_ascii=False) + ("\n" if newline else ""), encoding="utf-8")
+    receipt = dict(schema="drpg-outfit-voice-receipt/1", lane="OUTFITVOICE1", mod=mod_dir.name, mode=mode,
+                   twin=plan.get("twin"), twin_note=plan.get("twin_note", ""),
+                   looks=[dict(e, voice_id=link.get(e["row"]) if e["row"] in own_rows else None,
+                               base_row=base_of.get(e["row"])) for e in plan["looks"]],
+                   voices=[dict(voice_id=d["voice_id"], looks=d["looks"], rows=d["rows"], lines=d["lines"],
+                                clips=len(d["clips"]), unrouted=len(d["unrouted"]), source=d["source"])
+                           for d in done],
+                   not_imported=kept, was={str(k): v for k, v in sorted(was.items()) if k in rows_of_pack},
+                   routes_sha256=hashlib.sha256(ROUTES_FILE.read_bytes()).hexdigest(), native_tested=False)
+    if mode == "own" and done:
+        rf.parent.mkdir(parents=True, exist_ok=True)
+        rf.write_text(json.dumps(receipt, indent=1) + "\n")
+    elif rf.is_file():
+        rf.unlink()
+        vdir = rf.parent
+        if vdir.is_dir() and not any(vdir.iterdir()):
+            vdir.rmdir()
+    return receipt
+
+
 # ------------------------------------------------------------------------------------------ gate
 def voice_gate(mod_dir):
     """Every situation a char row is linked to resolves to a present, decodable clip of sane duration.

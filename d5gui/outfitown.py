@@ -1,14 +1,21 @@
-"""Outfits › Edit › Own Overload, evilities, stats & weapons… (OUTFITOWN1; Overload OUTFITOVL1; skills OUTFITSKILL1).
+"""Outfits › Edit › Own voice, Overload, evilities, stats & weapons… (OUTFITOWN1; Overload OUTFITOVL1; skills OUTFITSKILL1;
+voice OUTFITVOICE1).
 
 An outfit is its character in other clothes: by default its char.dat row follows the character's (outfits._follow_base),
 so a mod that changes the character changes every outfit.  Here a group (Overload, evilities, base stats, aptitudes,
 weapon mastery, movement, resistances, learned skills) can be given values of the outfit's own instead; they are stored
 in the outfit pack's outfits.json (`own_fields`) and applied at install.  An unticked group keeps following the
 character.  The Overload picker and the learned-skills editor are the Characters page's own (pages.characters
-overload_field / learned_skills_grid)."""
+overload_field / learned_skills_grid).
+
+OUTFITVOICE1: "Own voice" gives the outfit a voice of its own (any of the game's voices or a custom one, the
+Characters page's voice list, d5gui.voiceui): the pack declares the outfit in outfits.json `own_voice` and its row
+keeps that voice_id; unticked, the outfit speaks with its character's voice (and follows any change to it)."""
 from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import (QDialog, QDialogButtonBox, QGridLayout, QGroupBox, QHBoxLayout, QLabel, QPushButton,
                              QScrollArea, QSpinBox, QComboBox, QVBoxLayout, QWidget)
+
+from d5lib import voices as voicelib
 
 from d5lib import database, outfits
 from .dbservice import char_names
@@ -30,6 +37,13 @@ FIELD_HELP = {**{f"base_{s}": f"{HELP[s]}\n\n{HELP['base']}" for s in STATS},
               **{f"res_{e}": HELP["res"] for e in ("fire", "wind", "ice", "star")}}
 
 
+def _voice_of(row):
+    try:
+        return int(row["voice_id"])
+    except (KeyError, TypeError, ValueError):
+        return 0
+
+
 def _row(svc, cid):
     return next((r for r in svc.table(CHAR).rows if int(r["id"]) == int(cid)), None)
 
@@ -37,7 +51,7 @@ def _row(svc, cid):
 class OwnFieldsDialog(QDialog):
     """Tick a group to give the outfit its own values; unticked groups follow the character."""
 
-    def __init__(self, svc, mod, base, slot, who, outfit_name, parent=None):
+    def __init__(self, svc, mod, base, slot, who, outfit_name, parent=None, voices=None):
         super().__init__(parent)
         self.svc, self.mod, self.slot = svc, mod, int(slot)
         self.setWindowTitle(f"Own values: {who} — “{outfit_name}”")
@@ -77,6 +91,7 @@ class OwnFieldsDialog(QDialog):
         il = QVBoxLayout(inner)
         self.groups, self.widgets = {}, {}
         self.base_row = base_row
+        il.addWidget(self._voice_box(svc, mod, base_row, who, voices))
         self._lk = lk = name_lists(svc)
         for gname, (label, fields) in outfits.OWN_GROUPS.items():
             box = QGroupBox(f"Own {LEARNED_TITLE[0].lower() + LEARNED_TITLE[1:]}" if gname == "skills"
@@ -151,6 +166,90 @@ class OwnFieldsDialog(QDialog):
         bb.rejected.connect(self.reject)
         lay.addWidget(bb)
 
+    # ------------------------------------------------------------------ own voice (OUTFITVOICE1)
+    def _voice_box(self, svc, mod, base_row, who, vs):
+        """the Own voice group: ticked = this voice (declared in `own_voice`), unticked = the character's"""
+        if vs is None and getattr(svc, "ws", None) is not None:
+            try:
+                from .voiceui import VoiceService
+                vs = VoiceService(svc.ws, svc)
+            except Exception:                                  # (no game files: the box lists the ids it knows)
+                vs = None
+        self.vs, self._turn = vs, 0
+        self.voice_declared = self.slot in outfits.load_own_voice(mod)
+        own = outfits.own_voice_id(mod, self.slot)
+        self.voice_start = own if self.voice_declared and own is not None else _voice_of(base_row)
+        try:
+            choices = list(vs.refresh_choices()) if vs is not None else []
+        except Exception:
+            choices = []
+        for vid in {_voice_of(base_row), self.voice_start} - {k for k, _ in choices}:
+            choices.append((vid, f"voice {vid}"))
+        box = QGroupBox("Own voice")
+        box.setCheckable(True)
+        box.setChecked(self.voice_declared)
+        tip = (f"Ticked: this outfit speaks with the voice chosen here, whatever {who} speaks with. Unticked: it "
+               f"speaks with {who}'s voice and follows any change to it. The unit takes the voice of the outfit it "
+               "wears (the outfit's own class row).")
+        box.setToolTip(tip)
+        grid = QGridLayout(box)
+        t = QLabel(tip)
+        t.setWordWrap(True)
+        t.setObjectName("muted")
+        grid.addWidget(t, 0, 0, 1, 3)
+        self.voice_combo = SearchCombo(sorted(choices))
+        self.voice_combo.setMinimumWidth(320)
+        self.voice_combo.set_value(self.voice_start)
+        self.voice_combo.setToolTip("Whose voice lines this outfit speaks in battle (the Characters page's list: "
+                                    "every character's voice and the mods' custom voices). Type to search.")
+        grid.addWidget(QLabel("Voice"), 1, 0, Qt.AlignmentFlag.AlignRight)
+        grid.addWidget(self.voice_combo, 1, 1)
+        hear = QPushButton("▶ Hear")
+        hear.setToolTip("Play one of this voice's battle lines (again for the next one)")
+        hear.clicked.connect(self._hear)
+        hear.setEnabled(vs is not None)
+        grid.addWidget(hear, 1, 2)
+        grid.setColumnStretch(1, 1)
+        self.voice_box = box
+        return box
+
+    def _hear(self):
+        vid = self.voice_combo.value()
+        if self.vs is None or not vid:
+            return
+        try:
+            ls = self.vs.bank().lines_in(voicelib.set_of(0, int(vid), 0))
+        except Exception:
+            ls = []
+        if ls:
+            self._turn += 1
+            self.vs.play_line(ls[self._turn % len(ls)])
+
+    def voice_value(self):
+        """the outfit's own voice id, or None (follows its character)"""
+        if not self.voice_box.isChecked():
+            return None
+        v = self.voice_combo.value()
+        return int(v) if v not in (None, "") else None
+
+    def save_voice(self):
+        """write the Own voice choice into the pack -> 'own voice N' / 'voice follows the character' / '' (unchanged)"""
+        vid = self.voice_value()
+        if vid is None and not self.voice_declared:
+            return ""
+        if vid is not None and self.voice_declared and vid == self.voice_start:
+            return ""
+        fs = getattr(getattr(self.svc, "ws", None), "fs", None)
+        outfits.set_own_voice_id(self.mod, self.slot, vid, fs=fs)
+        if vid is not None:
+            row = _row(self.svc, self.slot)          # the editors' view of the row says the same (not marked unsaved)
+            if row is not None and hasattr(row, "set"):
+                row.set("voice_id", vid)
+            elif row is not None:
+                row["voice_id"] = vid
+            return f"own voice {vid}"
+        return "voice follows the character"
+
     def _set(self, gname, w, v):
         if gname in ("evilities", "overload") or isinstance(w, SearchCombo):
             w.set_value(v)
@@ -214,10 +313,12 @@ class OwnFieldsDialog(QDialog):
         return out
 
     def save(self):
+        self.voice_saved = self.save_voice()
         return outfits.set_own_fields(self.mod, self.slot, self.values())
 
 
 def summary(mod, slot):
-    """'own evilities, weapon mastery' / '' for the page's info line"""
+    """'own voice, own evilities, weapon mastery' / '' for the page's info line"""
     own = outfits.load_own_fields(mod).get(int(slot), {})
-    return ", ".join(f"own {outfits.OWN_GROUPS[g][0].lower()}" for g in outfits.OWN_GROUPS if g in own)
+    parts = ["own voice"] if int(slot) in outfits.load_own_voice(mod) else []
+    return ", ".join(parts + [f"own {outfits.OWN_GROUPS[g][0].lower()}" for g in outfits.OWN_GROUPS if g in own])

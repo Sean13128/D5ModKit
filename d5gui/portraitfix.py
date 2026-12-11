@@ -9,7 +9,7 @@ import os
 import numpy as np
 from PIL import Image
 from PyQt6.QtCore import QPoint, QRect, Qt, pyqtSignal
-from PyQt6.QtGui import QImage, QPainter
+from PyQt6.QtGui import QImage, QPainter, QPixmap
 from PyQt6.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QDialog, QFileDialog, QHBoxLayout, QLabel,
                              QMessageBox, QPushButton, QRadioButton, QScrollArea, QSlider, QVBoxLayout, QWidget)
 from scipy import ndimage
@@ -95,6 +95,7 @@ class PortraitFixDialog(QDialog):
         if self.a.textures[0].indexed:
             raise ValueError("this portrait is a paletted picture; only full-colour portraits can be fixed")
         self.fit = pf.load_info(mod, self.anm_id).get("fit", "cover")
+        self.framing = pf.load_framing(mod, self.anm_id)
         self.src_path = pf.source_path(mod, self.anm_id) or pf.find_drpg_source(self.cur, os.path.join(KIT_DIR, "cache"))
         if not self.src_path:
             QMessageBox.information(parent, "Fix portrait background",
@@ -115,7 +116,7 @@ class PortraitFixDialog(QDialog):
         params = dict(threshold=imgtools.DRPG["threshold"], spread=imgtools.DRPG["spread"]) if self.drpg else {}
         self.areas, _ = imgtools.light_areas(self.src, **params)
         self.rgb = np.asarray(self.src.convert("RGB"))
-        self.mask = pf.current_mask(self.mod, self.anm_id, self.src, self.cur, self.fit) if from_portrait \
+        self.mask = pf.current_mask(self.mod, self.anm_id, self.src, self.cur, self.fit, self.framing) if from_portrait \
             else pf.auto_mask(self.src)
         self.undo = []
 
@@ -157,7 +158,8 @@ class PortraitFixDialog(QDialog):
         for text, fn, tip in (("↶ Undo", self._undo, "Ctrl+Z"),
                               ("Automatic guess", self._auto, "Start again from the kit's guess"),
                               ("Keep everything", self._keep_all, "Nothing transparent"),
-                              ("Original picture…", self._choose_source, "Use another original picture")):
+                              ("Original picture…", self._choose_source, "Use another original picture"),
+                              ("Framing…", self._frame, "Zoom and move the picture on the portrait")):
             b = QPushButton(text)
             b.setToolTip(tip)
             b.clicked.connect(fn)
@@ -254,6 +256,17 @@ class PortraitFixDialog(QDialog):
         self.mask = np.zeros_like(self.mask)
         self._refresh()
 
+    def _frame(self):
+        if self.fit == "stretch":
+            QMessageBox.information(self, "Portrait framing", "This portrait is stretched over the whole texture "
+                                    "(a picture with the cut-in's proportions); there is nothing to frame.")
+            return
+        f = ask_framing(self, imgtools.apply_background(self.src, self.mask), self.windowTitle(), self.framing,
+                        matte=False)
+        if f is not None:
+            self.framing, self.fit = f, "frame"
+            self.status.setText("Framing changed: it is applied when you save.")
+
     def _choose_source(self):
         p, _ = QFileDialog.getOpenFileName(self, "Original picture of the portrait", "", "Images (*.png *.jpg *.webp)")
         if p:
@@ -287,7 +300,8 @@ class PortraitFixDialog(QDialog):
 
     def _save(self):
         try:
-            pf.save(self.mod, self.anm_id, self.src, self.mask, source=self.src_path, fit=self.fit)
+            pf.save(self.mod, self.anm_id, self.src, self.mask, source=self.src_path, fit=self.fit,
+                    framing=self.framing if self.fit == "frame" else None)
         except Exception as e:
             QMessageBox.critical(self, "Fix portrait background", str(e))
             return
@@ -296,6 +310,143 @@ class PortraitFixDialog(QDialog):
                     "game.")
         self.ok = True
         self.accept()
+
+
+class FramingDialog(QDialog):
+    """Zoom and position a picture on the portrait texture, with a live preview (Characters › Portrait…, Outfits ›
+    Set cut-in portrait, and the background fixer's Framing…).  `framing` is imgtools.portrait_framing's dict;
+    drag the preview to move, the mouse wheel zooms."""
+    SCALE = 0.5                                        # preview scale: 168 x 540
+
+    def __init__(self, parent, picture, title="", framing=None, tex_size=imgtools.PORTRAIT_TEX, matte=True):
+        super().__init__(parent)
+        self.setWindowTitle(f"Portrait framing{' - ' + title if title else ''}")
+        self.tex_size = tuple(tex_size)
+        self.src = picture.convert("RGBA") if hasattr(picture, "convert") else Image.open(picture).convert("RGBA")
+        if matte:                                      # the picture as the portrait builders will see it
+            from d5lib.outfits import PORTRAIT_MATTE
+            self.src = imgtools.screen_picture(self.src, PORTRAIT_MATTE)
+        self.framing = imgtools.portrait_framing(framing)
+        self.result = None
+        self._drag = None
+        lay = QHBoxLayout(self)
+        self.view = QLabel()
+        self.view.setFixedSize(round(self.tex_size[0] * self.SCALE), round(self.tex_size[1] * self.SCALE))
+        self.view.setCursor(Qt.CursorShape.OpenHandCursor)
+        self.view.mousePressEvent = self._press
+        self.view.mouseMoveEvent = self._move
+        self.view.mouseReleaseEvent = lambda e: setattr(self, "_drag", None)
+        self.view.wheelEvent = self._wheel
+        lay.addWidget(self.view)
+        side = QVBoxLayout()
+        txt = QLabel(
+            "Zoom and move the picture; the head belongs at the top. The yellow frame is the whole portrait "
+            "(what the game draws as the cut-in strip). " + ("The blue frame is the part the Status screen shows."
+                                                              if pf.STATUS_WINDOW else
+                                                              "The size of the Status screen's window has not been "
+                                                              "measured yet, so it is not drawn: keep the face well "
+                                                              "inside the frame and check it in game."))
+        txt.setWordWrap(True)
+        side.addWidget(txt)
+        self.zoom = self._slider(side, "Zoom", 25, 400, 100)
+        self.dx = self._slider(side, "Left / right", -100, 100, 0)
+        self.dy = self._slider(side, "Up / down", -200, 100, 0)
+        self.bg = QComboBox()
+        for lab, _ in BACKGROUNDS:
+            self.bg.addItem(lab)
+        self.bg.setCurrentIndex(1)
+        self.bg.currentIndexChanged.connect(lambda *_: self._refresh())
+        side.addWidget(QLabel("Background"))
+        side.addWidget(self.bg)
+        self.note = QLabel()
+        self.note.setWordWrap(True)
+        side.addWidget(self.note)
+        reset = QPushButton("Reset (fit the width, head at the top)")
+        reset.clicked.connect(lambda: self._set(imgtools.DEFAULT_FRAMING))
+        side.addWidget(reset)
+        side.addStretch(1)
+        ok = QPushButton("Use this framing")
+        ok.clicked.connect(self._accept)
+        cancel = QPushButton("Cancel")
+        cancel.clicked.connect(self.reject)
+        side.addWidget(ok)
+        side.addWidget(cancel)
+        sw = QWidget()
+        sw.setLayout(side)
+        sw.setFixedWidth(260)
+        lay.addWidget(sw)
+        self._set(self.framing)
+
+    def _slider(self, side, label, lo, hi, val):
+        lab = QLabel(label)
+        sl = QSlider(Qt.Orientation.Horizontal)
+        sl.setRange(lo, hi)
+        sl.setValue(val)
+        sl.valueChanged.connect(self._from_sliders)
+        side.addWidget(lab)
+        side.addWidget(sl)
+        return sl
+
+    def _from_sliders(self, *_):
+        if self._busy:
+            return
+        self.framing = imgtools.portrait_framing({"zoom": self.zoom.value() / 100, "dx": self.dx.value() / 100,
+                                                  "dy": self.dy.value() / 100})
+        self._refresh()
+
+    _busy = False
+
+    def _set(self, framing):
+        self.framing = imgtools.portrait_framing(framing)
+        self._busy = True
+        self.zoom.setValue(round(self.framing["zoom"] * 100))
+        self.dx.setValue(round(self.framing["dx"] * 100))
+        self.dy.setValue(round(self.framing["dy"] * 100))
+        self._busy = False
+        self._refresh()
+
+    def _press(self, e):
+        self._drag = (e.position().x(), e.position().y(), self.framing["dx"], self.framing["dy"])
+
+    def _move(self, e):
+        if self._drag:
+            x0, y0, dx0, dy0 = self._drag
+            self._set({**self.framing, "dx": dx0 + (e.position().x() - x0) / self.view.width(),
+                       "dy": dy0 + (e.position().y() - y0) / self.view.height()})
+
+    def _wheel(self, e):
+        k = 1.1 if e.angleDelta().y() > 0 else 1 / 1.1
+        self._set({**self.framing, "zoom": self.framing["zoom"] * k})
+
+    def preview(self):
+        """the preview picture (PIL RGB), also what the tests look at"""
+        w, h, x, y = imgtools.portrait_placement(self.src.size, self.tex_size, self.framing)
+        return pf.preview_image(self.src, self.tex_size, self.framing, self.SCALE, BACKGROUNDS[self.bg.currentIndex()][1])
+
+    def _refresh(self):
+        im = self.preview()
+        buf = np.ascontiguousarray(np.asarray(im))
+        self._buf = buf
+        self.view.setPixmap(QPixmap.fromImage(QImage(buf.data, im.width, im.height, 3 * im.width,
+                                                     QImage.Format.Format_RGB888).copy()))
+        w, h, x, y = imgtools.portrait_placement(self.src.size, self.tex_size, self.framing)
+        tw, th = self.tex_size
+        notes = []
+        if y + h < th:
+            notes.append("The part below the picture stays transparent.")
+        if y + h > th or x < 0 or x + w > tw or y < 0:
+            notes.append("Part of the picture is cut off.")
+        self.note.setText(" ".join(notes))
+
+    def _accept(self):
+        self.result = dict(self.framing)
+        self.accept()
+
+
+def ask_framing(parent, picture, title="", framing=None, matte=True):
+    """the framing dialog for a picture (path or PIL image) -> the framing dict, or None when cancelled"""
+    dlg = FramingDialog(parent, picture, title, framing, matte=matte)
+    return dlg.result if dlg.exec() else None
 
 
 def fix_portrait(parent, ws, mod, anm_id, title=""):

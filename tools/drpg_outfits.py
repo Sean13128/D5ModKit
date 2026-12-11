@@ -3,8 +3,10 @@
     python tools/drpg_outfits.py list                     the catalog and what is built
     python tools/drpg_outfits.py check                    every catalog unit has sprites in a known atlas layout
     python tools/drpg_outfits.py learn [CLASS ...]        own-pose maps from the twins (d5lib/data/drpg_ownmap_<cls>.json)
-    python tools/drpg_outfits.py build [CLASS ...] [--only UNIT,UNIT] [--rebuild]
-                                                          make the outfits (one mod per character, Outfit_System needed)
+    python tools/drpg_outfits.py build [CLASS ...] [--only UNIT,UNIT] [--rebuild] [--voice own|base --drpg-source DIR]
+                                                          make the outfits (one mod per character, Outfit_System needed);
+                                                          --voice own (default, needs --drpg-source): each look speaks
+                                                          with its own Disgaea RPG voice (tools/drpg_outfit_voice.py)
     python tools/drpg_outfits.py events [CLASS ...]       the skills' event poses in each outfit's look (Killia,
                                                           Seraphina: d5lib.eventpose)
 
@@ -18,6 +20,7 @@ import json
 import os
 import sys
 import time
+from pathlib import Path
 from concurrent.futures import ProcessPoolExecutor
 
 KIT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
@@ -136,6 +139,11 @@ def main():
     ap.add_argument("classes", nargs="*", type=int)
     ap.add_argument("--only")
     ap.add_argument("--rebuild", action="store_true")
+    ap.add_argument("--voice", choices=["own", "base"], default="own",
+                    help="own (OUTFITVOICE1, default): every look with its own Disgaea RPG battle bank speaks with it; "
+                         "base: every outfit follows its character's voice (the packs before 2026-12-10)")
+    ap.add_argument("--drpg-source", help="Disgaea RPG source folder for --voice own (prepared, or the extracted/ "
+                                          "copy with its MANIFEST.json); without it the voices are left as they are")
     ap.add_argument("--workers", type=int, default=8)
     ap.add_argument("--art-root", action="append",
                     help="read the DRPG sprites from this folder instead of the kit's DRPG Assets* folders "
@@ -154,9 +162,36 @@ def main():
             print(f"{c['class']:4d} {c['name']:12s} twin {base:>4s}  {len(c.get('outfits') or [])} outfits -> {c['mod']}")
         print(sum(len(c.get("outfits") or []) for c in chars), "outfits")
     elif a.cmd == "build":
-        cmd_build(chars, {int(x) for x in a.only.split(",")} if a.only else None, a.rebuild)
+        done = cmd_build(chars, {int(x) for x in a.only.split(",")} if a.only else None, a.rebuild)
+        if done and a.drpg_source:
+            cmd_voices(chars, {m for m, _s, _n in done}, a.voice, a.drpg_source)
+        elif done:
+            print("voices: no --drpg-source given, the outfits' voices are left as they are")
     elif a.cmd == "events":
         cmd_events(chars)
+
+
+def cmd_voices(chars, mods, mode, drpg_source):
+    """OUTFITVOICE1: the built packs' looks get their own voices (mode own) or follow their character (base)"""
+    sys.path.insert(0, os.path.join(KIT, "tools"))
+    import drpg_outfit_voice as ov
+    from d5lib import drpgvoice
+    source, manifest = ov.open_source(drpg_source)
+    mm = modsys.ModManager(KIT)
+    for c in chars:
+        mod = mm.get(c["mod"]) if c["mod"] in mods else None
+        if mod is None:
+            continue
+        twin = c.get("twin")
+        lease = None
+        if mode == "own":
+            plan = drpgvoice.plan_outfit_voices(mod.folder, source, twin, manifest)
+            lease = drpgvoice.allocate_outfit_leases({(f, c["mod"]) for f in plan["groups"]})
+        r = drpgvoice.apply_outfit_voices(mod.folder, source, twin, mode, lease=lease, manifest=manifest,
+                                          names=ov.names_of(Path(mod.folder), c))
+        ok, problems, _ = drpgvoice.voice_gate(mod.folder)
+        print(f"{c['name']}: {sum(1 for e in r['looks'] if e['voice_id'])} look(s) own voice, "
+              f"voice gate {'PASS' if ok else 'FAIL ' + '; '.join(problems[:3])}", flush=True)
 
 
 def cmd_events(chars):
