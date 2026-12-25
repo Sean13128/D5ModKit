@@ -38,8 +38,8 @@ class QuestsPage(QWidget):
         lay = QVBoxLayout(self)
         lay.addWidget(PageHeader("Quests", "The Quest shop's quests and the residents' requests: what each asks "
                                            "for, what it gives, and when it shows. Make quests of your own: a "
-                                           "stage of yours to clear, enemies to defeat, a character or class as "
-                                           "the prize."))
+                                           "stage of yours to clear, enemies to defeat, an item to obtain (a "
+                                           "chest drop can finish it), a character or class as the prize."))
         split = QSplitter()
         left = QWidget()
         ll = QVBoxLayout(left)
@@ -107,6 +107,8 @@ class QuestsPage(QWidget):
         self.objective.stage.currentIndexChanged.connect(self._objective_changed)
         self.objective.klass.currentIndexChanged.connect(self._objective_changed)
         self.objective.count.valueChanged.connect(self._objective_changed)
+        self.objective.item.currentIndexChanged.connect(self._objective_changed)
+        self.objective.item_count.valueChanged.connect(self._objective_changed)
         v.addWidget(self.objective)
         self.obj_note = QLabel()
         self.obj_note.setWordWrap(True)
@@ -275,10 +277,11 @@ class QuestsPage(QWidget):
             cond = questcheck.objective_of(r)
             self.objective.set_cond(cond)
             t = int(r["cond_type"])
-            self.obj_note.setText("" if t in (questcheck.CLEAR_STAGE, questcheck.DEFEAT) else
+            self.obj_note.setText("" if (t in (questcheck.CLEAR_STAGE, questcheck.DEFEAT, questcheck.OBTAIN_ITEM)
+                                         and not cond.get("option")) else
                                   f"Objective: {questinfo.objective(self.svc, r)} (a kind the picker doesn't make; "
-                                  "it stays unless you pick a stage or enemies above; every field is in the "
-                                  "Database Editor › Quest)")
+                                  "it stays unless you pick a stage, enemies or an item above; every field is in "
+                                  "the Database Editor › Quest)")
             self.rtype.setCurrentIndex(max(0, self.rtype.findData(int(r["reward_type"]))))
             self._fill_reward_values(int(r["reward_type"]), int(r["reward_value"]))
             self.rcount.setValue(max(1, int(r["reward_count"])))
@@ -382,8 +385,8 @@ class QuestsPage(QWidget):
         if r is None or self._loading:
             return
         cond = self.objective.cond()
-        if cond != questcheck.objective_of(r) and self.objective.goal.currentData() in (questcheck.CLEAR_STAGE,
-                                                                                         questcheck.DEFEAT):
+        if (cond is not None and cond != questcheck.objective_of(r)
+                and self.objective.goal.currentData() in self.objective.EDITABLE):
             questcheck.set_objective(r, cond)
             self.svc.mark_dirty(QUEST)
             self.obj_note.setText("")

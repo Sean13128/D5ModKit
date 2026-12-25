@@ -341,9 +341,10 @@ class NewOutfitDialog(QDialog):
         ok = False
         ws = self.ws
         mod = ws.active_mod if ws is not None else None
-        if mod is not None and base < 1000:
-            try:
-                ok = outfits.needs_template(ws.fs, mod, base)
+        if mod is not None:
+            try:        # a class id >= 1000 (D4 Ash 18160, a generic class) moves like a learned character too
+                ok = (outfits.needs_template(ws.fs, mod, base) if base < 1000
+                      else outfits.class_needs_template(ws.fs, mod, base))
                 if ok:
                     g = outfits.guess_template(ws.fs, mod, base, self.drpg_ok)
                     if g is not None:
@@ -824,12 +825,14 @@ class OutfitsPage(QWidget):
         mod = self._mod()
         if not d or not mod:
             return
-        if not mod.has_file(f"Anime/ANM_HI_JP.dat/anm{d[1] + 10000:05d}.lzs"):
+        drawn, other, legacy = outfits.cutin_fix_target(self.ws.fs, mod, d[1])  # the block the Status screen draws
+        if drawn is None:
             QMessageBox.information(self, "Outfits", "This outfit has no cut-in portrait of its own yet (Edit › Set "
                                     "cut-in portrait…).")
             return
         from ..portraitfix import fix_portrait
-        if fix_portrait(self, self.ws, mod, d[1] + 10000, self.names().get(d[0], str(d[0]))):
+        if fix_portrait(self, self.ws, mod, drawn, self.names().get(d[0], str(d[0])), fallback=legacy):
+            outfits.finish_cutin_fix(mod, drawn, other)
             self._pick()
 
     def edit(self):

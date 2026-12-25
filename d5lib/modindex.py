@@ -117,6 +117,30 @@ def base_url():
         return RAW
 
 
+def friendly_error(e):
+    """a one-line, plain reason for a failed fetch (what Browse Mods shows instead of the raw exception text)"""
+    import ssl
+    import urllib.error
+    import json as _json
+    r = getattr(e, "reason", e)
+    if isinstance(r, ssl.SSLError) or "CERTIFICATE_VERIFY" in str(e) or "SSL" in str(r):
+        return ("this computer doesn't trust GitHub's secure connection (certificate check failed; often a wrong clock, "
+                "antivirus/VPN/proxy inspecting HTTPS, or missing Windows root certificates)")
+    if isinstance(e, urllib.error.HTTPError):
+        if e.code in (403, 429):
+            return f"GitHub is limiting requests from this network (HTTP {e.code}): try again in a few minutes"
+        if e.code == 404:
+            return "the mod list file wasn't found on GitHub (HTTP 404): the list may have moved"
+        return f"GitHub answered HTTP {e.code}"
+    if isinstance(e, (TimeoutError,)) or "timed out" in str(r):
+        return "GitHub didn't answer in time: check the internet connection"
+    if isinstance(e, urllib.error.URLError):
+        return f"no connection to GitHub ({r}): check the internet connection, firewall or proxy"
+    if isinstance(e, (_json.JSONDecodeError, UnicodeDecodeError)):
+        return "the mod list file is damaged or not a mod list"
+    return str(e)
+
+
 def fetch_index(cache_dir=None, timeout=20):
     """the mod list -> {"mods": [entry, ...], "fetched": time, "offline": bool}.  The last good copy is kept in
     cache_dir and returned (offline=True) when the list can't be reached."""
@@ -135,9 +159,9 @@ def fetch_index(cache_dir=None, timeout=20):
             with open(path, "rb") as f:
                 idx = parse_index(f.read())
             idx["offline"] = True
-            idx["error"] = str(e)
+            idx["error"] = friendly_error(e)
             return idx
-        raise
+        raise ConnectionError(friendly_error(e)) from e
 
 
 def parse_index(data):

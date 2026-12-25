@@ -611,6 +611,35 @@ def matched_frames(uid, sheet, roots=None):
     return out
 
 
+def named_frames(uid, sheet, roots=None):
+    """TECDRPG6: frames of a battle sheet packed like no known layout, labelled by the atlas's own Unity sprite names ->
+    {slot index: (img, (left, top) in slot coords)} like matched_frames, or None when the sheet has no names (a PNG rip) or they
+    do not cover every slot of the sheet (then the caller labels by silhouette as before).  A slot is the sprite's rect (same size
+    on every humanoid look), its position the rank of the sprite's number among the sprites of that name (attack_ax02 -> 0)."""
+    import re
+    from . import drpgscan
+    sprites = next((s for s in (drpgscan.sheet_sprites(r, uid, sheet) for r in roots or ROOTS if os.path.exists(r)) if s), None)
+    if not sprites:
+        return None
+    ranks = {}
+    for n in sprites:
+        base, num = re.fullmatch(r"(.*?)(\d*)", n).groups()
+        ranks.setdefault(base, []).append((int(num or 0), n))
+    names = {(base, i): n for base, v in ranks.items() for i, (_, n) in enumerate(sorted(v))}
+    out = {}
+    for k, s in enumerate(load_slots().get(sheet, [])):
+        n = names.get((s["name"], s["pos"]))
+        if n is None:
+            return None
+        a = sprites[n][0].copy()
+        a[a[..., 3] <= ALPHA_NOISE] = 0
+        ys, xs = np.nonzero(a[..., 3])
+        if len(ys):
+            t, left = int(ys.min()), int(xs.min())
+            out[k] = (np.ascontiguousarray(a[t:ys.max() + 1, left:xs.max() + 1]), (left, t))
+    return out
+
+
 def slot_unit(uid, roots=None, log=None, slots=None):
     """-> ({(name, view): [(PIL image, (ch, cw, oy, ox))]}, report) like match_unit, from the slots; sheets the
     slots don't fit are matched by match_unit"""

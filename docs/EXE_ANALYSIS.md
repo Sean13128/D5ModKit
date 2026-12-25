@@ -425,6 +425,14 @@ Steam build (sha1 `9460a641…`, the decomp's build); offline facts from the dec
   (`mov eax,[r15]` …) it switches on the id (1000..1999 decrement a count at `[rbx+0x134]`; `0x3F3..0x40E` stat
   bonuses through a jump table; `0x411..0x418`; `0x7C..0x7E` class changes of the selected unit), re-reads `[r15]`
   at `0x14022191B`, then sets/clears the row's flags (`0x140221AAF..`).
+- **Chest quest flags** (CHESTQUEST2B, `d5lib/chestquests.py`, section `.d5cq`): opening a Treasure chest (char.dat 5000 normal /
+  5001 silver / 5002 gold) sets one random flag from the mod's per-kind pool (`patches/chests/chest_quests.json`, flags
+  12000..12999 only), so a quest with `req_flag1` = that flag appears at the Quest Shop. Hooks sit right after
+  `call game_rng_draw(100)` in the two handlers that open chests -- `base_loot` `0x1406A7388` (field/base, rsi = chest
+  object) and `FUN_140533B50` `0x140533C0D` (battle, rdi = chest object) -- NOT in `base_loot_item_roll`, because a
+  normal chest pays HL instead of an item when that draw is > 80 and then never reaches the roll. Class = `[[obj+0x240]
+  +0x2e04]` or `[obj+0x258]` when the pointer is null; the flag is set as the game's script commands do (bit `f & 7` of
+  byte `f >> 3` of `0x144FCCB0E`). Proof: `tools/proof_chestquests.py` (Unicorn, game's own handler code).
 - **Recruit wishes** (Overlord's design, Cryswar, The Unlicense): `.d5wr` hooks `0x14044A730` (a listed bill is
   hidden when army + reserve ≥ 128 — `roster_create_unit`'s own guard — or, unless `duplicates`, when a unit of that
   class is in the army; otherwise the game's predicate runs) and `0x140221793` (a listed bill calls

@@ -338,7 +338,12 @@ for the same character and with its source bank.
 
 ## 9. Remaining unknowns
 
-* Node +4/+6; mesh points 5–9 semantics beyond "second vertex set".
+* Node +4/+6.
+
+Mesh points 5–9 are **UV offsets in texels** added to the cell's TL, TR, BR, BL corners and centre; point 4 is the
+centre vertex of the four triangles (`sprite_queue_draw_command` 0x14030f7b0). Cell byte +5 (high byte of `unk2`) is
+the blend mode: 1/0 normal, 2 and 3 additive, 4 multiply (`anm_render_node_hierarchy` 0x1402f7c60,
+`render_state_blend_key` 0x1403d6680). `render_items(..., game_blend=True)` draws both (not multiply).
 * Semantics of params on control nodes.
 * Cell byte +4 (per-draw attribute) meaning.
 * Which of char.dat 0xD0/0xD4/0xDC/0xDE is used in which context; `Anime_TableDataBase` linkage.

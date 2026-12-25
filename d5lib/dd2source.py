@@ -441,19 +441,34 @@ def normalize_control_flags(anmf) -> int:
     return changed
 
 
-def drop_unresolved_attachments(anmf) -> int:
+MOUNT_NODE_IDS = frozenset([10, 17] + list(range(11, 17)) + list(range(110, 118)))
+
+
+def drop_unresolved_attachments(anmf, keep_mounts=True) -> int:
     """Clear attach flags whose target animation is not in the bank.
 
     DD2 monsters attach 6001/6007 on node id 99, which their banks do not hold.  These keys have
     never fired in the installed packs, so clearing them keeps that behaviour: D5 spawning an
     actor for a missing motion falls back to the bank's first motion, and spawn edges have
     frozen the Recruiter wheel before.  Returns the number of keys changed.
-    """
+
+    MOUNTAUDIT1: a key on a weapon mount node (ids 10-17, 110-117: sword .. staff, slot A and B) is not an
+    attachment.  Its 0x100 byte shows the weapon the unit holds and its parameter names the weapon MODEL's motion
+    (1, 11, 21, 31, 111, 211 ...), which is a motion of the model's file, not of this bank.  Disgaea 5's own humanoid
+    block has 53 such keys (201, 211, 111 ...), D4's packs keep theirs, and this clear hid the sword, bow and axe in 83
+    shared motions of every DD2 humanoid pack (10001, 10011, 11011 ... 14087).  ``keep_mounts=False`` is the old
+    behaviour (importer option ``dd2_source_mounts`` off)."""
     changed = 0
     for block in anmf.blocks:
         held = {a.id for a in block.animations}
-        for key in block.keys:
-            if key.flags >> 8 == 1 and not key.cell and (key.param >= len(block.params) or block.params[key.param] not in held):
+        protected = set()
+        if keep_mounts:
+            for node in block.nodes:
+                if node.id in MOUNT_NODE_IDS and node.first_key >= 0:
+                    protected.update(range(node.first_key, node.first_key + node.num_keys))
+        for index, key in enumerate(block.keys):
+            if index not in protected and key.flags >> 8 == 1 and not key.cell and (
+                    key.param >= len(block.params) or block.params[key.param] not in held):
                 key.flags &= 0xFF
                 changed += 1
     return changed

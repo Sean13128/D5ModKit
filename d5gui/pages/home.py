@@ -1328,6 +1328,20 @@ class HomePage(QWidget):
             names = "\n".join(f"  • {m.name}" for m in mods[:15]) + (f"\n  … and {len(mods) - 15} more"
                                                                     if len(mods) > 15 else "")
             ask = f"Permanently delete these {len(mods)} mods and all their files?\n\n{names}"
+        # OUTFITSRCDEL2: list the other mods' outfits whose copied evilities/skills/voice only the deleted mod(s)
+        # define, and ask before deleting (multi-delete is checked as one set: an outfit and its definer are safe)
+        findings = []
+        lookup = getattr(self.ws.mods, "outfit_deletion_findings", None)
+        if lookup:
+            try:
+                findings = lookup([m.id for m in mods])
+            except Exception as e:
+                self.ws.log(f"(outfits not checked before deleting: {e})")
+        if findings:
+            from d5lib import outfits
+            ask += ("\n\nWarning: these outfits in other mods would be left with missing values "
+                    "(ids that only the mod(s) being deleted define):\n" + outfits.describe_findings(findings)
+                    + "\n\nDelete anyway?")
         if QMessageBox.question(self, "Delete mod" if len(mods) == 1 else "Delete mods", ask) \
                 != QMessageBox.StandardButton.Yes:
             return
@@ -1346,11 +1360,21 @@ class HomePage(QWidget):
         gone = {int(c) for c in held["classes"]} | {int(c) for c in held["outfits"]}
         held["guard"] = {k: v - gone for k, v in held["guard"].items() if v - gone}   # mods deleted together guard nothing
         packs = modinfo.Packs(self.ws.mods.mods_dir)
-        for mod in mods:
-            if self.ws.active_mod and self.ws.active_mod.id == mod.id:
-                self.ws.set_active_mod(None)
-            self.ws.mods.delete(mod.id)
-            packs.remove_member(mod.id)
+        if len(mods) > 1 and hasattr(self.ws.mods, "delete_many"):
+            self.ws.mods.delete_many([m.id for m in mods], force=True)     # checked as one set above
+            for mod in mods:
+                if self.ws.active_mod and self.ws.active_mod.id == mod.id:
+                    self.ws.set_active_mod(None)
+                packs.remove_member(mod.id)
+        else:
+            for mod in mods:
+                if self.ws.active_mod and self.ws.active_mod.id == mod.id:
+                    self.ws.set_active_mod(None)
+                if findings:
+                    self.ws.mods.delete(mod.id, force=True)
+                else:
+                    self.ws.mods.delete(mod.id)
+                packs.remove_member(mod.id)
         if len(mods) > 1:
             self.ws.log(f"Deleted {len(mods)} mods: " + ", ".join(m.name for m in mods))
         self.ws.mods_changed.emit()

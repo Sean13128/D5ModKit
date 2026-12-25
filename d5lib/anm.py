@@ -896,6 +896,7 @@ class DrawItem:
     tex_global: int
     pal_local: int
     block: int = 0
+    ext: Optional[tuple] = None   # mesh nodes: (centre xy, 5x2 UV offsets in texels for TL,TR,BR,BL,centre)
 
 
 def _resolve_anim(anm: AnmFile, anim_index) -> Tuple[int, int]:
@@ -1109,6 +1110,22 @@ def _apply(m, pts):
     return (m @ p.T)[:2].T
 
 
+def _mesh_extra(b: AnmBlock, key: Key, nxt: Optional[Key], f: float) -> np.ndarray:
+    """points 4..9 of a mesh node's 10-point group (centre vertex, then the UV offsets added to the cell's
+    TL,TR,BR,BL corners and centre: sprite_queue_draw_command 0x14030f7b0), interpolated"""
+    a = _pivot_pts(b, _get(b.transforms, key.xform, _IDENT).pivot, 10)[4:]
+    if nxt is not None:
+        z = _pivot_pts(b, _get(b.transforms, nxt.xform, _IDENT).pivot, 10)[4:]
+        a = a + (z - a) * f
+    return a
+
+
+def blend_mode(cell: Cell) -> int:
+    """the game's blend mode of a cell (high byte of unk2): 1 normal, 2 / 3 additive, 4 multiply"""
+    m = cell.unk2 >> 8
+    return m if m in (2, 3, 4) else 1
+
+
 NESTED = 0x100                 # key flags: draw animation params[key.param] here (the node's transform applies)
 
 
@@ -1195,13 +1212,16 @@ def evaluate(anm: AnmFile, anim_index, time: float, nested: bool = False, _depth
                 m = parent_m @ _mat(*vals)
                 if k.cell and k.cell < len(b.cells):
                     c = b.cells[k.cell]
+                    ext = None
                     if n.mesh:          # 4 explicit vertices (TL,TR,BR,BL) relative to the node
                         quad = _apply(m, pts)
+                        ten = _mesh_extra(b, k, nx, f)
+                        ext = (_apply(m, ten[:1])[0], ten[1:])
                     else:               # rectangle placed so that the pivot lands on (x,y)
                         px, py = pts[0]
                         quad = _apply(m, np.array([[0, 0], [c.w, 0], [c.w, c.h], [0, c.h]], float)
                                       - [px, py])
-                    items.append(DrawItem(ni, depth, k, c, quad, col, b.tex_base + c.tex, c.pal, bi))
+                    items.append(DrawItem(ni, depth, k, c, quad, col, b.tex_base + c.tex, c.pal, bi, ext))
                 elif nest and is_nested(k):
                     sub_id = b.params[k.param] if 0 <= k.param < len(b.params) else None
                     if sub_id is not None and sub_id != a.id and has_animation(anm, sub_id):
@@ -1333,8 +1353,10 @@ def item_bounds(items: List[DrawItem]):
 
 def render_items(anm: AnmFile, items: List[DrawItem], palette_index: int = 0, scale: float = 1.0,
                  bounds=None, background=(0, 0, 0, 0), show_origin: bool = False,
-                 apply_color: bool = True):
-    """Compose draw items (normal alpha blending). Returns (PIL image, (origin_x, origin_y))."""
+                 apply_color: bool = True, game_blend: bool = False):
+    """Compose draw items (normal alpha blending). Returns (PIL image, (origin_x, origin_y)).
+    game_blend: also honour what only the game draws: a mesh node's UV offsets and centre vertex (four
+    triangles around the centre) and a cell's additive blend mode."""
     from PIL import Image, ImageDraw
     cache = {}
     x0, y0, x1, y1 = bounds if bounds is not None else item_bounds(items)
@@ -1349,6 +1371,10 @@ def render_items(anm: AnmFile, items: List[DrawItem], palette_index: int = 0, sc
         if src is None:
             continue
         col = it.color
+        if game_blend and (blend_mode(c) in (2, 3) or
+                           (it.ext is not None and (np.any(it.ext[1]) or col[:4] != col[16:20]))):
+            _draw_mesh(canvas, anm, it, palette_index, (x0, y0), scale, cache, apply_color)
+            continue
         if apply_color and (col[:4] != (128, 128, 128, 255)):
             arr = np.asarray(src, np.float32).copy()
             arr[..., :3] *= np.array(col[:3], np.float32) / 128.0
@@ -1373,6 +1399,63 @@ def render_items(anm: AnmFile, items: List[DrawItem], palette_index: int = 0, sc
         d.line((ox - 6, oy, ox + 6, oy), fill=(255, 0, 0, 255))
         d.line((ox, oy - 6, ox, oy + 6), fill=(255, 0, 0, 255))
     return canvas, origin
+
+
+def _draw_mesh(canvas, anm: AnmFile, it: DrawItem, variant: int, origin, scale: float, cache: dict,
+               apply_color: bool) -> None:
+    """one quad as the game draws it: four triangles around the centre vertex, texture coordinates from the
+    cell corners plus the node's UV offsets, then normal or additive blending.  One colour per quad (TL's)."""
+    from PIL import Image, ImageDraw
+    c = it.cell
+    key = ("sheet", it.tex_global, it.pal_local, variant, it.block)
+    if key not in cache:
+        whole = Cell(c.tex, c.pal, 0, 0, 0, 0, anm.textures[it.tex_global].width,
+                     anm.textures[it.tex_global].height, 0)
+        cache[key] = _cell_image(anm, DrawItem(it.node, 0, it.key, whole, it.quad, it.color, it.tex_global,
+                                               it.pal_local, it.block), variant, {})
+    sheet = cache[key]
+    corners = np.array([[0, 0], [c.w, 0], [c.w, c.h], [0, c.h]], float)
+    if it.ext is not None:
+        uv = corners + it.ext[1][:4] + [c.x, c.y]
+        uvc = np.array([c.w / 2.0, c.h / 2.0]) + it.ext[1][4] + [c.x, c.y]
+        centre = it.ext[0]
+    else:
+        uv, uvc, centre = corners + [c.x, c.y], np.array([c.x + c.w / 2.0, c.y + c.h / 2.0]), it.quad.mean(axis=0)
+    dst = (it.quad - origin) * scale
+    dc = (np.asarray(centre) - origin) * scale
+    pts = np.vstack([dst, dc[None]])
+    bx0, by0 = np.floor(pts.min(axis=0)).astype(int)
+    bx1, by1 = np.ceil(pts.max(axis=0)).astype(int)
+    bx0, by0 = max(0, bx0), max(0, by0)
+    bx1, by1 = min(canvas.width, bx1), min(canvas.height, by1)
+    if bx1 <= bx0 or by1 <= by0:
+        return
+    size = (int(bx1 - bx0), int(by1 - by0))
+    layer = Image.new("RGBA", size, (0, 0, 0, 0))
+    for i in range(4):
+        j = (i + 1) % 4
+        tri = np.array([dst[i], dst[j], dc]) - [bx0, by0]
+        M = np.c_[tri, np.ones(3)]
+        if abs(np.linalg.det(M)) < 1e-6:
+            continue
+        coef = np.linalg.solve(M, np.array([uv[i], uv[j], uvc]))     # output pixel -> texel
+        part = sheet.transform(size, Image.AFFINE, (coef[0, 0], coef[1, 0], coef[2, 0],
+                                                    coef[0, 1], coef[1, 1], coef[2, 1]), resample=Image.BILINEAR)
+        mask = Image.new("L", size, 0)
+        ImageDraw.Draw(mask).polygon([tuple(p) for p in tri], fill=255, outline=255)
+        layer.paste(part, (0, 0), mask)
+    src = np.asarray(layer, np.float32).copy()
+    if apply_color:
+        src[..., :3] *= np.array(it.color[:3], np.float32) / 128.0
+        src[..., 3] *= it.color[3] / 255.0
+    src = np.clip(src, 0, 255)
+    if blend_mode(c) in (2, 3):
+        box = (int(bx0), int(by0), int(bx1), int(by1))
+        under = np.asarray(canvas.crop(box), np.float32).copy()
+        under[..., :3] = np.clip(under[..., :3] + src[..., :3] * src[..., 3:4] / 255.0, 0, 255)
+        canvas.paste(Image.fromarray((under + 0.5).astype(np.uint8), "RGBA"), box[:2])
+    else:
+        canvas.alpha_composite(Image.fromarray((src + 0.5).astype(np.uint8), "RGBA"), (int(bx0), int(by0)))
 
 
 def render_frame(anm: AnmFile, anim_index, frame_index: int = 0, palette_index: int = 0,

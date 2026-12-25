@@ -205,12 +205,33 @@ def source_for(uid, roots):
     return None
 
 
-def repair_sprite(before, unit):
+def _per_switch(d):
+    """TECDRPG5: a facing's shift given per source switch ({tick: (dx, dy)}, hold semantics) -> that dict with int keys;
+    a plain (dx, dy) or None -> {} (one shift for the whole loop, as before)"""
+    if isinstance(d, dict):
+        return {int(k): tuple(v[:2]) for k, v in d.items()}
+    return {}
+
+
+def _held_shift(per, t):
+    """the per-switch shift in force at tick t (the last entry at or before t; none = no shift)"""
+    ks = [k for k in per if k <= t]
+    return per[max(ks)] if ks else (0, 0)
+
+
+def repair_sprite(before, unit, shift=None):
     """Return (repaired AnmFile, per-facing audit); never mutate the input.
 
     Source facings supply integer duration_ticks60 and ordered switches with
     ticks60, sprite_name and png. Unsupported geometry/track topology fails
     before a caller writes a mod. Source images must be local PNG files.
+
+    shift (TECDRPG3): {view: (dx, dy)} moves the planted foot of that facing by whole
+    pixels (bank coordinates) from the donor idle's foot, e.g. onto the source's own
+    ground point measured per look (drpgmap.IDLE_SOURCES offsets).  TECDRPG5: a facing's
+    shift may be {tick: (dx, dy)} instead: each source switch is planted by the entry in
+    force at its tick (the source places a wait drawing by its rig, not by its lowest
+    rows; where the drawing changes shape at the feet one foot point is 1-11 px off).
     """
     if len(before.blocks) != 1:
         raise ValueError("A costume body must contain exactly one animation block")
@@ -346,6 +367,17 @@ def repair_sprite(before, unit):
         b.keys.extend([start, end])
         # Plant the feet while shifting equipment under the same enclosing pose group.
         target = world_foot(before, aid, oldkeys[0].time)
+        d = (shift or {}).get(view)
+        per = _per_switch(d)
+        d0 = per.get(0, (0, 0)) if per else d
+        if d0 and (d0[0] or d0[1]):
+            target = (target[0] + int(d0[0]), target[1] + int(d0[1]))
+        base_target = world_foot(before, aid, oldkeys[0].time)
+        targets = {}
+        for s in switches:
+            dd = _held_shift(per, s["ticks60"]) if per else d0
+            targets[s["ticks60"]] = (base_target[0] + int((dd or (0, 0))[0]), base_target[1] + int((dd or (0, 0))[1])) \
+                if per else target
         group = b.nodes[parent]
         groupold = copy.deepcopy(b.node_keys(group))
         new = []
@@ -353,7 +385,7 @@ def repair_sprite(before, unit):
         for s in switches:
             t = s["ticks60"]
             root = world_foot(after, aid, t)
-            dx, dy = target[0] - root[0], target[1] - root[1]
+            dx, dy = targets[t][0] - root[0], targets[t][1] - root[1]
             _require(
                 abs(dx - round(dx)) < 1e-6 and abs(dy - round(dy)) < 1e-6,
                 (
@@ -391,8 +423,9 @@ def repair_sprite(before, unit):
         # No drift between transitions: controls/pictures/groups all share source clock.
         for t in range(duration):
             actual = world_foot(after, aid, t)
+            want = targets[max(x for x in targets if x <= t)] if any(x <= t for x in targets) else target
             _require(
-                np.allclose(actual, target, atol=1e-6, rtol=0),
+                np.allclose(actual, want, atol=1e-6, rtol=0),
                 (
                     number,
                     aid,
@@ -418,6 +451,8 @@ def repair_sprite(before, unit):
                 "synthesized_frames": synth,
                 "match_scores": {n: pose[n]["score"] for n in srcnames},
                 "fixed_foot_root": target,
+                "shift": ({str(k): list(v) for k, v in sorted(per.items())} if per
+                          else list((shift or {}).get(view) or (0, 0))),
             }
         )
     # Original textures/palettes/keys/transforms are immutable, including combat geometry.

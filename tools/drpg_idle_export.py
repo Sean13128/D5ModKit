@@ -43,6 +43,8 @@ def main(argv=None):
     ap.add_argument("--output", required=True, type=Path, help="a new folder")
     ap.add_argument("--from-mods", type=Path)
     ap.add_argument("--uids")
+    ap.add_argument("--layers", action="store_true",
+                    help="TECDRPG6: draw every sprite layer of the wait clip (long hair, a cape) with the body, not the body only")
     args = ap.parse_args(argv)
     if args.output.exists():
         ap.error("output exists; use a new folder")
@@ -59,7 +61,7 @@ def main(argv=None):
         staging.mkdir()
         for uid in sorted(units):
             try:
-                unit, audit = rpgclips.export_unit(uid, args.rpg_root, staging)
+                unit, audit = rpgclips.export_unit(uid, args.rpg_root, staging, layers=args.layers)
                 body[str(uid)], evidence[str(uid)] = unit, audit
             except Exception as exc:                      # noqa: BLE001
                 skipped[str(uid)] = f"{type(exc).__name__}: {exc}"

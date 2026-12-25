@@ -51,6 +51,7 @@ def main(argv=None):
                    and "class Importer" in p.read_text(encoding="utf-8", errors="replace"))
     ap.add_argument("game", choices=games)
     ap.add_argument("--only", help="comma-separated entry ids or mod folder names")
+    ap.add_argument("--strict-only", action="store_true", help="fail (instead of warning) when --only names an id the roster does not have")
     ap.add_argument("--out", type=Path, default=None,
                     help="output folder (default: ~/D5ModKit-import for dd2, the shared scratch folder otherwise)")
     ap.add_argument("--compare-installed", action="store_true",
@@ -94,6 +95,11 @@ def main(argv=None):
                     help="DRPG with --drpg-source-text --drpg-text-fit (DRPGWIKIEN1): English class titles and descriptions from the "
                          "community Disgaea RPG Wiki (labelled community, page cited); the description texts are read from the local "
                          "file named by D5_DRPG_WIKI_TEXT (game text, never in git). Default off (provisional English)")
+    ap.add_argument("--drpg-desc-source", choices=("introduction", "fill", "profile"), default="introduction",
+                    help="DRPG with --drpg-source-text (DRPGDESC1): which source text fills the description slot. introduction (default) = "
+                         "masters/characterintroduction cards by img_id only (DRPGTEXT1; 24 packs get the gap line); fill = that, and "
+                         "masters/character.description (the profile-screen text) where there is no card; profile = character.description "
+                         "first, the card where it is empty")
     ap.add_argument("--drpg-name-tag", default="DRPG", metavar="TAG",
                     help="DRPG with --drpg-source-text: every name slot reads '<name> (TAG)' for playtesting (Sean 2026-11-24); "
                          "pass '' to drop the tag for production. Default DRPG")
@@ -111,6 +117,10 @@ def main(argv=None):
                     help="DRPG (DRPGHUM1): humanoid looks play the source clips' own drawings at the source's own ticks for the walk, "
                          "cast and weapon attacks (d5lib/data/humanoid_timeline_src/<look>.json), the jump stretched to the clip's "
                          "length, instead of D5's step timing with the nearest drawing per cell. Default off")
+    ap.add_argument("--drpg-source-grips", action="store_true",
+                    help="DRPG (DRPGGRIP1, needs --drpg-humanoid-timeline): the weapon of the weapon attacks (2011-2067) is mounted "
+                         "where the source holds it (the prefab's weapon_front / weapon_back holder, "
+                         "d5lib/data/humanoid_grips_src/<look>.json) instead of the template's D5 hand. Default off")
     ap.add_argument("--drpg-monster-timeline", action="store_true",
                     help="DRPG (DRPGMONTL1): monster-route looks play the source clips' own drawings at the source's own ticks for "
                          "walk, attack, cast (magic_start + magic_end) and hurt (d5lib/data/monster_timeline_src/<look>.json), not "
@@ -173,6 +183,10 @@ def main(argv=None):
                     help="DD2 unique humanoids (DD2TRACKS1): old path = prepared poses on the D5 template's motion "
                          "set; default merges the shared humanoid block anm00001 with the body's own tracks and "
                          "declares the new bank shape in mod.json")
+    ap.add_argument("--no-dd2-source-mounts", dest="dd2_source_mounts", action="store_false",
+                    help="DD2 humanoids (MOUNTAUDIT1): old path = the 'attach key whose target motion is not in the bank' "
+                         "clear also clears the show key of a weapon mount node (ids 10-17, 110-117), so the sword, "
+                         "bow and axe of 83 shared motions are hidden; default keeps the source's mount show keys")
     ap.add_argument("--d1c-rig", choices=("auto", "on", "off"), default="auto",
                     help="D1C humanoids (D1CRIG1): auto (default) = a block-1 humanoid is built from its own sheets "
                          "driven by D5's resident humanoid motions (d5lib/d1crig.py) when the body fills D5's sheet "
@@ -232,7 +246,7 @@ def main(argv=None):
         summary = importcore.run(args.game, out_dir=out, only=args.only,
                                  compare=args.compare_installed, jobs=args.jobs,
                                  source_root=source, game_path=game_path,
-                                 state_root=state, keep_builds=args.keep_builds,
+                                 state_root=state, keep_builds=args.keep_builds, strict_only=args.strict_only,
                                  options=dict(installed_reference=(args.installed_reference
                                                                    or args.compare_installed
                                                                    or args.game not in ("dd2", "d1c", "d4", "drpg")),
@@ -256,6 +270,7 @@ def main(argv=None):
                                               dd2_cutin_fit=args.dd2_cutin_fit,
                                               dd2_monster_tracks=args.dd2_monster_tracks,
                                               dd2_humanoid_tracks=args.dd2_humanoid_tracks,
+                                              dd2_source_mounts=args.dd2_source_mounts,
                                               no_icon_pin=args.no_icon_pin,
                                               dd2_reviewed_abilities=args.with_reviewed_abilities,
                                               d1_voice_source=_d1c_voice_source(args),
@@ -264,12 +279,14 @@ def main(argv=None):
                                               drpg_text="source" if args.drpg_source_text else None,
                                               drpg_text_fit="width" if (args.drpg_source_text and args.drpg_text_fit) else None,
                                               drpg_wiki_en="on" if (args.drpg_source_text and args.drpg_text_fit and args.drpg_wiki_en) else None,
+                                              drpg_desc_source=args.drpg_desc_source if (args.drpg_source_text and args.drpg_desc_source != "introduction") else None,
                                               drpg_name_tag=args.drpg_name_tag if args.drpg_source_text else None,
                                               drpg_idle_sources=str(args.drpg_idle_sources) if args.drpg_idle_sources else None,
                                               drpg_idle=bool(args.drpg_idle_sources),
                                               drpg_idle_shape="allow" if args.drpg_idle_allow_shape_change else None,
                                               drpg_monster_roles=bool(args.drpg_monster_roles),
                                               drpg_humanoid_timeline=bool(args.drpg_humanoid_timeline),
+                                              drpg_source_grips=bool(args.drpg_source_grips),
                                               drpg_monster_timeline=bool(args.drpg_monster_timeline),
                                               **(dict(drpg_stats="source",
                                                       drpg_master_cache=str(args.drpg_source_stats))

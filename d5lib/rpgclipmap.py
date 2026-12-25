@@ -29,38 +29,60 @@ def _bundle_sprites(path):
     return env, files
 
 
+def _atlas_objects(path):
+    """(env, files, height, sprites): the bundle's sprite objects keyed by CAB and path_id, and its texture height."""
+    env, files = _bundle_sprites(path)
+    by_cab = {}
+    for obj in env.objects:
+        if obj.type.name != "Sprite":
+            continue
+        data = obj.parse_as_dict()
+        cab = next((c for c, sf in files.items() if obj.assets_file is sf), None)
+        if cab is None and len(files) == 1:
+            cab = next(iter(files))
+        if cab in files:
+            by_cab.setdefault(cab, {})[str(obj.path_id)] = (data["m_Name"], obj)
+    height = None
+    for obj in env.objects:
+        if obj.type.name == "Texture2D":
+            height = int(obj.parse_as_dict()["m_Height"])
+            break
+    return env, files, height, by_cab
+
+
 def load_unit(uid, root):
-    """{'clips': {name: {'stop': s, 'loop': bool, 'timelines': [[(time, (role, sprite name))...]...], 'main': i}},
-        'sprites': {(role, name): RGBA ndarray}, 'rects': {(role, name): (x, y, w, h) in the atlas, y from the bottom}} for look ``uid``; ``root`` = the client's ``assetbundle`` folder."""
-    import UnityPy
+    """{'clips': {name: {'stop': s, 'loop': bool, 'timelines': [[(time, key)...]...], 'main': i}},
+        'sprites': {key: RGBA ndarray}, 'rects': {key: (x, y, w, h) in the atlas, y from the bottom},
+        'sprite_info': {key: {'role', 'name', 'bundle', 'path_id', 'sheet_height', 'own'}},
+        'own_keys': {(role, name): key}} for look ``uid``; ``root`` = the client's ``assetbundle`` folder.
+
+    A sprite key is ``(role, name, bundle, path_id)``: a dependency atlas's sprite that happens to share a name with one
+    of the unit's own sprites is a different sprite, with its own rectangle and sheet height (RPGTIES1).  ``bundle`` is
+    the atlas bundle path inside ``root`` (for example ``atlas/chara/battle/back/back20009``)."""
     root = Path(root)
     prefab, pfiles = _bundle_sprites(root / f"prefabs/characters/{int(uid)}")
-    atlas, by_cab = {}, {}
-    for role in ATLAS_ROLES:
-        folder = {"front": "front", "back": "back", "wait_front": "wait_front", "wait_back": "wait_back"}[role]
-        stem = "back" if role.endswith("back") else "front"
-        p = root / f"atlas/chara/battle/{folder}/{stem}{int(uid)}"
-        if not p.is_file():
-            continue
-        env, files = _bundle_sprites(p)
-        atlas[role] = env
+    by_cab, bundle_meta = {}, {}
+    loaded = set()
+
+    def add_atlas(rel, role, own):
+        env, files, height, sp = _atlas_objects(root / rel)
+        for cab, sprites in sp.items():
+            by_cab[cab] = (rel, role, own, sprites)
         for cab in files:
-            by_cab[cab] = (role, {})
-        for obj in env.objects:
-            if obj.type.name != "Sprite":
-                continue
-            data = obj.parse_as_dict()
-            cab = next((c for c, sf in files.items() if obj.assets_file is sf), None)
-            if cab is None and len(files) == 1:
-                cab = next(iter(files))
-            if cab in by_cab:
-                by_cab[cab][1][str(obj.path_id)] = (data["m_Name"], obj)
+            by_cab.setdefault(cab, (rel, role, own, {}))
+        bundle_meta[rel] = dict(role=role, own=own, height=height)
+        loaded.add(rel)
+
+    for role in ATLAS_ROLES:
+        stem = "back" if role.endswith("back") else "front"
+        rel = f"atlas/chara/battle/{role}/{stem}{int(uid)}"
+        if (root / rel).is_file():
+            add_atlas(rel, role, True)
     # a look can draw from another look's atlas (the prefab's AssetBundle lists its dependencies): load those as well
     deps = []
     for obj in prefab.objects:
         if obj.type.name == "AssetBundle":
             deps = obj.parse_as_dict().get("m_Dependencies", [])
-    loaded = {f"atlas/chara/battle/{r}/{'back' if r.endswith('back') else 'front'}{int(uid)}" for r in ATLAS_ROLES}
     for dep in deps:
         parts = dep.split("/")
         if dep in loaded or len(parts) < 5 or parts[:3] != ["atlas", "chara", "battle"] or parts[3] not in ATLAS_ROLES:
@@ -68,26 +90,22 @@ def load_unit(uid, root):
         p = (root / dep).resolve()
         if not p.is_file() or not p.is_relative_to(root.resolve()):
             continue
-        env, files = _bundle_sprites(p)
-        atlas[parts[3] + ":" + parts[4]] = env
-        for cab in files:
-            by_cab[cab] = (parts[3], {})
-        for obj in env.objects:
-            if obj.type.name != "Sprite":
-                continue
-            data = obj.parse_as_dict()
-            cab = next((c for c, sf in files.items() if obj.assets_file is sf), None)
-            if cab is None and len(files) == 1:
-                cab = next(iter(files))
-            if cab in by_cab:
-                by_cab[cab][1][str(obj.path_id)] = (data["m_Name"], obj)
+        add_atlas(dep, parts[3], False)
     owner = next(iter(pfiles))
     externals = [x.path.rsplit("/", 1)[-1] for x in pfiles[owner].externals]
-    sprites, clips, rects = {}, {}, {}
-    for _cab, (_role, _sp) in by_cab.items():
-        for _pid, (_name, _obj) in _sp.items():
-            r = _obj.parse_as_dict()["m_Rect"]
-            rects[(_role, _name)] = (round(r["x"]), round(r["y"]), round(r["width"]), round(r["height"]))
+    sprites, clips, rects, sprite_info, own_keys, objs = {}, {}, {}, {}, {}, {}
+    for _cab, (rel, role, own, sp) in by_cab.items():
+        meta = bundle_meta[rel]
+        for pid, (name, obj) in sp.items():
+            r = obj.parse_as_dict()["m_Rect"]
+            key = (role, name, rel, int(pid))
+            rects[key] = (round(r["x"]), round(r["y"]), round(r["width"]), round(r["height"]))
+            sprite_info[key] = dict(role=role, name=name, bundle=rel, path_id=int(pid),
+                                    sheet_height=meta["height"], own=own)
+            objs[key] = obj
+            if own:
+                own_keys.setdefault((role, name), key)
+    extra_sprites = {}
     for obj in prefab.objects:
         if obj.type.name != "AnimationClip":
             continue
@@ -104,13 +122,17 @@ def load_unit(uid, root):
                 fid = sw["file_id"]
                 cab = owner if fid == 0 else externals[fid - 1] if 1 <= fid <= len(externals) else None
                 hit = by_cab.get(cab)
-                ent = hit[1].get(sw["path_id"]) if hit else None
+                ent = hit[3].get(str(sw["path_id"])) if hit else None
                 if ent is None:
                     seq.append((sw["time"], None))
                     continue
-                key = (hit[0], ent[0])
+                key = (hit[1], ent[0], hit[0], int(sw["path_id"]))
                 if key not in sprites:
                     sprites[key] = np.asarray(ent[1].parse_as_object().image.convert("RGBA"))
+                if not hit[2]:
+                    twin = own_keys.get((hit[1], ent[0]))
+                    if twin is not None and twin not in sprites and twin not in extra_sprites:
+                        extra_sprites[twin] = np.asarray(objs[twin].parse_as_object().image.convert("RGBA"))
                 seq.append((sw["time"], key))
             lines.append(seq)
         clips[clip["m_Name"]] = dict(stop=mus["m_StopTime"] - mus["m_StartTime"], loop=bool(mus["m_LoopTime"]),
@@ -119,7 +141,8 @@ def load_unit(uid, root):
         areas = [(np.mean([sprites[k].shape[0] * sprites[k].shape[1] for _, k in tl if k]) if any(k for _, k in tl) else 0, len(tl), i)
                  for i, tl in enumerate(c["timelines"])]
         c["main"] = max(areas)[2] if areas else None
-    return dict(clips=clips, sprites=sprites, rects=rects)
+    return dict(clips=clips, sprites=sprites, rects=rects, sprite_info=sprite_info, own_keys=own_keys,
+                extra_sprites=extra_sprites)
 
 
 def clip_names(unit, name):

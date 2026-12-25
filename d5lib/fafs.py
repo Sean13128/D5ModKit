@@ -18,6 +18,7 @@ holds the lines of voice set NNNNNN (d5lib.voices).
 
 Mods add packs by appending them after the vanilla end with a new index + name table behind them (the vanilla bytes
 stay as they are; restoring = the vanilla header back + truncate)."""
+import hashlib
 import struct
 
 from . import sound
@@ -142,14 +143,16 @@ def append_patch(path, vanilla_header, vanilla_size, members, log=None):
                 e = Entry(name, 0, 0, stamp)
                 entries.append(e)
                 by_name[name] = e
-            key = hash(data), len(data)
-            if key in stored and stored[key][1] == data:
-                e.offset, e.size = stored[key][0], len(data)
+            # the same data is stored once.  Known by its sha256, not by keeping every pack written so far in memory
+            # to compare with (INSTALLMEM1: `members` may hand out one pack at a time, see modsys._install_one)
+            key = hashlib.sha256(data).digest(), len(data)
+            if key in stored:
+                e.offset, e.size = stored[key], len(data)
                 continue
             f.seek(end)
             f.write(data)
             e.offset, e.size = end, len(data)
-            stored[key] = (end, data)
+            stored[key] = end
             end += len(data)
         entries.sort(key=lambda e: name_hash(e.name))
         names = bytearray()

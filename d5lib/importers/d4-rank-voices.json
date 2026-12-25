@@ -1,0 +1,4 @@
+{
+ "about": "SRCVOICE-D4PRISM1: per-rank custom voices for D4 classes that pick their voice group by rank (Prism Ranger, base 1220). Rank 0 uses the class voice id (9000 + ordinal, not leased); ranks 1-5 are leased here. Read by importers/d4.py and importcore.lease_claims.",
+ "classes": {"1220": {"mod": "D4_Class_1220", "ranks": {"1": 9200, "2": 9201, "3": 9202, "4": 9203, "5": 9204}}}
+}

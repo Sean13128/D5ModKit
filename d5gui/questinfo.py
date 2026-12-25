@@ -41,7 +41,8 @@ def objective(svc, r):
         s = f"Defeat {char(a)}" + (f" {n} times" if n > 1 else "")
     elif t in (2, 3):
         what = (r["cond_label1_EN"] or "any item") if a == -1 else _name(svc, "item.dat", "id", a, f"item {a}")
-        s = f"Bring {n} × {what}" + (f" (item level {ov}+)" if opt == 4 and ov else "")
+        verb = "Obtain" if t == 2 else "Bring"
+        s = f"{verb} {n} × {what}" + (f" (item level {ov}+)" if opt == 4 and ov else "")
     elif t == 4:
         s = f"Clear the stage {_name(svc, 'dungeon.dat', 'map_id', a, f'map {a}')}"
     elif t == 6:

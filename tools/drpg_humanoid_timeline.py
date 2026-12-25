@@ -21,7 +21,8 @@ from pathlib import Path
 KIT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(KIT))
 
-CLIPS = ("walk", "jump", "magic_start", "magic_end", "fist_atk", "sword_atk", "spear_atk", "arrow_atk", "gun_atk", "ax_atk")
+CLIPS = ("walk", "jump", "magic_start", "magic_end", "fist_atk", "sword_atk", "spear_atk", "arrow_atk", "gun_atk", "ax_atk",
+         "wand_atk")     # wand_atk: the staff attack 2061/2067 (TECDRPG2)
 OUT_DIR = KIT / "d5lib" / "data" / "humanoid_timeline_src"
 LAYOUTS = ("drpg_slots.json", "drpg_slots_b.json")
 
@@ -66,6 +67,8 @@ def timeline(root, uid):
     unit = rpgclipmap.load_unit(int(uid), root)
     sizes = atlas_sizes(root, uid)
     layouts = _slots()
+    info = unit.get("sprite_info") or {}
+    own_keys = unit.get("own_keys") or {}
     clips = {}
     for view in ("front", "back"):
         for c in CLIPS:
@@ -78,7 +81,13 @@ def timeline(root, uid):
                 if key is None or key[0] != view:
                     slot = None
                 else:
-                    slot = slot_of(view, key[1], unit["rects"][key], sizes[view], layouts)
+                    # a sprite drawn from a dependency atlas has no slot position on this look's sheet: use the
+                    # look's own namesake when it has one (RPGTIES1)
+                    target = key
+                    meta = info.get(key)
+                    if meta is not None and not meta.get("own", True):
+                        target = own_keys.get((key[0], key[1]), key)
+                    slot = slot_of(view, key[1], unit["rects"][target], sizes[view], layouts)
                 entry = [round(float(t), 4), view, slot[0] if slot else None, slot[1] if slot else None, key[1] if key else None]
                 if prev is not None and entry[2:4] == prev[2:4]:
                     continue
@@ -107,6 +116,10 @@ def main(argv=None):
             continue
         out = a.out if (a.out and a.uid) else OUT_DIR / f"{uid}.json"
         out.parent.mkdir(parents=True, exist_ok=True)
+        if out.exists():        # TECDRPG2: a look's measured placement (drpg_humanoid_offsets.py --per-look) is kept
+            old = json.loads(out.read_text())
+            if "offsets" in old:
+                doc["offsets"] = old["offsets"]
         out.write_text(json.dumps(doc, indent=1) + "\n")
     for b in bad:
         print("FAILED", *b, file=sys.stderr)

@@ -25,7 +25,10 @@ import json
 import os
 import shutil
 import struct
+import tempfile
+import threading
 import time
+from collections.abc import Mapping, MutableMapping
 
 from . import crypt, fafs, nested, pac, sound, lzs
 from .gamefs import GameFS, FLAT_FILES, EXE_FILE, split_path, encode_like, decode_member
@@ -340,10 +343,36 @@ class ModManager:
         self.save_load_order(order)
         return m
 
-    def delete(self, mod_id):
+    def outfit_deletion_findings(self, mod_ids):
+        """OUTFITSRCDEL2: outfits in other mods whose own ids only the mods `mod_ids` define (see
+        d5lib.outfits.deletion_findings)"""
+        from . import outfits
+        return outfits.deletion_findings(self.all_mods(), set(mod_ids))
+
+    def delete(self, mod_id, force=False):
+        """Delete a mod folder and its load-order entries.  Refused with outfits.OutfitDependencyError when other
+        mods' outfits use ids only this mod defines, unless force=True (the caller asked the user first).  Use
+        delete_many when deleting several together."""
+        if not force:
+            from . import outfits
+            findings = outfits.deletion_findings(self.all_mods(), {mod_id})
+            if findings:
+                raise outfits.OutfitDependencyError(findings)
         EDITS[0] += 1
         shutil.rmtree(os.path.join(self.mods_dir, mod_id), ignore_errors=True)
         self.profiles.without_mod(mod_id)                # every profile's load order
+
+    def delete_many(self, mod_ids, force=False):
+        """Delete several mods as one set: an outfit and the mod it copied ids from deleted together is safe (the
+        set is checked once; see deletion_findings)."""
+        ids = [str(x) for x in mod_ids]
+        if not force:
+            from . import outfits
+            findings = outfits.deletion_findings(self.all_mods(), set(ids))
+            if findings:
+                raise outfits.OutfitDependencyError(findings)
+        for i in ids:
+            self.delete(i, force=True)
 
     def load_order(self):
         return list(self._snapshot()[1])
@@ -368,13 +397,157 @@ class ModManager:
 
 
 # =============================================================================== build
+# INSTALLMEM1: what a build keeps in memory.  The build used to hold every replacement file of every enabled mod as
+# bytes until the install had written the last archive (3.9 GiB of mod files plus about 1 GB of generated members on
+# the 282-mod profile measured 2026-12-19), and the install then held every encoded member of an archive beside them.
+OUTPUT_MEMORY = 128 << 20       # bytes of generated content the build keeps in memory; older content goes to a
+                                # temporary file (D5_BUILD_OUTPUT_MEMORY_MB overrides it)
+OUTPUT_SPILL_MIN = 64 << 10     # smaller generated members always stay in memory (tables, strings, patches)
+
+
+class BuildOutputs(MutableMapping):
+    """`BuildContext.outputs`: vpath key (lower case) -> (vpath, logical bytes), as the plain dict it replaces, but
+    the bytes are not held for the whole build.
+
+      * a mod's own replacement file (`set_file`) is only a path: it is read each time someone asks for it;
+      * generated content (`outputs[key] = (vpath, data)`) stays in memory while the newest of it fits OUTPUT_MEMORY;
+        the oldest large entries are moved to one temporary file (deleted with the build, also when the process is
+        stopped) and read back from there.
+
+    Reading gives the same bytes either way.  Iterating gives the keys in the order they were first put, like a
+    dict, so `key in outputs`, `outputs[key][1]`, `len(outputs)`, `.items()` and `.values()` keep working; `.items()`
+    and `.values()` read one entry at a time, so don't make a list or `sorted()` of them on a large build: go over
+    the keys and take `outputs[key]` instead.  `size(key)` and `vpath(key)` answer without reading."""
+
+    def __init__(self, memory=None):
+        self._e = {}                # key -> [vpath, kind, payload, size]: "mem" bytes / "file" path / "spool" offset
+        if memory is None:
+            try:
+                memory = int(float(os.environ.get("D5_BUILD_OUTPUT_MEMORY_MB", "")) * (1 << 20))
+            except ValueError:
+                memory = OUTPUT_MEMORY
+        self._memory = memory
+        self._held = 0              # bytes of the "mem" entries that may be moved out
+        self._order = {}            # keys of those entries, oldest put first
+        self._spool = None
+        self._spool_end = 0
+        self._spool_off = False     # the temporary file could not be written: everything stays in memory
+        self._lock = threading.RLock()
+
+    # --- the dict interface
+    def __getitem__(self, key):
+        with self._lock:
+            vpath, kind, payload, size = self._e[key]
+            if kind == "mem":
+                return vpath, payload
+            if kind == "file":
+                with open(payload, "rb") as f:
+                    return vpath, f.read()
+            self._spool.seek(payload)
+            data = self._spool.read(size)
+            if len(data) != size:
+                raise OSError(f"build output {vpath}: the temporary file is cut short")
+            return vpath, data
+
+    def __setitem__(self, key, value):
+        vpath, data = value
+        try:
+            size = len(data)
+        except TypeError:                           # whatever a handler put: kept as it is, as the dict did
+            size = 0
+        with self._lock:
+            self._forget(key)
+            ent = self._e.get(key)
+            if ent is None:
+                self._e[key] = [vpath, "mem", data, size]
+            else:                                   # a key keeps its place in the order, as in a dict
+                ent[:] = [vpath, "mem", data, size]
+            if type(data) is bytes and size >= OUTPUT_SPILL_MIN:    # only plain bytes leave memory: anything else
+                self._order[key] = None                             # (a bytearray) comes back as the same object
+                self._held += size
+                self._spill()
+
+    def __delitem__(self, key):
+        with self._lock:
+            self._forget(key)
+            del self._e[key]
+
+    def __iter__(self):
+        return iter(self._e)
+
+    def __len__(self):
+        return len(self._e)
+
+    def __contains__(self, key):
+        return key in self._e
+
+    # --- more than a dict
+    def set_file(self, key, vpath, path):
+        """the content is the file `path` (a mod's own file): read when asked for"""
+        with self._lock:
+            self._forget(key)
+            ent = self._e.get(key)
+            new = [vpath, "file", path, None]
+            if ent is None:
+                self._e[key] = new
+            else:
+                ent[:] = new
+
+    def vpath(self, key):
+        return self._e[key][0]
+
+    def size(self, key):
+        """length of the content, without reading it"""
+        ent = self._e[key]
+        if ent[3] is None:
+            ent[3] = os.path.getsize(ent[2])
+        return ent[3]
+
+    def held_bytes(self):
+        """bytes of content in memory right now"""
+        return sum(e[3] for e in self._e.values() if e[1] == "mem")
+
+    def close(self):
+        with self._lock:
+            if self._spool is not None:
+                try:
+                    self._spool.close()
+                except OSError:
+                    pass
+                self._spool = None
+
+    # --- inside
+    def _forget(self, key):
+        if key in self._order:
+            del self._order[key]
+            self._held -= self._e[key][3]
+
+    def _spill(self):
+        """move the oldest generated entries to the temporary file until the rest fits the memory allowance"""
+        while self._held > self._memory and self._order and not self._spool_off:
+            key = next(iter(self._order))
+            ent = self._e[key]
+            try:
+                if self._spool is None:
+                    self._spool = tempfile.TemporaryFile(prefix="d5build-")
+                self._spool.seek(self._spool_end)
+                self._spool.write(ent[2])
+            except OSError:                         # no room for it: as before, in memory
+                self._spool_off = True
+                return
+            del self._order[key]
+            self._held -= ent[3]
+            ent[1], ent[2] = "spool", self._spool_end
+            self._spool_end += ent[3]
+
+
 class BuildContext:
     """Collects the final logical content of every changed member."""
 
     def __init__(self, fs: GameFS, log=print):
         self.fs = fs
         self.log = log
-        self.outputs = {}  # vpath (lower-cased key) -> (vpath, logical bytes)
+        self.outputs = BuildOutputs()   # vpath (lower-cased key) -> (vpath, logical bytes), read when asked for
         self._objs = {}    # vpath key -> (vpath, parsed object, serializer or None when unchanged)
 
     def get(self, vpath):
@@ -388,6 +561,17 @@ class BuildContext:
     def put(self, vpath, data: bytes):
         self._objs.pop(vpath.lower(), None)
         self.outputs[vpath.lower()] = (vpath, data)
+
+    def put_file(self, vpath, path):
+        """like put(vpath, <the bytes of the file `path`>), without holding them: the file is read when a handler,
+        a finalizer or the installer asks for the content (a mod's own replacement files; INSTALLMEM1)"""
+        self._objs.pop(vpath.lower(), None)
+        outs = self.outputs
+        if isinstance(outs, BuildOutputs):
+            outs.set_file(vpath.lower(), vpath, path)
+        else:                                       # a caller that swapped in a plain dict
+            with open(path, "rb") as f:
+                outs[vpath.lower()] = (vpath, f.read())
 
     def parsed(self, vpath, parse):
         """The current content of `vpath` parsed once and shared by every handler (big files such as script.dat take
@@ -414,11 +598,13 @@ class BuildContext:
 
 HANDLER_MODULES = ["d5lib.dbpatch", "d5lib.textpatch", "d5lib.scriptpatch", "d5lib.skills", "d5lib.newchars", "d5lib.outfits", "d5lib.newclasses", "d5lib.masteryext", "d5lib.voices", "d5lib.overloads", "d5lib.evility",
                    "d5lib.questpatch", "d5lib.wishrecruit",   # recruit wishes (.d5wr): after the quest recruit hook
+                   "d5lib.chestquests",    # chest quest flags (.d5cq): chest-opening hooks
                    "d5lib.subclasstab",    # sub-class from the Class tab (.d5sb): reads newclasses' Class tab buffer
                    "d5lib.subclassguard",  # Assembly sub-class panel guard (.d5sv): every build, the save outlives mods
                    "d5lib.unlockpatch", "d5lib.weaponlevels", "d5lib.spellgrowth", "d5lib.enemyitems", "d5lib.musiclist", "d5lib.standins", "d5lib.customcolors", "d5lib.fxpool",
                    "d5lib.learned",        # learned-evility capacity (.d5lc): after dbpatch's final Skill.dat and .d5el
                    "d5lib.skillgate",      # outfit-owned skills (.d5sg): after .d5el, whose can_use_skill wrap it chains to
+                   "d5lib.attacklookup",   # normal attack of monsters numbered <= 2000 (.d5at): final rows and script events
                    "d5lib.runtime", "d5lib.autobattle",     # the runtime DLL (auto-battle: only where it exists)
                    "d5lib.exebytes",       # mods' own exe bytes after every kit exe patch: the mod is the one refused on an overlap
                    "d5lib.grips"]                           # grips last: its finalizer edits the final sprites
@@ -517,7 +703,10 @@ def _build(fs: GameFS, mods, log, notes=(), exe_snapshots=None):
                 log(f"warning: mod '{mod.name}': {rel} left out (a mod can't put the game's program or files next to "
                     "it: those are made by the kit itself)")
                 continue
-            ctx.put(rel, mod.read_file(rel))
+            if getattr(type(mod), "read_file", None) is Mod.read_file:
+                ctx.put_file(rel, mod.file_path(rel))       # read when asked for, not held for the whole build
+            else:                                           # a mod object with its own way of reading
+                ctx.put(rel, mod.read_file(rel))
         for order, seq, folder, fn in ordered_patch_handlers():
             pdir = os.path.join(mod.patches_dir, folder)
             if os.path.isdir(pdir) and os.listdir(pdir):
@@ -539,6 +728,12 @@ def _build(fs: GameFS, mods, log, notes=(), exe_snapshots=None):
         log("Not installed (the game build differs there, or another mod or kit feature already patches those bytes): "
             + "; ".join(f"{what} ({why})" for what, why in skipped))
     ctx._flush()
+    # INSTALLMEM1: the build is over and everything is serialised, so the parsed objects go: script.dat alone was
+    # 1.2 GB as objects (for 60 MB of bytes) on the 282-mod profile, held through the whole install.  parsed()
+    # is only called by handlers and finalizers; anyone who asks later gets the same content parsed again.
+    ctx._objs.clear()
+    if getattr(ctx, "_vanilla_script", None) is not None:
+        ctx._vanilla_script = None          # newclasses.vanilla_script(ctx) parses it again when asked (330 MB)
     return ctx
 
 
@@ -563,13 +758,45 @@ def _left_out(ctx, what, why, e, exemap):
     ctx.log(f"  warning: {what} left out: {e}")
 
 
+class _Lazy(Mapping):
+    """a read-only {name: bytes} whose values are made when asked for and not kept: `load(name, source)` for the
+    `source` stored under each name.  `.items()` and `.values()` make one value at a time."""
+
+    def __init__(self, sources, load):
+        self._sources = sources
+        self._load = load
+
+    def __getitem__(self, name):
+        return self._load(name, self._sources[name])
+
+    def __iter__(self):
+        return iter(self._sources)
+
+    def __len__(self):
+        return len(self._sources)
+
+    def __contains__(self, name):
+        return name in self._sources
+
+
+class _Later:
+    """in a patcher's list of what to write: the member `name` of raw_members, taken when its turn comes"""
+    __slots__ = ("name",)
+
+    def __init__(self, name):
+        self.name = name
+
+
 def _group_outputs(ctx: BuildContext):
-    """archive -> {member path tuple -> logical bytes}"""
+    """archive -> {member path tuple -> logical bytes}.  The bytes are read from ctx.outputs when a member is asked
+    for (INSTALLMEM1: this used to hold every archive's content at once)."""
+    outputs = ctx.outputs
+    vpath_of = outputs.vpath if isinstance(outputs, BuildOutputs) else (lambda k: outputs[k][0])
     groups = {}
-    for vpath, data in ctx.outputs.values():
-        archive, parts = split_path(vpath)
-        groups.setdefault(archive, {})[tuple(parts)] = data
-    return groups
+    for key in outputs:
+        archive, parts = split_path(vpath_of(key))
+        groups.setdefault(archive, {})[tuple(parts)] = key
+    return {archive: _Lazy(keys, lambda parts, key: outputs[key][1]) for archive, keys in groups.items()}
 
 
 def _remove_quietly(path):
@@ -1115,23 +1342,29 @@ class Installer:
             rec = self._ensure_backup(archive, "fafs")
             with open(self._bfile(archive, ".hdr"), "rb") as f:
                 header = f.read()
-            members = {"/".join(parts[:2]): data for parts, data in changes.items() if len(parts) == 2}
-            if len(members) != len(changes):
+            if any(len(parts) != 2 for parts in changes):
                 raise ValueError(f"{archive}: only whole packs (voice_xx/NNNNNN.dat) can be replaced")
+            # one pack's bytes at a time (INSTALLMEM1)
+            members = _Lazy({"/".join(parts): parts for parts in changes}, lambda name, parts: changes[parts])
             self._begin(archive, "install")
             self._swap_in(archive, path, fs, lambda p: fafs.append_patch(p, header, rec["vanilla_size"], members,
                                                                      self.log))
         else:
-            per_member = {}
-            for parts, data in changes.items():
+            per_member = {}                 # top-level member -> the changes under it (path tuples, not the bytes)
+            for parts in changes:
                 if not parts:
                     raise ValueError(f"{archive}: cannot replace a whole archive")
-                per_member.setdefault(parts[0], {})[parts[1:]] = data
-            raw_members = {}
+                per_member.setdefault(parts[0], []).append(parts)
             total_members = len(per_member)
-            for member_number, (m, ch) in enumerate(per_member.items(), 1):
-                self.log(f"  Preparing {archive}: {member_number}/{total_members} — {m}")
-                raw_members[m] = _assemble_member(fs, archive, m, ch)
+            number = {m: i for i, m in enumerate(per_member, 1)}
+
+            def assemble(m, under):
+                # INSTALLMEM1: a member is read, encoded and written, then dropped, one at a time: the installer
+                # used to prepare every member of an archive first and hold them all (ANM_HI_JP: 2,662 members)
+                self.log(f"  Preparing {archive}: {number[m]}/{total_members} — {m}")
+                return _assemble_member(fs, archive, m, {parts[1:]: changes[parts] for parts in under})
+
+            raw_members = _Lazy(per_member, assemble)
             self.log(f"  Writing {archive}: {total_members} member(s)")
             if fs.archive_kind(archive) == "psfs":
                 self._ensure_backup(archive, "psfs")
@@ -1194,8 +1427,10 @@ class Installer:
         stamp = entries[0][3] if entries else 0
         names_l = [e[0].lower() for e in entries]
         was_sorted = names_l == sorted(names_l)
-        pending = []  # (entry, data)
-        for name, data in raw_members.items():
+        # (entry, data); the data of a member from raw_members is taken when it is written (INSTALLMEM1: raw_members
+        # may make it on demand, see _install_one), so only one member is in memory at a time
+        pending = []
+        for name in raw_members:
             e = by_name.get(name.lower())
             if e is None:
                 e = [name, 0, 0, stamp]
@@ -1207,7 +1442,7 @@ class Installer:
                 else:
                     entries.append(e)
                 by_name[name.lower()] = e
-            pending.append((e, data))
+            pending.append((e, _Later(name)))
         # existing entries keep their original order; new names are inserted in sorted position for
         # sorted archives (Anime/Map/Skit) and appended otherwise (Database/Object)
         pending_ids = {id(e) for e, _ in pending}
@@ -1263,6 +1498,8 @@ class Installer:
             f.seek(rec["vanilla_size"])
             f.write(crypt.encode(b"\0" * (end - rec["vanilla_size"])))
             for e, data in pending:
+                if type(data) is _Later:
+                    data = raw_members[data.name]
                 f.seek(end)
                 f.write(crypt.encode(data))
                 e[1], e[2] = end, len(data)
@@ -1270,6 +1507,7 @@ class Installer:
                 pad = end - (e[1] + len(data))
                 if pad:
                     f.write(crypt.encode(b"\0" * pad))
+                del data
             f.truncate(end)
             table = b"".join(struct.pack("<32sIII", e[0].encode("ascii")[:32], e[1], e[2], e[3]) for e in entries)
             f.seek(0)
@@ -1291,12 +1529,12 @@ class Installer:
         # (Music & Sound: Add new track) goes into its place in the order, not at the end
         was_sorted = len(entries) > 1 and [e.name for e in entries] == sorted(e.name for e in entries)
         pending = []
-        for name, data in raw_members.items():
+        for name in raw_members:
             e = by_name.get(name.lower())
             if e is None:
                 e = sound.Entry(name, 0, 0)
                 entries.append(e)
-            pending.append((e, data))
+            pending.append((e, _Later(name)))       # taken when it is written, as in _append_patch
         if was_sorted:
             entries.sort(key=lambda e: e.name)
         # keep original order; new names are appended
@@ -1328,10 +1566,13 @@ class Installer:
                 pending.append((e, header[e.offset:e.offset + e.size]))
             end = (rec["vanilla_size"] + A - 1) // A * A
             for e, data in pending:
+                if type(data) is _Later:
+                    data = raw_members[data.name]
                 f.seek(end)
                 f.write(data)
                 e.offset, e.size = end, len(data)
                 end = (end + len(data) + A - 1) // A * A
+                del data
             f.truncate(end)
             f.seek(0)
             f.write(sound.write_toc(entries, magic))

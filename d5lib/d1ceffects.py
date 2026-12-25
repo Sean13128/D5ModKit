@@ -77,7 +77,20 @@ def _bc7_image(px: bytes, w: int, h: int):
     return im.convert("RGBA")
 
 
-def decode_texture(rec: bytes, at: int):
+def block_height(raw: bytes, hb: int, legacy: bool = False) -> int:
+    """D1CREBUILD7: the Tegra block height (in GOBs) of a BC7 effect texture. The header stores it as log2 at +52 (value 0..3: 1, 2, 4, 8 GOBs; the game
+    never uses more than 8, also for the 512 x 512 textures and the 1920 x 1080 backdrops). legacy=True is the rule of rounds 1 to 6 (a cap of 16 from the
+    height alone), which differs only where the height is 128 blocks (the 512 x 512 textures): there it scrambles the picture into four half circles."""
+    old = 1
+    while old < 16 and old * 8 < hb:
+        old *= 2
+    if legacy:
+        return old
+    stored = raw[52] if len(raw) > 52 else 255
+    return 1 << stored if stored <= 3 else min(old, 8)
+
+
+def decode_texture(rec: bytes, at: int, legacy: bool = False):
     """(PIL RGBA image, info dict, bytes used) of the texture at `at`.  D1CSPECFX1: decoded as is; a red/blue exchange
     was tried and refused (it turned Divine Anger's yellow fire cyan, the source plays yellow)."""
     from PIL import Image
@@ -92,9 +105,7 @@ def decode_texture(rec: bytes, at: int):
         w, h = struct.unpack_from("<2I", raw, 24)
         px = ykcmp.decompress(raw[128:])
         hb = (h + 3) // 4
-        bh = 1
-        while bh < 16 and bh * 8 < hb:
-            bh *= 2
+        bh = block_height(raw, hb, legacy)
         lin = deswizzle(px, (w + 3) // 4, hb, 16, bh)
         return _bc7_image(lin, w, h), dict(kind="BC7", w=w, h=h, block_height=bh), size
     w, h, n = struct.unpack_from("<hhh", rec, at + 4)
@@ -149,7 +160,7 @@ class Effect:
     header: tuple = field(default=())
 
     @staticmethod
-    def parse(rec: bytes) -> "Effect":
+    def parse(rec: bytes, legacy_texture: bool = False) -> "Effect":
         h = struct.unpack_from("<8i", rec, 0)
         nparts, ntr, nkey, moff, nmesh = h[1], h[3], h[4], h[5], h[6]
         tracks = np.frombuffer(rec, "<f4", ntr * 16, 32).reshape(ntr, 16).astype(np.float64)
@@ -181,7 +192,7 @@ class Effect:
                 w0 = struct.unpack_from("<I", rec, to)[0]
                 if w0 & 0x80000000:
                     to += w0 & 0x0FFFFFF0
-                im, info, size = decode_texture(rec, to)
+                im, info, size = decode_texture(rec, to, legacy_texture)
                 imgs.append(im)
                 infos.append(info)
                 to += size
@@ -255,26 +266,45 @@ class Effect:
 PLACE = 10.0        # D5 node places: file value x 10 = model units (0x1402fd7b0; D1C places are model units already)
 
 
-def to_d5(eff: Effect, base, colour=(1.0, 1.0, 1.0, 1.0), billboard=2, reverse=False):
+def upright_meshes(eff: Effect):
+    """D1CREBUILD4: the meshes whose parts all carry the upright-billboard flag (part flag bit 1, FUN_71000c8480 turns only those
+    parts to the camera's yaw). Returns (set of mesh indexes, number of meshes shared by flagged and unflagged parts)."""
+    used = {}
+    for p in eff.parts:
+        if p.mesh >= 0:
+            used.setdefault(p.mesh, []).append(bool(p.flags & 2))
+    return ({m for m, v in used.items() if all(v)}, sum(1 for v in used.values() if any(v) and not all(v)))
+
+
+def to_d5(eff: Effect, base, colour=(1.0, 1.0, 1.0, 1.0), billboard=2, reverse=False, per_part=False, full_facing=False, argb_up_to=0, raw_node=False):
     """D5 ObfFile (d5lib.obf) of an Effect.  `base`: a vanilla one-quad adding-light effect (1200) whose mesh head,
     vertex layout and texture entry are the templates.  `colour`: the spawn's tint (opcode 24 group colour);
     RGB above 1 is kept as the engine draws it (x2 range: D5 vertex colour 0.5 = 1.0).
     D1C y points down and D5 model y up: positions and vertex y are negated, so are turns about x and z.
     Units are equal (both 12 per panel), but a D5 node place is stored in tenths (the game multiplies it by 10), and
     the vertex colour is stored A, R, G, B (D1CFX2).  One D5 part per D1C mesh; one D5 node per D1C part.
+    per_part (D1CREBUILD4): the piece byte (billboard) is 2 only on the meshes whose parts carry the upright flag and the
+    model-level mode is 0; before, every piece of every effect was an upright billboard, which ignores a turn about x.
+    full_facing (D1CREBUILD5): with per_part, a flagged piece faces the camera fully (piece byte 1, D5's spherical mode) instead of upright
+    (2): FUN_71000c8480 builds a flagged part's matrix from the camera's tilt (+0x30), turn (+0x34) and roll (+0x38); the piece's place still
+    goes through the instance matrix, so it turns with the group.
     reverse (D1CSPECFX1): the spawn's speed was negative, so the game plays the effect from its last frame back to 0
     (FUN_7100053884 / FUN_7100056ee4); the model is baked with one key per frame at time max_frame - f and D5 plays it
-    forward at |speed|."""
+    forward at |speed|.
+    argb_up_to (D1CREBUILD8): pictures of at most this many pixels are stored as ARGB8888 (lossless) instead of DXT5; 0 = every picture DXT5, as before."""
     from . import fxanim, obf
     tmpl_tex = base.textures[0]
     tmpl_mesh = base.meshes[0]
+    upright = upright_meshes(eff)[0] if per_part else set()
+    if per_part:
+        billboard = 0               # only the flagged meshes turn to the camera (their own piece byte), as in D1C
     tex_entries, tex_base = [], []
     for m in eff.meshes:
         tex_base.append(len(tex_entries))
         for im in m.textures:
             t = obf.Texture(tmpl_tex.to_entry())
             t.fmt = obf.FMT_DXT5                  # 8-bit alpha (the template's DXT3 keeps 4 bits)
-            t.replace_image(im, keep_format=True, resize=True)
+            t.replace_image(im, keep_format=not (argb_up_to and im.size[0] * im.size[1] <= argb_up_to), resize=True)
             tex_entries.append(t)
     verts, mesh_entries, part_entries = [], [], []
     v0 = base.vertices()[0].copy()
@@ -305,7 +335,7 @@ def to_d5(eff: Effect, base, colour=(1.0, 1.0, 1.0, 1.0), billboard=2, reverse=F
             me.raw_head[32], me.raw_head[33] = {1: (2, 4), 2: (3, 4)}.get(g.blend, (1, 2))
             ids.append(len(mesh_entries))
             mesh_entries.append(me)
-        part_entries.append(struct.pack("<I", len(ids)) + bytes(8) + bytes((0, 1, 0, 0)) + bytes(12)
+        part_entries.append(struct.pack("<I", len(ids)) + bytes(8) + bytes(((1 if full_facing else 2) if per_part and mi in upright else 0, 1, 0, 0)) + bytes(12)
                             + struct.pack(f"<{len(ids)}I", *ids))
     base.sections[6] = obf.build_table(part_entries)
     base._mesh = mesh_entries
@@ -337,7 +367,7 @@ def to_d5(eff: Effect, base, colour=(1.0, 1.0, 1.0, 1.0), billboard=2, reverse=F
                 pos, rot, sc = np.zeros(3), np.zeros(3), np.ones(3)
             al = eff.alpha(p, ft) if ft >= first else 0.0
             # places in the file are tenths of model units (obf_node_eval draws them x 10, fxanim.NODE_PLACE)
-            ch = [pos[0] / PLACE, -pos[1] / PLACE, pos[2] / PLACE, -rot[0], rot[1], -rot[2], sc[0], sc[1], sc[2], al]
+            ch = [pos[0] / PLACE, -pos[1] / PLACE, pos[2] / PLACE, *((rot[0], rot[1], rot[2]) if raw_node else (-rot[0], rot[1], -rot[2])), sc[0], sc[1], sc[2], al]
             # before the part's first track it is not drawn: alpha 0, held (no fade into the first frame)
             keys.append([point(c, f, fxanim.HOLD if ft < first else fxanim.LINEAR) for c in ch])
             key_ids.append(len(keys) - 1)

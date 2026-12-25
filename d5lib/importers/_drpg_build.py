@@ -331,12 +331,16 @@ def run(request):
                     m=re.fullmatch(r'Anime/ANM_HI_JP\.dat/anm(\d{5})\.lzs',rel)
                     if m and decl.get('pages'): ownanim.PAGE_HEIGHTS[int(m.group(1))]=tuple(decl['pages'])
         original_build=drpgmap.build
-        monster_reports={};source_roles=[];humanoid_timelines=[];monster_timelines=[]
+        monster_reports={};source_roles=[];humanoid_timelines=[];monster_timelines=[];source_grip_looks=[]
         def build(fs_,uid,tmpl,N,**kw):
             if uid not in monster_ids:
                 if options.get('drpg_humanoid_timeline') and kw.get('timeline') is None:
                     tl=drpgmap.load_timeline(uid)       # DRPGHUM1: the source clips' own drawings and ticks
                     if tl is not None: kw['timeline']=tl;humanoid_timelines.append(uid)
+                if options.get('drpg_source_grips') and kw.get('timeline') is not None and kw.get('source_grips') is None:
+                    from .. import drpggrips
+                    g=drpggrips.load(uid)       # DRPGGRIP1: the weapon on the source's holder
+                    if g is not None: kw['source_grips']=g;source_grip_looks.append(uid)
                 return original_build(fs_,uid,tmpl,N,**kw)
             from .. import monstermap
             mt=2010
@@ -353,7 +357,8 @@ def run(request):
                 # DRPGMONTL1: the source clips' own drawings and ticks for walk/attack/cast/hurt, not bounded by the template cells
                 timeline=monstermap.load_monster_timeline(uid)
                 if timeline is not None: monster_timelines.append(uid)
-            out,rep=monstermap.build(fs_,uid,mt,N,pairs,roots=[root],roles=roles,log=log,timeline=timeline)
+            out,rep=monstermap.build(fs_,uid,mt,N,pairs,roots=[root],roles=roles,log=log,timeline=timeline,
+                                     hover=monstermap.hover_for(uid),join_pieces=not options.get('drpg_no_pieces'))
             monster_reports[str(uid)]=dict(template=mt,method='source clip role table (DRPGFIELDS1)' if uid in source_roles else 'Kit role map or auto_roles',report=rep)
             return out,rep
         drpgmap.build=build
@@ -385,6 +390,12 @@ def run(request):
         if looks[0]['type']=='monster':
             donor=vanilla.find(2010)
             fields.update({k:donor[k] for k in outfits.HUMANOID_FIELDS+tuple(k for k in donor.keys() if k.startswith('mastery_'))})
+            from .. import monstermap
+            if monstermap.is_flyer(looks[0]['id']):
+                # DRPGHOVER1: D5's flyer convention is char row +0x0E4 move_type 1 (D5's own flyers: Imp, Fairy, Succubus...).
+                # Disgaea RPG has no flyer flag; the look is in the hover table because its body art floats above the shadow.
+                fields['move_type']=1
+                notes.append('Flyer: move_type 1 (the source has no flag; the body floats above the shadow - DRPGHOVER1)')
         if c['base_id'] in (55,106,311):
             from .. import evility
             ss=copy.deepcopy(next(s for s in sample.SPECS if s['rpg']==c['base_id']))
@@ -422,14 +433,22 @@ def run(request):
             # K4: a look that changes body kind gets ITS OWN body/companion/script set.  The kind decides the row and
             # the art set (outfits.create_drpg_outfit body=), never the character's; a monster look's motion/companion
             # donor is the vanilla monster 2010, a humanoid look's is the humanoid template 40.
+            # RPGCOSTUME1: a MONSTER look of a MONSTER character is not a kind change but still gets its own monster set
+            # (body='monster' on 2010: the source timeline, like the base look), never the hybridanim.compose path that
+            # retimed its drawings to the template's motions.  Every DRPG look now declares its body kind when it is or
+            # changes to a monster, so hybrid= (a humanoid drawing of a monster's own set) is not used by this import.
             body=dict(body='monster' if look_monster else 'humanoid',
-                      body_template=2010 if look_monster else 40) if mixed else {}
+                      body_template=2010 if look_monster else 40) if (mixed or look_monster) else {}
             r=outfits.create_drpg_outfit(fs,mod,a['row'],l['id'],l.get('en') or l.get('jp') or str(l['id']),template=template,roots=[root],log=log,
-                hybrid=None if (not base_monster or mixed) else dict(template=40,sources={},keep=[]),**body,**declared)
+                hybrid=None,**body,**declared)
             costumes.append(dict(unit=l['id'],declared=declared or None,**r))
             if l['type']=='monster':
                 donor=vanilla.find(2010)
-                patch_rows(mod,fs,{r['slot']:{k:donor[k] for k in outfits.HUMANOID_FIELDS+tuple(k for k in donor.keys() if k.startswith('mastery_'))}})
+                upd={k:donor[k] for k in outfits.HUMANOID_FIELDS+tuple(k for k in donor.keys() if k.startswith('mastery_'))}
+                from .. import monstermap
+                if monstermap.is_flyer(l['id']):
+                    upd['move_type']=1     # DRPGHOVER1: this look floats in the source (art above the shadow)
+                patch_rows(mod,fs,{r['slot']:upd})
         from . import drpg_titles
         title_rows=drpg_titles.apply(dest,c['base_id'])    # SMALLFIX1: the character's own class title, not the group label
         from . import drpg_evilities
@@ -443,6 +462,11 @@ def run(request):
         if own_sk:
             mod.meta.update(json.loads((dest/'mod.json').read_text()))
             notes.append(f"Own source skills (DRPG command masters, overlay): {own_sk['own']}; learn list {own_sk['learn']}")
+        from . import d7kits
+        d7=d7kits.apply(dest,fs)                     # D7BACK1: the official Disgaea 7 kit replaces the imported one (table d7-kits.json)
+        if d7:
+            mod.meta.update(json.loads((dest/'mod.json').read_text()))
+            notes.append(f"Disgaea 7 kit: evilities {[e['id'] for e in d7['evilities']]}; learn list {d7['learn']}; Overload {d7['overload'] and d7['overload']['id']}")
         from ._drpg_monsters import support
         monster_events=[]
         if looks[0]['type']=='monster':
@@ -456,6 +480,7 @@ def run(request):
             notes.append('Monster normal/skip attacks and companion filter reuse Kit newclasses helpers; donor/adapted 2010.')
         notes.extend('Leader mapping omitted: '+json.dumps(x,ensure_ascii=False) for x in omitted)
         if monster_reports: notes.append('Monster motion pairing is automatic/adapted; native weapon behavior untested.')
+        if source_grip_looks: notes.append('Weapon-attack weapons mounted on the source holder (DRPGGRIP1) for looks '+', '.join(str(u) for u in source_grip_looks)+'; native play untested.')
         if humanoid_timelines: notes.append('Humanoid walk/cast/weapon-attack timelines read from the source clips (DRPGHUM1) for looks '+', '.join(str(u) for u in humanoid_timelines)+'; native play untested.')
         # K2C (DECISIONS 2026-11-06): a look whose source has no cut-in keeps the base's portrait.  That is a labelled
         # donor in the pack (outfits.json "portraits") and here, never a silent approximation.
@@ -524,6 +549,12 @@ def run(request):
         from .. import script, scriptpatch
         events={e.id for e in script.ScriptFile.from_bytes(finalized.get(scriptpatch.SCRIPT)).events}
         monster_scripts=all(eid in events for eid in monster_events)
+        # MONATTACK2: the events existed all along; the game looked them up by id for the bases numbered 731-783
+        from .. import attacklookup, gamefs
+        look_rows=[char.find(i) for i in [a['row']]+[c0['slot'] for c0 in costumes]]
+        attack_lost=attacklookup.lost([r for r in look_rows if r],finalized.get(gamefs.EXE_FILE),events) if monster_events else []
+        for i,s,eid in attack_lost: notes.append(f'Normal attack: character {i} (sprite {s}) starts event {eid}, not its own {attacklookup.EVENT+s}')
+        monster_scripts=monster_scripts and not attack_lost
         from .. import anm
         counts=[]
         for p in sorted((dest/'files').rglob('anm*.lzs')):
@@ -533,12 +564,14 @@ def run(request):
         shapes={rel:tuple(v) for rel,v in (_drpg_roster.bank_shapes().get(e['mod_folder']) or {}).items()}
         wheel,why=wheel_gate(dest,old,reference=shapes)
         # A renamed Zed writes matching bank13000 so shared comparison still works.
-        title_ok,title_why=drpg_titles.gate(dest,c['base_id'])
+        title_ok,title_why=drpg_titles.gate(dest,c['base_id'],wiki=_drpg_langtext._wiki_of(options) if _drpg_langtext.enabled(options) else None)
         if title_why: notes.append('Class title: '+title_why)
         evil_ok,evil_why=drpg_evilities.gate(dest,c['base_id'])
         notes.append('Own evilities: '+evil_why)
         skill_ok,skill_why=drpg_skills.gate(dest,c['base_id'],vanilla=sk_vanilla)
         notes.append('Own skills: '+skill_why)
+        d7_ok,d7_why=d7kits.gate(dest,fs) if d7 else (True,'')
+        if d7: notes.append('D7 kit: '+d7_why)
         fields_ok=True
         if _drpg_fields.enabled(options):
             fields_ok,fields_why=_drpg_fields.gate([r for r in char.rows if r['id'] in {a['row']}|{x['row'] for x in a['costumes']}],fields_master,c['base_id'],_drpg_langtext.tag_of(options) if _drpg_langtext.enabled(options) else '')
@@ -546,8 +579,12 @@ def run(request):
         receipt=dict(ok=readback and wheel and monster_scripts and art_ok and title_ok and evil_ok and skill_ok and not skipped,gates=dict(own_skills=skill_ok,kit_finalize=not skipped,character_readback=readback,replacement_wheel=wheel,monster_attack_scripts=monster_scripts,art_contract=art_ok,class_title=title_ok,own_evilities=evil_ok),
             features={k:(stats_label if k=='stats' else 'donor' if k in ('voice','specials') else 'adapted' if k in ('skills','evilities','attack','hurt','carried') else 'own') for k in ('stand','walk','attack','hurt','carried','face','cutin','stats','skills','evilities','voice','specials','recruit')},
             notes=notes+([why] if why else []),character=res,costumes=costumes,assets=looks,anm_counts=counts,art_contracts=art_contracts,
+            normal_attack=dict(events=sorted(monster_events),donor=2010) if monster_events else None,
             monster_reports=monster_reports,finalized_outputs=len(finalized.outputs),leased_ids=a)
         receipt['features']['ranks']='n/a'
+        if d7:                                 # D7BACK1: only packs with a D7 kit get the extra gate
+            receipt['gates']['d7_kit']=d7_ok
+            receipt['ok']=receipt['ok'] and d7_ok
         if _drpg_fields.enabled(options):      # new path only: the old path's receipt stays byte-identical
             receipt['gates']['source_fields']=fields_ok
             receipt['ok']=receipt['ok'] and fields_ok

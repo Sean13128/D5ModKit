@@ -29,6 +29,7 @@ from . import anm, drpg, drpgmap, sprites
 
 DATA = os.path.join(os.path.dirname(__file__), "data", "monster_twins")
 ROLE_DIR = os.path.join(os.path.dirname(__file__), "data", "monster_roles")
+HOVER_FILE = os.path.join(os.path.dirname(__file__), "data", "drpg_hover.json")   # DRPGHOVER1
 SHEETS = ("front", "back", "wait_front", "wait_back")
 PARTNER = {"front": "wait_front", "wait_front": "front", "back": "wait_back", "wait_back": "back"}
 MIN_AREA = 1500            # smaller atlas pieces are effect specks (flames, sparks), not poses
@@ -60,8 +61,10 @@ NEW = {30085: "Spirit", 30089: "Gargoyle", 30097: "Death", 30105: "Dragon Zombie
 _TEMPLATE_UIDS = set(TWINS.values()) | set(NEW)
 
 
-def _cut(uid, roots, pieces_only):
+def _cut(uid, roots, pieces_only, small=False):
     regs = drpgmap.regions(uid, roots, pieces_only=pieces_only)
+    if small:
+        return regs
     return {k: r for k, r in regs.items() if r["img"].shape[0] * r["img"].shape[1] >= MIN_AREA}
 
 
@@ -91,6 +94,16 @@ def regions(uid, roots=None):
         return base
     joined = _cut(uid, roots, "satellites")
     return joined if _paired(joined) else base
+
+
+def regions_with_specks(uid, roots=None):
+    """regions(uid) cut the same way (same pieces, same numbers) but keeping the pieces under MIN_AREA too: the specks a
+    source sprite is drawn with next to its body (RPGPIECES1: Rainier's 32x32 sparks inside the magic03 rectangle)"""
+    base = _cut(uid, roots, True)
+    if int(uid) in _TEMPLATE_UIDS or int(uid) in _FROZEN_UIDS or _paired(base):
+        return _cut(uid, roots, True, small=True)
+    joined = _cut(uid, roots, "satellites")
+    return _cut(uid, roots, "satellites", small=True) if _paired(joined) else _cut(uid, roots, True, small=True)
 
 
 def _key(region):
@@ -343,6 +356,71 @@ def source_role_path(uid):
     return os.path.join(SOURCE_ROLE_DIR, f"{int(uid)}.json")
 
 
+# ------------------------------------------------------------------------------------------ DRPGHOVER1: flying looks
+_HOVER = None
+
+
+def hover_table():
+    """d5lib/data/drpg_hover.json (Tools/drpg_hover_measure.py): the DRPG looks whose body floats above the shadow, with
+    the body's rest height per view and motion role.  No source flag exists (the character master has no move/fly field and
+    the prefab puts chara_img at (0, 0) for every look), so the measured height is the source fact carried here."""
+    global _HOVER
+    if _HOVER is None:
+        try:
+            with open(HOVER_FILE, encoding="utf-8") as f:
+                _HOVER = json.load(f)
+        except FileNotFoundError:
+            _HOVER = {"looks": {}}
+    return _HOVER
+
+
+def is_flyer(uid):
+    """True for a look in the hover table: its art floats above the ground in Disgaea RPG (D5 flyer convention)."""
+    return str(int(uid)) in hover_table().get("looks", {})
+
+
+def hover_for(uid):
+    """{view: {role: dy delta}} for a flying look, or None.  delta = the source body height minus the template's own art
+    feet at that role (d5lib/data/drpg_hover.json _template_feet, template 2010); it is ADDED to a cell's dy (image y
+    down), so a negative delta raises the drawing, putting the pack's body where the source draws it."""
+    look = hover_table().get("looks", {}).get(str(int(uid)))
+    if not look:
+        return None
+    feet = hover_table().get("_template_feet") or {}
+    out = {}
+    for view in ("front", "back"):
+        tv = feet.get(view) or {}
+        out[view] = {role: int(round(float(v) - float(tv.get(role, 0)))) for role, v in (look.get(view) or {}).items()}
+    return out
+
+
+def _hover_offset(hover, view_char, role):
+    if not hover:
+        return 0
+    view = "front" if view_char in ("f", "front") else "back"
+    return int((hover.get(view) or {}).get(role, 0))
+
+
+def raise_cells(matches, pl, troles, hover):
+    """{cell: dy} -> the same with each role's hover delta added to dy (dy is the frame's top-left in the cell's space,
+    image y down, so a negative delta raises the drawing); returns {role: cells raised}.  Synth cells (not in pl) and
+    cells with no role are left alone; stand/idle/hit/walk/attack/crouch/jump come from twin_roles."""
+    raised = {}
+    for cid, m in matches.items():
+        p = pl.get(cid)
+        if p is None:
+            continue
+        rs = troles.get(_key(p["region"]))
+        if not rs:
+            continue
+        view, role, _step = rs[0]
+        off = _hover_offset(hover, view, role)
+        if off:
+            m["dy"] += off
+            raised[role] = raised.get(role, 0) + 1
+    return raised
+
+
 def load_roles(path):
     """the new monster's poses by role:
     {"front": {"stand": key, "walk": [keys in order], "hit": key, "crouch": key, "jump": [keys],
@@ -477,19 +555,135 @@ def load_monster_timeline(uid):
         return json.load(f)
 
 
-def timeline_sequence(clips):
+def _has_parts(table):
+    return any(len(e) > 4 for c in table.get("clips", {}).values() for e in c["seq"])
+
+
+def timeline_sequence(clips, parts=False):
     """([(tick, sheet, region number)], length in ticks) of source clips played back to back (cast: start then end); a
-    drawing with no atlas piece keeps its tick with a null region, so the build holds the previous drawing there"""
+    drawing with no atlas piece keeps its tick with a null region, so the build holds the previous drawing there.
+    parts=True: each entry is (tick, sheet, region number, other piece numbers) -- the region numbers of the source
+    sprite's detached pieces (RPGPIECES1; empty tuple for a sprite drawn as one piece)"""
     seq, base = [], 0
     for c in clips:
-        for t, sheet, n, _spr in c["seq"]:
-            seq.append((base + int(t), sheet, int(n) if (sheet and n is not None) else None))
+        for ent in c["seq"]:
+            t, sheet, n = ent[0], ent[1], ent[2]
+            n = int(n) if (sheet and n is not None) else None
+            if parts:
+                seq.append((base + int(t), sheet, n, tuple(int(x) for x in ent[4]) if len(ent) > 4 and n is not None else ()))
+            else:
+                seq.append((base + int(t), sheet, n))
         base += int(round(c["stop"] * TICKS))
     return seq, max(1, base)
 
 
+def extra_sequences(clips, names=None):
+    """RPGBOARD1: the own-atlas layers other than the body (a name sign) of source clips played back to back ->
+    [dict(path, above, seq=[(tick, sheet, region number, dx, dy, rot, centre)])]; sheet None = not shown from the tick on.
+    (dx, dy) = where the layer's atlas piece's top-left lies from the body's atlas piece's top-left (source px, y down),
+    rot = degrees counter-clockwise about `centre` (from the piece's top-left).  A clip without the layer hides it."""
+    paths = []
+    for c in clips:
+        for lay in c.get("layers") or ():
+            if lay["path"] not in paths:
+                paths.append(lay["path"])
+    out = []
+    for path in paths:
+        seq, base, above, shown = [], 0, False, False
+        for c in clips:
+            lay = next((l for l in (c.get("layers") or ()) if l["path"] == path), None)
+            if lay is None:
+                if shown or not seq:
+                    seq.append((base, None, None, 0, 0, 0.0, None))
+                    shown = False
+            else:
+                above = bool(lay["above"])
+                for ent in lay["seq"]:
+                    t, sheet, n = ent[0], ent[1], ent[2]
+                    if not sheet or n is None:
+                        seq.append((base + int(t), None, None, 0, 0, 0.0, None))
+                        shown = False
+                    else:
+                        seq.append((base + int(t), sheet, int(n), int(ent[3]), int(ent[4]), float(ent[5]),
+                                    (float(ent[6]), float(ent[7])) if len(ent) > 7 else None))
+                        shown = True
+            base += int(round(c["stop"] * TICKS))
+        if any(e[1] for e in seq):
+            out.append(dict(path=path, above=above, seq=seq))
+    return out
+
+
+TIMELINE_ROLE = {11: "walk", 17: "walk", 1091: "jump", 1097: "jump", 2071: "attack", 2077: "attack",
+                 1061: "hit", 1067: "hit"}     # DRPGHOVER1: D5 motion id -> template role for the hover offset
+
+
+def _layer_offset(body_nk, board_nk, d, new, frame_src, fi_body, fi_board, plain_of, rot_main):
+    """RPGBOARD1: (x, y) of the layer's drawing's top-left from the body drawing's top-left (D5 px), from the table's offset
+    d = (dx, dy) of the layer's atlas piece from the body's atlas piece (both main pieces).  Each drawing is a trimmed
+    crop of its region (frame_src crop origin); the body may be a joined composite of several pieces; a mirrored drawing is
+    the region flipped about a vertical axis."""
+    bk, bm, _ = body_nk
+    pk, pm, _ = board_nk
+    bmain = plain_of.get(body_nk, body_nk)[0]
+    pmain = rot_main.get(pk, pk)
+    xb = (new[bk]["org"][0] - new[bmain]["org"][0], new[bk]["org"][1] - new[bmain]["org"][1])
+    xp = (d[0] + new[pk]["org"][0] - new[pmain]["org"][0], d[1] + new[pk]["org"][1] - new[pmain]["org"][1])
+    cb, cp = frame_src[fi_body][3], frame_src[fi_board][3]
+    if pm:
+        wb, wp = new[bk]["img"].shape[1], new[pk]["img"].shape[1]
+        return -(xp[0] - xb[0]) - wp + wb + cp[0] - cb[0], (xp[1] - xb[1]) + cp[1] - cb[1]
+    return (xp[0] - xb[0]) + cp[0] - cb[0], (xp[1] - xb[1]) + cp[1] - cb[1]
+
+
+def _add_layer_nodes(b, a, body, key0, xlayers, bplace, allowed, frame_src, new, plain_of, rot_main, virt):
+    """RPGBOARD1: one node per own-atlas layer of the source clip (a name sign), a sibling of the body node: its keys
+    follow the layer's own source ticks and the body's key ticks (the layer stands where the body drawing stands)"""
+    done = {}
+    if not xlayers or not bplace:
+        return done
+    par = next((pp for i, d, pp in b.walk(a.root + 1) if i == body), -1)
+    if par < 0:
+        return done
+    for lay in xlayers:
+        ents = lay["items"]
+        times = sorted({e[0] for e in ents} | {x[0] for x in bplace})
+        keys = []
+        for t in times:
+            be = [x for x in bplace if x[0] <= t][-1:]
+            if not be:
+                continue
+            _t, bnk, bfi, bx, by, xf = be[0]
+            en = [e for e in ents if e[0] <= t][-1:]
+            cell = 0
+            if en and en[0][1] is not None:
+                fi = allowed.get(en[0][1])
+                if fi is not None and bfi is not None:
+                    ox, oy = _layer_offset(bnk, en[0][1], en[0][2], new, frame_src, bfi, fi, plain_of, rot_main)
+                    cell = virt(fi, bx + round(ox), by + round(oy))
+            if keys and keys[-1].cell == cell and keys[-1].xform == xf:
+                continue
+            keys.append(dataclasses.replace(key0, time=int(t), flags=0, cell=cell, xform=xf))
+        if not keys or keys[0].time != 0 or not any(k.cell for k in keys):
+            continue
+        bn = b.nodes[body]
+        node = anm.Node(0, bn.flags & ~0x100, 0, 0, 0, 0, len(b.keys), len(keys), -1, -1)
+        b.keys.extend(keys)
+        b.nodes.append(node)
+        ni = len(b.nodes) - 1
+        if lay["above"]:                    # file order = front to back: the head of the children is drawn on top
+            node.next = b.nodes[par].child
+            b.nodes[par].child = ni
+        else:
+            last = b.nodes[par].child
+            while b.nodes[last].next >= 0:
+                last = b.nodes[last].next
+            b.nodes[last].next = ni
+        done[lay["path"]] = dict(node=ni, keys=len(keys), above=lay["above"])
+    return done
+
+
 def apply_monster_timeline(b, table, matches, new_frame, new, gp_new, cell_gp, pl, log=None, frame_src=None,
-                           frames=None, page_budget=None, page_heights=None):
+                           frames=None, hover=None, page_budget=None, page_heights=None, specks=None, join_pieces=True):
     """DRPGMONTL1: the template's walk, attack, cast and hurt motions play the source clip's own drawings at the source's own
     ticks, for a monster whose source clip is longer than the template's role cells.  For each motion of
     MONSTER_TIMELINE_CLIPS:
@@ -499,6 +693,10 @@ def apply_monster_timeline(b, table, matches, new_frame, new, gp_new, cell_gp, p
       * the other nodes and the control keys are re-timed proportionally to the clip's length, the end/loop key set to it.
     A drawing with no source atlas piece (a null entry) holds the previous one; a source clip the look lacks is skipped.
     `table` = load_monster_timeline(uid); new_frame(nkey, mirror, k) -> frame index (build's own cache); new = regions(uid).
+    RPGPIECES1: a source sprite drawn as several detached pieces (a table entry with a list of other piece numbers) is
+    drawn whole: the pieces are joined in atlas position into one drawing (a composite region added to `new`; `specks` =
+    regions_with_specks(uid) supplies the pieces under MIN_AREA), standing on the main piece's ground point.  When the
+    bank cannot take the joined drawings (page budget), the motion falls back to the main piece alone as before.
     -> {motion id: summary} for the motions changed"""
     clips = table["clips"]
     rep = {}
@@ -507,9 +705,11 @@ def apply_monster_timeline(b, table, matches, new_frame, new, gp_new, cell_gp, p
     next_syn = 100000
     # a drawing the build already drew (some cell was paired to it) reuses that frame, so a source sheet is packed once:
     # the timeline must not add a second copy of the same drawing in another orientation (it would grow the atlas page count)
+    # RPGORIENT1: keyed by (region, mirror, k), not the region alone: a frame the build drew turned 90 degrees for a lying
+    # template pose is another picture than the same region upright, and the clip's drawing is the upright one
     have_frame = {}
     for fi, src in (frame_src or {}).items():
-        have_frame.setdefault(src[0], fi)
+        have_frame.setdefault((src[0], int(bool(src[1])), src[2]), fi)
 
     def virt(fi, dx, dy):
         nonlocal next_syn
@@ -530,12 +730,71 @@ def apply_monster_timeline(b, table, matches, new_frame, new, gp_new, cell_gp, p
                 best, cnt = ni, c
         return best
 
+    plain_of = {}                           # composite frame key -> the main piece's own key (the page-budget fallback)
+    comps = {}                              # (sheet, main number, other numbers) -> composite region key
+    canvas = {}                             # composite region key -> the main piece alone on the composite's canvas
+
+    def composite(sheet, n, extra):
+        """region key of the sprite's pieces joined in atlas position, None when a piece is unknown"""
+        ck = (sheet, int(n), tuple(extra))
+        if ck in comps:
+            return comps[ck]
+        pool = specks if specks is not None else new
+        keys = [(sheet, drpgmap.LOOSE, int(n))] + [(sheet, drpgmap.LOOSE, int(x)) for x in extra]
+        if not all(k in pool for k in keys):
+            comps[ck] = None
+            return None
+        x0 = min(pool[k]["org"][0] for k in keys)
+        y0 = min(pool[k]["org"][1] for k in keys)
+        x1 = max(pool[k]["org"][0] + pool[k]["img"].shape[1] for k in keys)
+        y1 = max(pool[k]["org"][1] + pool[k]["img"].shape[0] for k in keys)
+        img = np.zeros((y1 - y0, x1 - x0, 4), np.uint8)
+        main = None
+        for i, k in enumerate(keys):
+            r = pool[k]
+            h, w = r["img"].shape[:2]
+            ox, oy = r["org"][0] - x0, r["org"][1] - y0
+            sl = (slice(oy, oy + h), slice(ox, ox + w))
+            opaque = r["img"][..., 3] > 0
+            img[sl][opaque] = r["img"][opaque]
+            if i == 0:
+                main = np.zeros_like(img)
+                main[sl][opaque] = r["img"][opaque]
+        key = (sheet, drpgmap.LOOSE, 9000000 + len(comps))
+        new[key] = dict(img=img, org=(x0, y0), size=(x1 - x0, y1 - y0))
+        canvas[key] = main
+        comps[ck] = key
+        return key
+
+    rots = {}                               # (region key, rot, centre) -> rotated region key
+    rot_main = {}                           # rotated region key -> the region it was made from
+
+    def rotated(key, rot, oc):
+        """RPGBOARD1: the region turned `rot` degrees counter-clockwise about `oc` (from its top-left), on a padded canvas
+        added to `new` (org = the canvas' top-left, so a drawing keeps its place in atlas coordinates)"""
+        rk = (key, round(float(rot), 1), oc)
+        if rk not in rots:
+            from PIL import Image
+            img = new[key]["img"]
+            h, w = img.shape[:2]
+            pad = int(np.hypot(h, w)) + 2
+            canvas = Image.new("RGBA", (w + 2 * pad, h + 2 * pad), (0, 0, 0, 0))
+            canvas.paste(Image.fromarray(img, "RGBA"), (pad, pad))
+            cx, cy = (oc if oc else (w / 2.0, h / 2.0))
+            canvas = canvas.rotate(float(rot), resample=Image.BICUBIC, center=(pad + cx, pad + cy))
+            nk = (key[0], drpgmap.LOOSE, 9500000 + len(rots))
+            new[nk] = dict(img=np.asarray(canvas), org=(new[key]["org"][0] - pad, new[key]["org"][1] - pad),
+                           size=(w + 2 * pad, h + 2 * pad))
+            rot_main[nk] = key
+            rots[rk] = nk
+        return rots[rk]
+
     def plan(aid, view, names):
         a = by_id.get(aid)
         got = [clips.get(f"{view}_{n}") for n in names]
         if a is None or not all(got):
             return None
-        seq, end_new = timeline_sequence(got)
+        seq, end_new = timeline_sequence(got, parts=True)
         if not seq:
             return None
         info = anm.animation_info(b, a)
@@ -557,17 +816,46 @@ def apply_monster_timeline(b, table, matches, new_frame, new, gp_new, cell_gp, p
                     break
             return hit
         items = []
-        for t, sheet, n in seq:
+        for t, sheet, n, extra in seq:
             if not sheet or n is None or (sheet, drpgmap.LOOSE, int(n)) not in new:
                 items.append((t, None, None))
             else:
-                items.append((t, (sheet, drpgmap.LOOSE, int(n)), old_at(t)))
+                # RPGORIENT1: the drawing is oriented for the clip (upright, facing as the replaced cell's twin art faces),
+                # not turned like the twin art of the cell the old key drew (a lying pose's cell is k 1..3)
+                old = old_at(t)
+                pp = pl.get(old.cell) if old.cell else None
+                mirror = pp["mirror"] if pp is not None else (view == "back")
+                fk = ((sheet, drpgmap.LOOSE, int(n)), int(bool(mirror)), 0)
+                if fk not in have_frame:        # an upright frame of the region the build drew in the other facing: reuse
+                    fk = next((x for x in have_frame if x[0] == fk[0] and x[2] == 0), fk)
+                ck = composite(sheet, int(n), extra) if (extra and join_pieces) else None
+                if ck is not None:
+                    plain_of[(ck, fk[1], 0)] = fk
+                    fk = (ck, fk[1], 0)
+                items.append((t, fk, old))
+        xlayers = []
+        for lay in extra_sequences(got):
+            xitems = []
+            for t, sheet, n, dx, dy, rot, oc in lay["seq"]:
+                key = (sheet, drpgmap.LOOSE, int(n)) if sheet else None
+                if key is not None and key not in new:
+                    key = None
+                if key is None:
+                    xitems.append((t, None, None))
+                    continue
+                before = [it for it in items if it[1] is not None and it[0] <= t] or [it for it in items if it[1] is not None]
+                mirror = before[-1][1][1] if before else int(view == "back")
+                if rot:
+                    key = rotated(key, rot, oc)
+                xitems.append((t, (key, mirror, 0), (dx, dy)))
+            if any(x[1] for x in xitems):
+                xlayers.append(dict(path=lay["path"], above=lay["above"], items=xitems))
         # a source clip that shows one drawing is not a sequence (Colossal Prinny Blue's back walk/attack is its dead pose):
         # playing it would freeze the motion, so leave D5's own motion.  Hurt (damage) is one drawing by nature and stays.
         if aid not in (1061, 1067):
             if end_new < 3 or len({nk for _t, nk, _o in items if nk}) < 2:
                 return None
-        return dict(a=a, body=body, old_keys=old_keys, end_old=end_old, end_new=end_new, got=got, items=items)
+        return dict(a=a, body=body, old_keys=old_keys, end_old=end_old, end_new=end_new, got=got, items=items, xlayers=xlayers)
 
     plans = {}
     for aid, (view, names) in MONSTER_TIMELINE_CLIPS.items():
@@ -579,27 +867,46 @@ def apply_monster_timeline(b, table, matches, new_frame, new, gp_new, cell_gp, p
     # installed bank has (the hire-wheel rule, ownanim.PAGE_BUDGET), drop them: the motion keeps the source's ticks and order
     # with the drawings the bank can hold (those drawings stay lost, as PIC3 recorded them).
     orig_frames = set(have_frame.values())
-    new_frames = set()
-    for aid, (view, p) in plans.items():
-        for t, nkey, old in p["items"]:
-            if nkey is None or nkey in have_frame:
-                continue
-            pp = pl.get(old.cell) if old.cell else None
-            mirror, k = (pp["mirror"], pp["k"]) if pp is not None else (view == "back", 0)
-            fi = new_frame(nkey, mirror, k)
-            have_frame[nkey] = fi
-            new_frames.add(fi)
-    drop_new = False
-    if page_budget:
+    new_frames, drop_new = set(), False
+
+    def all_nkeys(p):
+        return [nk for _t, nk, _o in p["items"] if nk is not None] + \
+               [nk for lay in p["xlayers"] for _t, nk, _e in lay["items"] if nk is not None]
+
+    def settle():
+        """frames for every drawing the plans need; -> (the new ones, whether the page budget is over)"""
+        fresh = set()
+        for aid, (view, p) in plans.items():
+            for nkey in all_nkeys(p):
+                if nkey not in have_frame:
+                    fi = new_frame(*nkey)
+                    have_frame[nkey] = fi
+                    if nkey[0] in canvas:                   # the joined drawing stands on the main piece's ground point
+                        gp_new[fi] = _main_ground(canvas[nkey[0]], nkey[1], frame_src[fi][3], frames[fi]["rgba"].shape, gp_new[fi])
+                    fresh.add(fi)
+                if have_frame[nkey] not in orig_frames:
+                    fresh.add(have_frame[nkey])
+        return fresh
+
+    def pages_over(new_frames):
+        if not page_budget:
+            return False
         from . import ownanim
         used_list = sorted({m["frame"] for m in matches.values()} | new_frames)
         sizes = [(frames[i]["rgba"].shape[1], frames[i]["rgba"].shape[0]) for i in used_list if i < len(frames)]
         stand = ownanim._stand_frame(b, matches)
         corner = used_list.index(stand) if stand in used_list else None
-        # the exact decision assemble makes (ownanim.assemble): the shelf packer first, then the page-exact spreader
-        pos, npages = ownanim._pack(sizes, corner=corner) if sizes else (None, 0)
-        if npages != int(page_budget):
-            pos, npages = ownanim._pack_spread(sizes, int(page_budget), corner=corner, exact=True) if sizes else (None, 0)
+        # RPGCOSTUME1: with an owner-declared page shape (ASAGI4P) assemble packs into the declared page rectangles,
+        # so the budget decision is that packing (a 4th page of 1024x512 can take drawings a shelf-packing guess
+        # would call over)
+        heights = [int(h) for _w, h in page_heights] if (page_heights and len(page_heights) == int(page_budget)) else None
+        if sizes and heights:
+            pos, npages = ownanim._pack_spread(sizes, int(page_budget), corner=corner, exact=True, heights=heights)
+        else:
+            # the exact decision assemble makes (ownanim.assemble): the shelf packer first, then the page-exact spreader
+            pos, npages = ownanim._pack(sizes, corner=corner) if sizes else (None, 0)
+            if npages != int(page_budget):
+                pos, npages = ownanim._pack_spread(sizes, int(page_budget), corner=corner, exact=True) if sizes else (None, 0)
         over = npages > int(page_budget)
         if not over and page_heights and pos is not None:
             # an owner-declared page shape (ASAGI4P) also pins each page's height: a page that grew past it fails the gate
@@ -612,15 +919,50 @@ def apply_monster_timeline(b, table, matches, new_frame, new, gp_new, cell_gp, p
         if log:
             log(f"  timeline page budget {page_budget}: {len(used_list)} frames ({len(new_frames)} new) pack into {npages}"
                 + (" over" if over else ""))
-        if over:
-            drop_new = True
-    allowed = {nk: fi for nk, fi in have_frame.items() if not (drop_new and fi in new_frames)}
-    held_nkeys = {nk for nk, fi in have_frame.items() if fi in new_frames} if drop_new else set()
+        return over
+
+    # the motions start with the main piece alone (the build before RPGPIECES1), then each motion that has joined drawings
+    # takes them if the bank's pages still hold (cast first: the clip the pieces were seen missing in)
+    joined = {aid: p["items"] for aid, (_v, p) in plans.items()}
+    plain = {aid: [(t, plain_of.get(nk, nk) if nk is not None else None, old) for t, nk, old in its] for aid, its in joined.items()}
+    for aid, (_v, p) in plans.items():
+        p["items"] = plain[aid]
+    new_frames = settle()
+    drop_new = pages_over(new_frames)
+    taken, refused = [], []
+    if not drop_new:
+        for aid in sorted((a for a in plans if joined[a] != plain[a]), key=lambda a: (a not in (1091, 1097), a)):
+            plans[aid][1]["items"] = joined[aid]
+            fresh = settle()
+            if pages_over(fresh):
+                plans[aid][1]["items"] = plain[aid]
+                refused.append(aid)
+            else:
+                taken.append(aid)
+        new_frames = settle()
+    if log and (taken or refused):
+        log(f"  timeline pieces: joined drawings in motions {sorted(taken)}; main piece only (page budget) in {sorted(refused)}")
+    kept = set(new_frames)
+    if drop_new:
+        # RPGCAST1: not all-or-nothing.  Add the motions' new drawings one motion at a time, the cast first (a cast left on
+        # the 102-tick template never plays the source's magic), then attack, then the rest; a motion whose drawings would
+        # take the bank over its recorded page count stays on D5's own motion.  Banks that fit unchanged are not affected.
+        kept = set()
+        need = {aid: {have_frame[nk] for nk in all_nkeys(p) if have_frame[nk] in new_frames}
+                for aid, (_v, p) in plans.items()}
+        for aid in sorted(plans, key=lambda a: ({1091: 0, 1097: 0, 2071: 1, 2077: 1}.get(a, 2), a)):
+            if need[aid] and not need[aid] <= kept and not pages_over(kept | need[aid]):
+                kept |= need[aid]
+        if log:
+            log(f"  timeline page budget: {len(kept)} of {len(new_frames)} new drawings kept (cast first)")
+    held_fr = new_frames - kept
+    allowed = {nk: fi for nk, fi in have_frame.items() if fi not in held_fr}
+    held_nkeys = {nk for nk, fi in have_frame.items() if fi in held_fr}
 
     for aid, (view, p) in plans.items():
         a, body, old_keys = p["a"], p["body"], p["old_keys"]
         end_old, end_new, got = p["end_old"], p["end_new"], p["got"]
-        if held_nkeys and any(nk in held_nkeys for _t, nk, _o in p["items"] if nk is not None):
+        if held_nkeys and any(nk in held_nkeys for nk in all_nkeys(p)):
             # this motion needs a drawing the page budget made us hold: keep D5's own motion for it rather than play
             # the source's ticks with a missing drawing (that is what a motion D5 already passed would regress on)
             rep[aid] = dict(clip="+".join(f"{view}_{nm}" for nm in MONSTER_TIMELINE_CLIPS[aid][1]),
@@ -628,6 +970,7 @@ def apply_monster_timeline(b, table, matches, new_frame, new, gp_new, cell_gp, p
                             loop=bool(got[-1]["loop"]), skipped="drawings held back (page budget)")
             continue
         newkeys, new_count, held = [], 0, 0
+        bplace = []                     # RPGBOARD1: (tick, body frame key, frame, x, y, xform) of the body's keys
         for t, nkey, old in p["items"]:
             fi = allowed.get(nkey) if nkey is not None else None
             if fi is None:
@@ -638,10 +981,13 @@ def apply_monster_timeline(b, table, matches, new_frame, new, gp_new, cell_gp, p
                 cid = next(iter(cell_gp), None)
             gx, gy = cell_gp.get(cid, (0, 0)) if cid is not None else (0, 0)
             tx, ty = gp_new[fi]
-            cell = virt(fi, round(gx - tx), round(gy - ty))
+            off = _hover_offset(hover, view, TIMELINE_ROLE.get(aid, ""))
+            cell = virt(fi, round(gx - tx), round(gy - ty) + off)
             if newkeys and newkeys[-1].time == t:
                 newkeys.pop()
+                bplace.pop()
             newkeys.append(dataclasses.replace(old_keys[0], time=int(t), flags=0, cell=cell, xform=old.xform))
+            bplace.append((int(t), nkey, fi, round(gx - tx), round(gy - ty) + off, old.xform))
             new_count += 1
         if not newkeys or newkeys[0].time != 0:
             continue
@@ -671,12 +1017,15 @@ def apply_monster_timeline(b, table, matches, new_frame, new, gp_new, cell_gp, p
         for k in rks:
             if (k.flags & 0xFF) in (2, 5):
                 k.time = end_new
-        rep[aid] = dict(clip="+".join(f"{view}_{nm}" for nm in names), ticks=end_new, template_ticks=end_old,
+        boards = _add_layer_nodes(b, a, body, old_keys[0], p["xlayers"], bplace, allowed, frame_src, new, plain_of, rot_main, virt)
+        rep[aid] = dict(clip="+".join(f"{view}_{nm}" for nm in MONSTER_TIMELINE_CLIPS[aid][1]), ticks=end_new, template_ticks=end_old,
                         keys=new_count, held=held, retimed_nodes=scaled, loop=bool(got[-1]["loop"]),
-                        dropped_drawings=(len(new_frames) if drop_new else 0))
+                        dropped_drawings=(len(held_fr) if drop_new else 0))
+        if boards:
+            rep[aid]["layers"] = boards
     if log and rep:
         log(f"DRPG monster timeline: {len(rep)} motions play the source clips' own drawings and ticks"
-            + (f" (page budget: {len(new_frames)} new drawings held back)" if drop_new else ""))
+            + (f" (page budget: {len(held_fr)} new drawings held back)" if drop_new else ""))
     return rep
 
 
@@ -774,6 +1123,20 @@ def ground_point(img, alpha=128):
     return x, float(ys.max() + 1)
 
 
+def _main_ground(main_canvas, mirror, crop, shape, fallback):
+    """ground point of a joined drawing: the main piece's own (the one its plain frame has), in the joined frame's cropped
+    coordinates"""
+    img = np.ascontiguousarray(drpgmap._untransform(main_canvas, mirror, 0))
+    cx, cy = crop
+    img = img[cy:cy + shape[0], cx:cx + shape[1]]
+    ys, xs = np.nonzero(img[..., 3] > 0)
+    if not len(ys):
+        return fallback
+    tight = np.ascontiguousarray(img[ys.min():ys.max() + 1, xs.min():xs.max() + 1])
+    gp = ground_point(tight)
+    return (gp[0] + int(xs.min()), gp[1] + int(ys.min())) if gp is not None else fallback
+
+
 def feet_mask(img, frac=0.12):
     a = img[..., 3] >= 128
     ys, xs = np.nonzero(a)
@@ -812,7 +1175,7 @@ def register_feet(A, B, search=30):
 
 # ------------------------------------------------------------------------------------------ build
 def build(fs, uid, template_cls, sprite_id, pairs, variants=None, log=print, roots=None, roles=None, keep_fx=None,
-          timeline=None):
+          timeline=None, hover=None, join_pieces=True):
     """DRPG monster `uid` -> sprite `sprite_id` with all of vanilla monster `template_cls`'s animations, each cell
     showing the new monster's pose of the same role -> (AnmFile, report)
 
@@ -825,7 +1188,9 @@ def build(fs, uid, template_cls, sprite_id, pairs, variants=None, log=print, roo
       wait sheets in reading order), feet planted (_idle_cycles)
     * breath: a template with data/monster_fx/<template>.json "breath" (Dragon King) keeps its breath layers, aimed
       at the new monster's mouth (role file "mouth"); keep_fx=False leaves them out, keep_fx=True (templates
-      without breath data) keeps every effect-only layer of the attacks / skills where the template had it"""
+      without breath data) keeps every effect-only layer of the attacks / skills where the template had it
+    * hover (DRPGHOVER1): {view: {role: px}} from hover_for(uid): a flying look's cells are raised by it so the body
+      keeps the height the source draws it at (the D5 flyer convention; the template 2010 art stands on the ground)"""
     from . import ownanim
     d = twin_data(template_cls)
     pl = {int(c): p for c, p in d["map"].items()}
@@ -914,14 +1279,22 @@ def build(fs, uid, template_cls, sprite_id, pairs, variants=None, log=print, roo
     idle = {}
     if int(uid) != int(d["uid"]):       # the twin itself already plays its own idle drawings
         idle = _idle_cycles(b, pl, matches, _resolve_roles(roles, new), new_frame, frames, gp_new, cell_gp,
-                            idle_anims(b, pl, twin_roles(fs, template_cls)))
+                            idle_anims(b, pl, twin_roles(fs, template_cls)), hover=hover)
     timeline_rep = {}
     if timeline:
         # DRPGMONTL1: the source clips' own drawings and ticks for walk / attack / cast / hurt (option drpg_monster_timeline)
         timeline_rep = apply_monster_timeline(b, timeline, matches, new_frame, new, gp_new, cell_gp, pl, log=log,
-                                              frame_src=frame_src, frames=frames,
+                                              frame_src=frame_src, frames=frames, hover=hover,
+                                              specks=(regions_with_specks(uid, roots) if join_pieces and _has_parts(timeline) else None),
+                                              join_pieces=join_pieces,
                                               page_budget=ownanim.PAGE_BUDGET.get(sprite_id),
                                               page_heights=ownanim.PAGE_HEIGHTS.get(sprite_id))
+    if hover:
+        # DRPGHOVER1: raise the template-role cells (stand, idle, hit, walk, attack, crouch, jump) by the measured hover.
+        # The timeline's own cells were raised inside apply_monster_timeline; its synthetic ids are not in pl, so skipped.
+        raised = raise_cells(matches, pl, twin_roles(fs, template_cls), hover)
+        if log and raised:
+            log(f"  DRPG hover: cells raised {raised}")
     out = ownanim.assemble(b, base.blocks[0], base, frames, matches, sprite_id, variants)
     rep = dict(cells=len(matches), hidden=len(hidden), frames=len(frames), held=held, rescued=rescued, idle=idle,
                turned=turned, fx_kept=len(kept), breath=aimed)
@@ -1058,7 +1431,7 @@ def idle_anims(b, pl, troles):
     return out
 
 
-def _idle_cycles(b, pl, matches, r, new_frame, frames, gp_new, cell_gp, anims):
+def _idle_cycles(b, pl, matches, r, new_frame, frames, gp_new, cell_gp, anims, hover=None):
     """Idle loops: the body layer shows every wait drawing of its view once, evenly over the loop (the template's
     idle collapses to 2-3 twin poses).  The first drawing stands where the loop's first cell stood, the others on
     its feet (register_feet); keys before the loop start show the first drawing.  Other layers' poses are hidden.
@@ -1102,7 +1475,8 @@ def _idle_cycles(b, pl, matches, r, new_frame, frames, gp_new, cell_gp, anims):
                     X, Y = gx - gp_new[fi][0], gy - gp_new[fi][1]
             # a cell id per (drawing, first cell): the placement is relative to that cell's pivot
             cid = ids.setdefault((fi, first.cell, int(round(X)), int(round(Y))), -(900000 + len(ids)))
-            matches[cid] = dict(frame=fi, dx=int(round(X)), dy=int(round(Y)))
+            dy_off = _hover_offset(hover, view, "idle")     # DRPGHOVER1: the wait drawings float with the body
+            matches[cid] = dict(frame=fi, dx=int(round(X)), dy=int(round(Y) + dy_off))
             k = copy.copy(first)
             k.time = 0 if j == 0 else l0 + int(round(j * (l1 - l0) / len(fis)))
             k.flags = first.flags & ~0xFF

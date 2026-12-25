@@ -56,13 +56,14 @@ def make_charset(out, game_path, state):
     return len(chars), tables
 
 
-def audit(mods, prepared, charset=None, tag=L.DEFAULT_TAG, only=None, fit=False, wiki_en=False):
+def audit(mods, prepared, charset=None, tag=L.DEFAULT_TAG, only=None, fit=False, wiki_en=False, desc_source=L.DESC_INTRO, source_gate=False):
     master, intro, titles = L.load_inputs(prepared)
     options = {L.TAG_OPTION: tag}
     if fit:
         options[L.FIT_OPTION] = L.FIT_WIDTH
     if wiki_en:
         options[W.OPTION] = W.ON
+    options[L.DESC_OPTION] = desc_source
     wiki = W.of(options)
     packs, kinds, problems = {}, collections.defaultdict(collections.Counter), 0
     for pack in sorted(Path(mods).iterdir()):
@@ -73,14 +74,16 @@ def audit(mods, prepared, charset=None, tag=L.DEFAULT_TAG, only=None, fit=False,
         base = L.base_id_of(pack)
         bad = L.check(pack, base, master, intro, options, titles, charset=charset, widths=True)
         row = master[base]
-        pick, alts, why = L.pick_intro(base, row["name"], intro)
+        if source_gate or desc_source != L.DESC_INTRO:     # DRPGDESC1: against the SOURCE, whatever option built the pack
+            bad += L.description_problems(pack, base, row, intro)
+        pick, alts, why = L.pick_text(base, row, intro, options)
         chars = json.loads((pack / "patches/db/char.dat.json").read_text(encoding="utf-8"))["added"]
         plan = L.plan(base, row, pick, drpg_titles.title_of(base, titles), L.strip_tag(chars[0]["name_EN"], tag), tag,
                       fit=fit, wiki=wiki)
         for (t, lang), k in L.slot_kinds(plan).items():
             kinds[f"{t}_{lang}"][k] += 1
         packs[pack.name] = dict(base_id=base, problems=bad, desc=plan["desc_kind"], title=plan["title_kind"], gap_reason=why,
-                                source_row=pick["id"] if pick else None, cut=plan["cut"])
+                                source_row=pick["id"] if pick else None, source_table=pick["table"] if pick else None, cut=plan["cut"])
         problems += len(bad)
     return dict(packs=packs, slot_kinds={k: dict(v) for k, v in sorted(kinds.items())}, problems=problems,
                 packs_with_problems=sum(1 for p in packs.values() if p["problems"]), pack_count=len(packs),
@@ -98,6 +101,8 @@ def main(argv=None):
     ap.add_argument("--name-tag", default=L.DEFAULT_TAG, help="the playtest tag of the name slots; '' = none")
     ap.add_argument("--fit", action="store_true", help="the rule is the DRPGTEXTFIT1 one (description lines fitted by drawn width)")
     ap.add_argument("--wiki-en", type=Path, metavar="TEXTS", help="the rule is the DRPGWIKIEN1 one (community English from the Disgaea RPG Wiki); TEXTS = the local description file; needs --fit")
+    ap.add_argument("--desc-source", choices=L.DESC_MODES, default=L.DESC_INTRO, help="DRPGDESC1: the rule is the one of importer option drpg_desc_source (implies --source-gate)")
+    ap.add_argument("--source-gate", action="store_true", help="DRPGDESC1: also fail a pack that ships the gap line while the source holds a description of the character, or ships text that is not the start of one of the character's own source texts")
     ap.add_argument("--only")
     ap.add_argument("--json", type=Path)
     ap.add_argument("--gate", action="store_true")
@@ -119,7 +124,7 @@ def main(argv=None):
         W.use_texts(args.wiki_en)
     try:
         rep = audit(args.mods, args.prepared, charset, args.name_tag, args.only.split(",") if args.only else None, args.fit,
-                    bool(args.wiki_en))
+                    bool(args.wiki_en), args.desc_source, args.source_gate)
     except Exception as exc:                     # noqa: BLE001 (a gate that cannot look must not pass)
         print(f"cannot run: {type(exc).__name__}: {exc}", file=sys.stderr)
         return 2

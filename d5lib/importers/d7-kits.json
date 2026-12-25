@@ -1,0 +1,2259 @@
+{
+ "schema": "d7-kits/1",
+ "lane": "D7BACK1",
+ "about": "Disgaea 7 kits (evilities, specials, spells, Overload) on imported characters, applied by d5lib/importers/d7kits.py after the source importers' own passes. Authored from Sean's reference sheet; names are the official D7 English names; in-game descriptions say what the D5 implementation does. No game text here: copied rows are read from the game at apply time.",
+ "reference": "Research/d7-backport/D7-NEW-CHARACTERS-20261217.md; DECISIONS.md 2026-12-17 'Disgaea 7 kits replace imported kits'",
+ "evility_band": [
+  29100,
+  29199
+ ],
+ "evility_id_rule": "29100 + 4 * index + slot (slot 0 = the D7 Unique); innate only (past the learned bitmap)",
+ "overload_id_rule": "7100 + index",
+ "presentation": "a unit has 4 innate evility slots (char.dat evility1-4, all shown as Unique) and the learned bitmap is full (0 positions left on 2026-12-17), so every D7 evility is innate: slot 0 the Unique, slots 1-3 the Generics; when more than three Generics are implemented, two share a slot (one row, both names)",
+ "learn_list": "the D7 specials first (D7 order), then the sheet's spells, then the base row's other links in their old order while slots remain (16 max); what does not fit is recorded in mod.json and the report",
+ "learn_levels": "DRPG specials at the source's own unlock tiers 1 / 50 / (100) / 200 in D7 order; D4 specials keep the D4 levels; spells at D5's own unique-character cadence (tier 1 at 1, Mega 20, Giga 50, Omega 100, Tera 200; Espoir 5)",
+ "outfits": "outfit rows that do not already keep their own values get own_fields for evilities, skills and Overload, pinned to the base row's values before the D7 kit (what they show in game today)",
+ "labels": {
+  "exact": "D5 vocabulary expresses the rule as written",
+  "adapted": "nearest D5 reading; the note says what differs",
+  "not implemented": "no D5 expression without a new hook site or condition kind; not linked"
+ },
+ "kits": {
+  "DRPG_Core_Piyori_117": {
+   "index": 1,
+   "game": "drpg",
+   "source_id": 117,
+   "class_id": 142,
+   "d7_name": "Piyori",
+   "formula": 2,
+   "evilities": [
+    {
+     "slot": 0,
+     "id": 29104,
+     "name": "Heroic Virtue",
+     "desc": "Increase damage dealt by 2％ per 1％ of HP lost.",
+     "parts": [
+      {
+       "d7": "Heroic Virtue",
+       "kind": "unique",
+       "text": "+2% damage per 1% HP lost",
+       "label": "exact",
+       "note": "dealt, scale hp_lost_pct with value 200 (= +2 per lost percent, +200 at 0 HP)"
+      }
+     ],
+     "rows": [
+      {
+       "family": "dealt",
+       "effects": [
+        {
+         "value": 200,
+         "per": "hp_lost_pct"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "slot": 1,
+     "id": 29105,
+     "name": "Prism Emblem",
+     "desc": "Increase stats by 70％ while 6 or more other ally units are on the map.",
+     "parts": [
+      {
+       "d7": "Prism Emblem",
+       "kind": "generic",
+       "text": "+70% stats with 7 or more Prism Emblem units deployed",
+       "label": "adapted",
+       "note": "D5 has no Prism Emblem squad: any 6 other allies on the map (7 deployed with Piyori), condition ally_map 6"
+      }
+     ],
+     "rows": [
+      {
+       "family": "stats",
+       "effects": [
+        {
+         "stat": "all",
+         "value": 70
+        }
+       ],
+       "conditions": [
+        {
+         "kind": "ally_map",
+         "id": 6
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "slot": 2,
+     "id": 29106,
+     "name": "Critical Charge / Justice Prevails!",
+     "desc": "Increase critical rate by 10％ per panel moved this turn. Increase critical damage of normal attacks by 100％.",
+     "parts": [
+      {
+       "d7": "Critical Charge",
+       "kind": "generic",
+       "text": "+10% crit rate per panel moved",
+       "label": "exact",
+       "note": "crit_rate 10 per movement_cost: D5's own panels-moved counter (battle record +0x61C, the one Assault Attack 1020 multiplies); zeroed at the end of the unit's own turn, so counters on the enemy turn get 0"
+      },
+      {
+       "d7": "Justice Prevails!",
+       "kind": "generic",
+       "text": "+100% crit damage bonus on normal attacks",
+       "label": "exact",
+       "note": "crit_damage 100 with attack_normal"
+      }
+     ],
+     "rows": [
+      {
+       "family": "crit_rate",
+       "effects": [
+        {
+         "value": 10,
+         "per": "movement_cost"
+        }
+       ]
+      },
+      {
+       "family": "crit_damage",
+       "effects": [
+        {
+         "value": 100
+        }
+       ],
+       "conditions": [
+        {
+         "kind": "attack_normal"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "slot": 3,
+     "id": 29107,
+     "name": "Winning Is Justice",
+     "desc": "Increase damage dealt by 2％ per enemy defeated in this battle (max 100％).",
+     "parts": [
+      {
+       "d7": "Winning Is Justice",
+       "kind": "generic",
+       "text": "+2% damage per stage clear (max 100%)",
+       "label": "adapted",
+       "note": "D5 keeps no stage-clear count the runtime can read: enemies defeated in this battle (scale defeated_enemy), same 2 per step and max 100"
+      }
+     ],
+     "rows": [
+      {
+       "family": "dealt",
+       "effects": [
+        {
+         "value": 2,
+         "per": "defeated_enemy",
+         "max": 100
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "not_implemented": [
+    {
+     "d7": "Superhero Belt",
+     "kind": "generic",
+     "text": "+200% belt stat boost",
+     "why": "D5 has no belt slot the evility runtime can name: `potency` raises every equipped item, so a +200 reading would triple all equipment stats"
+    }
+   ],
+   "specials": [
+    {
+     "d7": "Prism Punisher",
+     "id": 17108,
+     "level": 1,
+     "relation": "renamed",
+     "old": "Rainbow Punish"
+    },
+    {
+     "d7": "Prism Accelerator",
+     "id": 17109,
+     "level": 50,
+     "relation": "renamed",
+     "old": "Rainbow Accel"
+    },
+    {
+     "d7": "Prism Dynamite",
+     "id": 17110,
+     "level": 100,
+     "relation": "new",
+     "copy_of": {
+      "vanilla": 10703
+     }
+    },
+    {
+     "d7": "Prism End",
+     "id": 17111,
+     "level": 200,
+     "relation": "new",
+     "copy_of": {
+      "vanilla": 10014
+     }
+    }
+   ],
+   "spells": [],
+   "overload": {
+    "id": 7101,
+    "name": "Prism Fury",
+    "like": 210,
+    "label": "adapted",
+    "d7": "survives lethal damage with 1 HP, unless it's critical damage",
+    "note": "works like D5 Wisdom of Ipos (210, evade all attacks for 2 turns): D5 has no Overload that leaves 1 HP; evasion keeps her alive the same way for 2 turns, criticals included"
+   }
+  },
+  "DRPG_Core_Majolene_95": {
+   "index": 2,
+   "game": "drpg",
+   "source_id": 95,
+   "class_id": 111,
+   "d7_name": "Majolene",
+   "formula": 3,
+   "evilities": [
+    {
+     "slot": 0,
+     "id": 29108,
+     "name": "Magical Girl",
+     "desc": "Increase single-target damage dealt by 50％ while a staff is equipped.",
+     "parts": [
+      {
+       "d7": "Magical Girl",
+       "kind": "unique",
+       "text": "+50% attack on single targets with a staff",
+       "label": "exact",
+       "note": "dealt 50 with target_count 1 and weapon 7 (staff); 'attack' read as damage dealt (D5's attack-power pass carries no action context, so it cannot test the target count)"
+      }
+     ],
+     "rows": [
+      {
+       "family": "dealt",
+       "effects": [
+        {
+         "value": 50
+        }
+       ],
+       "conditions": [
+        {
+         "kind": "weapon",
+         "id": 7
+        },
+        {
+         "kind": "target_count",
+         "id": 1
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "slot": 1,
+     "id": 29109,
+     "name": "Pretty Curriculum",
+     "desc": "Decrease ATK of all enemy units on the map by 10％.",
+     "parts": [
+      {
+       "d7": "Pretty Curriculum",
+       "kind": "generic",
+       "text": "attacks lower target ATK by 10%",
+       "label": "adapted",
+       "note": "the evility runtime has no lasting on-hit debuff: read as an ATK -10 aura on every enemy on the map (the DRPGEVIL1 reading of 'all enemies'), whether hit or not"
+      }
+     ],
+     "rows": [
+      {
+       "family": [
+        "stats",
+        "aura"
+       ],
+       "effects": [
+        {
+         "stat": "atk",
+         "value": -10
+        }
+       ],
+       "conditions": [
+        {
+         "kind": "near_has",
+         "of": 2,
+         "radius": 65535,
+         "id": 29109
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "slot": 2,
+     "id": 29110,
+     "name": "Indomitable Spirit",
+     "desc": "Once per stage, survive lethal damage with 1 HP by using 50％ of SP.",
+     "parts": [
+      {
+       "d7": "Indomitable Spirit",
+       "kind": "generic",
+       "text": "50% to survive a fatal hit",
+       "label": "adapted",
+       "note": "alias to D5 Swamp Witch (6086): once per stage, costs 50% SP, no chance roll"
+      }
+     ],
+     "alias": 6086,
+     "rows": null
+    },
+    {
+     "slot": 3,
+     "id": 29111,
+     "name": "Knowledge Seeker",
+     "desc": "Increase EXP earned by 20％.",
+     "parts": [
+      {
+       "d7": "Knowledge Seeker",
+       "kind": "generic",
+       "text": "+30% EXP with a staff",
+       "label": "adapted",
+       "note": "alias to D5 Hard Worker (4201, +20% EXP): the runtime has no EXP family, an alias cannot carry a weapon condition, and D5's EXP evilities come in 10/20/40"
+      }
+     ],
+     "alias": 4201,
+     "rows": null
+    }
+   ],
+   "not_implemented": [
+    {
+     "d7": "Sorcery Depletion",
+     "kind": "generic",
+     "text": "+30% attack at 50% SP or less",
+     "why": "no SP-percent condition in the evility runtime (hp_* conditions read HP only); needs a new condition kind (evaluator code, no new hook site)"
+    },
+    {
+     "d7": "Double Spell",
+     "kind": "generic",
+     "text": "casts twice at 10% HP or less",
+     "why": "needs a repeat-action hook (the extra action of Tyrant Revelio is Overload code, not reachable from an evility)"
+    }
+   ],
+   "specials": [
+    {
+     "d7": "Magnificent Splendor",
+     "id": 17080,
+     "level": 1,
+     "relation": "renamed",
+     "old": "Pretty Splendor"
+    },
+    {
+     "d7": "Twinkle Shot",
+     "id": 17081,
+     "level": 50,
+     "relation": "renamed",
+     "old": "Twinkle Shoot"
+    },
+    {
+     "d7": "Miraculous Change",
+     "id": 17082,
+     "level": 100,
+     "relation": "new",
+     "copy_of": {
+      "vanilla": 10111
+     },
+     "set": {
+      "formula": 3
+     }
+    },
+    {
+     "d7": "Heart of Brilliance",
+     "id": 17083,
+     "level": 200,
+     "relation": "new",
+     "copy_of": {
+      "vanilla": 10113
+     },
+     "set": {
+      "formula": 3
+     }
+    }
+   ],
+   "spells": [
+    [
+     1301,
+     1
+    ],
+    [
+     1302,
+     20
+    ],
+    [
+     1303,
+     50
+    ],
+    [
+     1304,
+     100
+    ]
+   ],
+   "overload": {
+    "id": 7102,
+    "name": "Shinen no Enkan",
+    "like": 10,
+    "label": "adapted",
+    "d7": "spell area becomes 1, but damage dealt +200%",
+    "note": "works like D5 Spirited Tempest (10, stats +100% for 2 turns): no Overload changes spell area; +100% INT for 2 turns is the nearest damage boost"
+   }
+  },
+  "D4_Unique_440": {
+   "index": 3,
+   "game": "d4",
+   "source_id": 440,
+   "class_id": 18150,
+   "d7_name": "Marona",
+   "formula": null,
+   "evilities": [
+    {
+     "slot": 0,
+     "id": 29112,
+     "name": "Miracle Power",
+     "desc": "Increase stats of ally Spirit units and Ash on the map by 40％.",
+     "parts": [
+      {
+       "d7": "Miracle Power",
+       "kind": "unique",
+       "text": "+40% stats for ally Spirits and Phantoms",
+       "label": "adapted",
+       "note": "stats aura on allies of the D4 Spirit class (ranks 14550-14555, the ids Phantom Lover counted) and on Ash (18160, a Phantom); D5 has no Phantom kind, other phantom characters are not counted"
+      }
+     ],
+     "rows": [
+      {
+       "family": [
+        "stats",
+        "aura"
+       ],
+       "effects": [
+        {
+         "stat": "all",
+         "value": 40
+        }
+       ],
+       "conditions": [
+        {
+         "kind": "near_has",
+         "of": 1,
+         "radius": 65535,
+         "id": 29112
+        },
+        {
+         "kind": "char",
+         "id": 14550
+        }
+       ]
+      },
+      {
+       "family": [
+        "stats",
+        "aura"
+       ],
+       "effects": [
+        {
+         "stat": "all",
+         "value": 40
+        }
+       ],
+       "conditions": [
+        {
+         "kind": "near_has",
+         "of": 1,
+         "radius": 65535,
+         "id": 29112
+        },
+        {
+         "kind": "char",
+         "id": 14551
+        }
+       ]
+      },
+      {
+       "family": [
+        "stats",
+        "aura"
+       ],
+       "effects": [
+        {
+         "stat": "all",
+         "value": 40
+        }
+       ],
+       "conditions": [
+        {
+         "kind": "near_has",
+         "of": 1,
+         "radius": 65535,
+         "id": 29112
+        },
+        {
+         "kind": "char",
+         "id": 14552
+        }
+       ]
+      },
+      {
+       "family": [
+        "stats",
+        "aura"
+       ],
+       "effects": [
+        {
+         "stat": "all",
+         "value": 40
+        }
+       ],
+       "conditions": [
+        {
+         "kind": "near_has",
+         "of": 1,
+         "radius": 65535,
+         "id": 29112
+        },
+        {
+         "kind": "char",
+         "id": 14553
+        }
+       ]
+      },
+      {
+       "family": [
+        "stats",
+        "aura"
+       ],
+       "effects": [
+        {
+         "stat": "all",
+         "value": 40
+        }
+       ],
+       "conditions": [
+        {
+         "kind": "near_has",
+         "of": 1,
+         "radius": 65535,
+         "id": 29112
+        },
+        {
+         "kind": "char",
+         "id": 14554
+        }
+       ]
+      },
+      {
+       "family": [
+        "stats",
+        "aura"
+       ],
+       "effects": [
+        {
+         "stat": "all",
+         "value": 40
+        }
+       ],
+       "conditions": [
+        {
+         "kind": "near_has",
+         "of": 1,
+         "radius": 65535,
+         "id": 29112
+        },
+        {
+         "kind": "char",
+         "id": 14555
+        }
+       ]
+      },
+      {
+       "family": [
+        "stats",
+        "aura"
+       ],
+       "effects": [
+        {
+         "stat": "all",
+         "value": 40
+        }
+       ],
+       "conditions": [
+        {
+         "kind": "near_has",
+         "of": 1,
+         "radius": 65535,
+         "id": 29112
+        },
+        {
+         "kind": "char",
+         "id": 18160
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "slot": 1,
+     "id": 29113,
+     "name": "Let's Do Our Best!",
+     "desc": "Recover 10％ SP at end of turn. Ally units on the map recover 5％ SP at end of turn.",
+     "parts": [
+      {
+       "d7": "Let's Do Our Best!",
+       "kind": "generic",
+       "text": "recovers 10% SP, allies 5%, at turn end",
+       "label": "exact",
+       "note": "regen sp 10 (self) and a regen aura sp 5 on every ally on the map; D5's round edge is the 'turn end' stage the runtime reaches (EX-05e)"
+      }
+     ],
+     "rows": [
+      {
+       "family": "regen",
+       "effects": [
+        {
+         "stat": "sp",
+         "value": 10
+        }
+       ]
+      },
+      {
+       "family": [
+        "regen",
+        "aura"
+       ],
+       "effects": [
+        {
+         "stat": "sp",
+         "value": 5
+        }
+       ],
+       "conditions": [
+        {
+         "kind": "near_has",
+         "of": 1,
+         "radius": 65535,
+         "id": 29113
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "slot": 2,
+     "id": 29114,
+     "name": "Phantom's Blessing",
+     "desc": "Decrease damage taken by 50％ while HP is full.",
+     "parts": [
+      {
+       "d7": "Phantom's Blessing",
+       "kind": "generic",
+       "text": "-50% damage taken at full HP",
+       "label": "exact",
+       "note": "taken -50 with hp_above 100"
+      }
+     ],
+     "rows": [
+      {
+       "family": "taken",
+       "effects": [
+        {
+         "value": -50
+        }
+       ],
+       "conditions": [
+        {
+         "kind": "hp_above",
+         "id": 100
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "slot": 3,
+     "id": 29115,
+     "name": "Water Dragon's Bond",
+     "desc": "Increase INT and RES by 30％ while Ash is on the map.",
+     "parts": [
+      {
+       "d7": "Water Dragon's Bond",
+       "kind": "generic",
+       "text": "+30% INT/RES with Ash deployed",
+       "label": "exact",
+       "note": "stats int/res 30 with near_char ally (map-wide radius) 18160 = D4_Unique_450 Ash"
+      }
+     ],
+     "rows": [
+      {
+       "family": "stats",
+       "effects": [
+        {
+         "stat": "int",
+         "value": 30
+        },
+        {
+         "stat": "res",
+         "value": 30
+        }
+       ],
+       "conditions": [
+        {
+         "kind": "near_char",
+         "of": 1,
+         "radius": 65535,
+         "id": 18160
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "not_implemented": [
+    {
+     "d7": "Otherworldly Contractor",
+     "kind": "generic",
+     "text": "quest targets count one extra",
+     "why": "no quest-progress hook; D5 quests are not read by the evility runtime"
+    },
+    {
+     "d7": "Soul Manipulation",
+     "kind": "generic",
+     "text": "+100% reincarnation level and count gained",
+     "why": "no reincarnation hook in the evility runtime"
+    }
+   ],
+   "specials": [
+    {
+     "d7": "Heliotrope",
+     "id": 28151,
+     "level": 8,
+     "relation": "same name"
+    },
+    {
+     "d7": "Confast",
+     "id": 28154,
+     "level": 42,
+     "relation": "new",
+     "copy_of": {
+      "pack": 28152
+     }
+    },
+    {
+     "d7": "Chartreuse",
+     "id": 28153,
+     "level": 100,
+     "relation": "same name"
+    }
+   ],
+   "spells": [
+    [
+     1001,
+     1
+    ],
+    [
+     1002,
+     20
+    ],
+    [
+     1003,
+     50
+    ],
+    [
+     1101,
+     1
+    ],
+    [
+     1102,
+     20
+    ],
+    [
+     1103,
+     50
+    ],
+    [
+     1201,
+     1
+    ],
+    [
+     1202,
+     20
+    ],
+    [
+     1203,
+     50
+    ],
+    [
+     1401,
+     1
+    ],
+    [
+     1402,
+     20
+    ],
+    [
+     1403,
+     50
+    ],
+    [
+     1404,
+     100
+    ]
+   ],
+   "not_learnable": [
+    {
+     "d7": "Espoir",
+     "id": 1499,
+     "why": "char.dat has 16 learn slots: 3 specials + Fire/Wind/Ice to Giga + Heal to Omega fill them"
+    }
+   ],
+   "overload": {
+    "id": 7103,
+    "name": "Yuurei no Tsue",
+    "like": 105,
+    "label": "adapted",
+    "d7": "Marona and all allies recover 50% HP at turn end",
+    "note": "works like D5 Indomitable Spread (105, recover the HP of all allies on the map, once, when used) instead of 50% at each turn end"
+   }
+  },
+  "D4_Unique_450": {
+   "index": 4,
+   "game": "d4",
+   "source_id": 450,
+   "class_id": 18160,
+   "d7_name": "Ash",
+   "formula": null,
+   "evilities": [
+    {
+     "slot": 0,
+     "id": 29116,
+     "name": "Water Dragon Power",
+     "desc": "Increase damage dealt by 20％ per turn passed (max 200％).",
+     "parts": [
+      {
+       "d7": "Water Dragon Power",
+       "kind": "unique",
+       "text": "+20% attack per turn (max 200%)",
+       "label": "exact",
+       "note": "ten dealt rows of 20 with turn_min 1..10 (the runtime has no round-counter scale); 'attack' read as damage dealt. The round counter's first value is not measured (L1), so a step may come one round late"
+      }
+     ],
+     "rows": [
+      {
+       "family": "dealt",
+       "effects": [
+        {
+         "value": 20
+        }
+       ],
+       "conditions": [
+        {
+         "kind": "turn_min",
+         "id": 1
+        }
+       ]
+      },
+      {
+       "family": "dealt",
+       "effects": [
+        {
+         "value": 20
+        }
+       ],
+       "conditions": [
+        {
+         "kind": "turn_min",
+         "id": 2
+        }
+       ]
+      },
+      {
+       "family": "dealt",
+       "effects": [
+        {
+         "value": 20
+        }
+       ],
+       "conditions": [
+        {
+         "kind": "turn_min",
+         "id": 3
+        }
+       ]
+      },
+      {
+       "family": "dealt",
+       "effects": [
+        {
+         "value": 20
+        }
+       ],
+       "conditions": [
+        {
+         "kind": "turn_min",
+         "id": 4
+        }
+       ]
+      },
+      {
+       "family": "dealt",
+       "effects": [
+        {
+         "value": 20
+        }
+       ],
+       "conditions": [
+        {
+         "kind": "turn_min",
+         "id": 5
+        }
+       ]
+      },
+      {
+       "family": "dealt",
+       "effects": [
+        {
+         "value": 20
+        }
+       ],
+       "conditions": [
+        {
+         "kind": "turn_min",
+         "id": 6
+        }
+       ]
+      },
+      {
+       "family": "dealt",
+       "effects": [
+        {
+         "value": 20
+        }
+       ],
+       "conditions": [
+        {
+         "kind": "turn_min",
+         "id": 7
+        }
+       ]
+      },
+      {
+       "family": "dealt",
+       "effects": [
+        {
+         "value": 20
+        }
+       ],
+       "conditions": [
+        {
+         "kind": "turn_min",
+         "id": 8
+        }
+       ]
+      },
+      {
+       "family": "dealt",
+       "effects": [
+        {
+         "value": 20
+        }
+       ],
+       "conditions": [
+        {
+         "kind": "turn_min",
+         "id": 9
+        }
+       ]
+      },
+      {
+       "family": "dealt",
+       "effects": [
+        {
+         "value": 20
+        }
+       ],
+       "conditions": [
+        {
+         "kind": "turn_min",
+         "id": 10
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "slot": 1,
+     "id": 29117,
+     "name": "Ethereal Evasion",
+     "desc": "Evade normal attacks and physical skills at the rate of 20％.",
+     "parts": [
+      {
+       "d7": "Ethereal Evasion",
+       "kind": "generic",
+       "text": "20% to evade normal attacks and weapon skills",
+       "label": "adapted",
+       "note": "evasion 20 (scale) with attack_phys: 'weapon skills' read as physical attacks, which also includes physical unique specials"
+      }
+     ],
+     "rows": [
+      {
+       "family": "evasion",
+       "effects": [
+        {
+         "value": 20
+        }
+       ],
+       "conditions": [
+        {
+         "kind": "attack_phys"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "slot": 2,
+     "id": 29118,
+     "name": "Sword that Protects / Best Partner",
+     "desc": "Increase ATK by 15％ and DEF and RES by 30％ while a sword is equipped. Increase ATK and HIT by 30％ next to Marona.",
+     "parts": [
+      {
+       "d7": "Sword that Protects",
+       "kind": "generic",
+       "text": "+15% ATK, +30% DEF/RES with a sword",
+       "label": "exact",
+       "note": "stats atk 15, def 30, res 30 with weapon 2 (sword)"
+      },
+      {
+       "d7": "Best Partner",
+       "kind": "generic",
+       "text": "+30% ATK/HIT next to Marona",
+       "label": "exact",
+       "note": "stats atk/hit 30 with near_char ally radius 1 = 18150 (D4_Unique_440 Marona)"
+      }
+     ],
+     "rows": [
+      {
+       "family": "stats",
+       "effects": [
+        {
+         "stat": "atk",
+         "value": 15
+        },
+        {
+         "stat": "def",
+         "value": 30
+        },
+        {
+         "stat": "res",
+         "value": 30
+        }
+       ],
+       "conditions": [
+        {
+         "kind": "weapon",
+         "id": 2
+        }
+       ]
+      },
+      {
+       "family": "stats",
+       "effects": [
+        {
+         "stat": "atk",
+         "value": 30
+        },
+        {
+         "stat": "hit",
+         "value": 30
+        }
+       ],
+       "conditions": [
+        {
+         "kind": "near_char",
+         "of": 1,
+         "radius": 1,
+         "id": 18150
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "slot": 3,
+     "id": 29119,
+     "name": "Guardian",
+     "desc": "When defending, protect ally units from attacks.",
+     "parts": [
+      {
+       "d7": "Guardian",
+       "kind": "generic",
+       "text": "covers adjacent allies attacked from behind",
+       "label": "adapted",
+       "note": "alias to D5 Hero's Shield (1150): D5's cover works while defending, for any ally attack direction"
+      }
+     ],
+     "alias": 1150,
+     "rows": null
+    }
+   ],
+   "not_implemented": [
+    {
+     "d7": "Last Turn",
+     "kind": "generic",
+     "text": "on the last Hell Mode turn, +300% attack and +5 move, then dies",
+     "why": "D5 has no Hell Mode"
+    }
+   ],
+   "specials": [
+    {
+     "d7": "Cleaving Water Dragon",
+     "id": 28161,
+     "level": 8,
+     "relation": "renamed",
+     "old": "Water Dragon Slash"
+    },
+    {
+     "d7": "Water Dragon Power",
+     "id": 28162,
+     "level": 42,
+     "relation": "same name"
+    },
+    {
+     "d7": "Rising Dragon Cut",
+     "id": 28163,
+     "level": 100,
+     "relation": "renamed",
+     "old": "Super Rising Dragon"
+    }
+   ],
+   "spells": [],
+   "overload": {
+    "id": 7104,
+    "name": "Twin Dragon Sword",
+    "like": 10,
+    "label": "adapted",
+    "d7": "+15% stats per turn passed (max 150%)",
+    "note": "works like D5 Spirited Tempest (10, stats +100% for 2 turns): a fixed boost for 2 turns instead of one that grows with the turn count"
+   }
+  },
+  "DRPG_Core_ThunderlordLaharl_99": {
+   "index": 5,
+   "game": "drpg",
+   "source_id": 99,
+   "class_id": 112,
+   "d7_name": "Thunderlord Laharl",
+   "formula": 2,
+   "evilities": [
+    {
+     "slot": 0,
+     "id": 29120,
+     "name": "Uncanny Commander",
+     "desc": "Increase damage dealt by 50％ while the favourite weapon types of all units on this unit's side of the map are different.",
+     "parts": [
+      {
+       "d7": "Uncanny Commander",
+       "kind": "unique",
+       "text": "+50% attack if all deployed allies are different classes",
+       "label": "adapted",
+       "note": "the runtime has no 'all classes different' test; the nearest is DRPGPARTY1's party_weapons_distinct (all favourite weapons different, the reading the DRPG version of his commander evility used); D5-native allies have no favourite weapon and break it"
+      }
+     ],
+     "rows": [
+      {
+       "family": "dealt",
+       "effects": [
+        {
+         "value": 50
+        }
+       ],
+       "conditions": [
+        {
+         "kind": "party_weapons_distinct"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "slot": 1,
+     "id": 29121,
+     "name": "Lightning's Blessing / Lightning Speed",
+     "desc": "This unit and ally units on the map: wind resistance +30％, wind damage dealt +20％. Wind damage dealt +20％ more, Movement +2.",
+     "parts": [
+      {
+       "d7": "Lightning's Blessing",
+       "kind": "generic",
+       "text": "allies +30% wind resist, +20% damage on wind attacks",
+       "label": "exact",
+       "note": "element_resistance wind (9) 30 and dealt 20 on element 2, each as a self row plus a map-wide ally aura"
+      },
+      {
+       "d7": "Lightning Speed",
+       "kind": "generic",
+       "text": "wind attacks give +2 move, +20% attack",
+       "label": "adapted",
+       "note": "dealt +20 on wind attacks (exact part); the +2 move is always on: the move pass has no action context, so it cannot follow a wind attack"
+      }
+     ],
+     "rows": [
+      {
+       "family": "element_resistance",
+       "effects": [
+        {
+         "stat": 9,
+         "value": 30
+        }
+       ]
+      },
+      {
+       "family": [
+        "element_resistance",
+        "aura"
+       ],
+       "effects": [
+        {
+         "stat": 9,
+         "value": 30
+        }
+       ],
+       "conditions": [
+        {
+         "kind": "near_has",
+         "of": 1,
+         "radius": 65535,
+         "id": 29121
+        }
+       ]
+      },
+      {
+       "family": "dealt",
+       "effects": [
+        {
+         "value": 20
+        }
+       ],
+       "conditions": [
+        {
+         "kind": "element",
+         "id": 2
+        }
+       ]
+      },
+      {
+       "family": [
+        "dealt",
+        "aura"
+       ],
+       "effects": [
+        {
+         "value": 20
+        }
+       ],
+       "conditions": [
+        {
+         "kind": "element",
+         "id": 2
+        },
+        {
+         "kind": "near_has",
+         "of": 1,
+         "radius": 65535,
+         "id": 29121
+        }
+       ]
+      },
+      {
+       "family": "dealt",
+       "effects": [
+        {
+         "value": 20
+        }
+       ],
+       "conditions": [
+        {
+         "kind": "element",
+         "id": 2
+        }
+       ]
+      },
+      {
+       "family": "move",
+       "effects": [
+        {
+         "value": 2
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "slot": 2,
+     "id": 29122,
+     "name": "TL Swordsmanship / Flash Step",
+     "desc": "Increase damage dealt by 30％ while a sword is equipped. Movement +3 and SPD +50％.",
+     "parts": [
+      {
+       "d7": "TL Swordsmanship",
+       "kind": "generic",
+       "text": "+30% damage with a sword",
+       "label": "exact",
+       "note": "dealt 30 with weapon 2 (sword)"
+      },
+      {
+       "d7": "Flash Step",
+       "kind": "generic",
+       "text": "+3 move, +50% SPD with shoes",
+       "label": "adapted",
+       "note": "move +3 and SPD +50 always: the runtime's weapon condition reads weapon slots only, D5 shoes are armour"
+      }
+     ],
+     "rows": [
+      {
+       "family": "dealt",
+       "effects": [
+        {
+         "value": 30
+        }
+       ],
+       "conditions": [
+        {
+         "kind": "weapon",
+         "id": 2
+        }
+       ]
+      },
+      {
+       "family": "move",
+       "effects": [
+        {
+         "value": 3
+        }
+       ]
+      },
+      {
+       "family": "stats",
+       "effects": [
+        {
+         "stat": "spd",
+         "value": 50
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "slot": 3,
+     "id": 29123,
+     "name": "Overprotective Brother",
+     "desc": "When defending, protect ally units from attacks.",
+     "parts": [
+      {
+       "d7": "Overprotective Brother",
+       "kind": "generic",
+       "text": "covers Sicily",
+       "label": "adapted",
+       "note": "alias to D5 Hero's Shield (1150): D5's cover works while defending and for every ally, not only Sicily"
+      }
+     ],
+     "alias": 1150,
+     "rows": null
+    }
+   ],
+   "not_implemented": [],
+   "specials": [
+    {
+     "d7": "V Impact",
+     "id": 17084,
+     "level": 1,
+     "relation": "same name"
+    },
+    {
+     "d7": "Lightning Gleam",
+     "id": 17086,
+     "level": 50,
+     "relation": "renamed",
+     "old": "Lightning Flash"
+    },
+    {
+     "d7": "White Thunderblade",
+     "id": 17087,
+     "level": 200,
+     "relation": "new",
+     "copy_of": {
+      "vanilla": 10514
+     }
+    }
+   ],
+   "spells": [],
+   "overload": {
+    "id": 7105,
+    "name": "Takemikazuchi",
+    "like": 207,
+    "label": "adapted",
+    "d7": "+30% attack per panel moved this turn (max 300%)",
+    "note": "works like D5 Ameretat's Bravery (207, ATK +200% and Movement 32 for 1 turn): a flat boost and a long move instead of a per-panel count"
+   }
+  },
+  "DRPG_Core_SaintEtna_20031": {
+   "index": 6,
+   "game": "drpg",
+   "source_id": 20031,
+   "class_id": 741,
+   "d7_name": "Saint Etna",
+   "formula": 3,
+   "evilities": [
+    {
+     "slot": 0,
+     "id": 29124,
+     "name": "Saintly Blessing",
+     "desc": "Increase elemental damage dealt by adjacent ally units by 50％.",
+     "parts": [
+      {
+       "d7": "Saintly Blessing",
+       "kind": "unique",
+       "text": "+50% elemental damage for adjacent allies",
+       "label": "exact",
+       "note": "dealt aura 50 with element_any on allies within 1 panel (near_has radius 1); she does not raise her own damage"
+      }
+     ],
+     "rows": [
+      {
+       "family": [
+        "dealt",
+        "aura"
+       ],
+       "effects": [
+        {
+         "value": 50
+        }
+       ],
+       "conditions": [
+        {
+         "kind": "element_any"
+        },
+        {
+         "kind": "near_has",
+         "of": 1,
+         "radius": 1,
+         "id": 29124
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "slot": 1,
+     "id": 29125,
+     "name": "Holy Prayer / Magical Spear",
+     "desc": "While a spear is equipped: elemental damage dealt +30％, and 30％ of base ATK is added to INT.",
+     "parts": [
+      {
+       "d7": "Holy Prayer",
+       "kind": "generic",
+       "text": "+30% elemental damage with a spear",
+       "label": "exact",
+       "note": "dealt 30 with element_any and weapon 3 (spear)"
+      },
+      {
+       "d7": "Magical Spear",
+       "kind": "generic",
+       "text": "adds 30% of base ATK to INT with a spear",
+       "label": "exact",
+       "note": "conversion int from atk 30 with weapon 3 (the roster base vector, as the family defines it)"
+      }
+     ],
+     "rows": [
+      {
+       "family": "dealt",
+       "effects": [
+        {
+         "value": 30
+        }
+       ],
+       "conditions": [
+        {
+         "kind": "element_any"
+        },
+        {
+         "kind": "weapon",
+         "id": 3
+        }
+       ]
+      },
+      {
+       "family": "conversion",
+       "effects": [
+        {
+         "stat": "int",
+         "from": "atk",
+         "value": 30
+        }
+       ],
+       "conditions": [
+        {
+         "kind": "weapon",
+         "id": 3
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "slot": 2,
+     "id": 29126,
+     "name": "Breath of Blessings / Saint's Mercy",
+     "desc": "Increase ATK, DEF and critical damage by 30％ at 50％ HP or more. Increase damage dealt to units at 50％ HP or less by 50％.",
+     "parts": [
+      {
+       "d7": "Breath of Blessings",
+       "kind": "generic",
+       "text": "+30% ATK, DEF and crit damage at 50% HP or more",
+       "label": "exact",
+       "note": "stats atk/def 30 and crit_damage 30 with hp_above 50"
+      },
+      {
+       "d7": "Saint's Mercy",
+       "kind": "generic",
+       "text": "+50% attack against units at 50% HP or less",
+       "label": "exact",
+       "note": "dealt 50 with other_hp_below 51 (whole percent: below 51 = 50 or less); 'attack' read as damage dealt"
+      }
+     ],
+     "rows": [
+      {
+       "family": "stats",
+       "effects": [
+        {
+         "stat": "atk",
+         "value": 30
+        },
+        {
+         "stat": "def",
+         "value": 30
+        }
+       ],
+       "conditions": [
+        {
+         "kind": "hp_above",
+         "id": 50
+        }
+       ]
+      },
+      {
+       "family": "crit_damage",
+       "effects": [
+        {
+         "value": 30
+        }
+       ],
+       "conditions": [
+        {
+         "kind": "hp_above",
+         "id": 50
+        }
+       ]
+      },
+      {
+       "family": "dealt",
+       "effects": [
+        {
+         "value": 50
+        }
+       ],
+       "conditions": [
+        {
+         "kind": "other_hp_below",
+         "id": 51
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "slot": 3,
+     "id": 29127,
+     "name": "Pure White Love",
+     "desc": "Decrease SP consumption of adjacent ally units by 50％.",
+     "parts": [
+      {
+       "d7": "Pure White Love",
+       "kind": "generic",
+       "text": "allies use 20% less SP",
+       "label": "adapted",
+       "note": "alias to D5 Relaxation (2113): adjacent allies only, 50% instead of 20% (the runtime has no SP-cost family)"
+      }
+     ],
+     "alias": 2113,
+     "rows": null
+    }
+   ],
+   "not_implemented": [],
+   "specials": [
+    {
+     "d7": "Holy Ray",
+     "id": 17464,
+     "level": 1,
+     "relation": "same name"
+    },
+    {
+     "d7": "Prinny Raid Rewind",
+     "id": 17466,
+     "level": 50,
+     "relation": "renamed",
+     "old": "Prinny Rewind Explosion"
+    },
+    {
+     "d7": "Cleansing Purity",
+     "id": 17467,
+     "level": 200,
+     "relation": "new",
+     "copy_of": {
+      "vanilla": 10524
+     },
+     "set": {
+      "formula": 3
+     }
+    }
+   ],
+   "spells": [
+    [
+     1001,
+     1
+    ],
+    [
+     1002,
+     20
+    ],
+    [
+     1003,
+     50
+    ],
+    [
+     1101,
+     1
+    ],
+    [
+     1102,
+     20
+    ],
+    [
+     1201,
+     1
+    ],
+    [
+     1202,
+     20
+    ],
+    [
+     1203,
+     50
+    ],
+    [
+     1301,
+     1
+    ],
+    [
+     1302,
+     20
+    ],
+    [
+     1303,
+     50
+    ],
+    [
+     1401,
+     1
+    ],
+    [
+     1402,
+     20
+    ]
+   ],
+   "not_learnable": [
+    {
+     "d7": "Espoir",
+     "id": 1499,
+     "why": "char.dat has 16 learn slots"
+    },
+    {
+     "d7": "Giga Wind",
+     "id": 1103,
+     "why": "char.dat has 16 learn slots; wind is the element none of her specials or evilities use"
+    }
+   ],
+   "overload": {
+    "id": 7106,
+    "name": "Longinus",
+    "like": 11,
+    "label": "adapted",
+    "d7": "gives all allies on the map a one-time revival",
+    "note": "works like D5 Broken Faith Magia (11, revive a defeated ally unit when used) instead of a standing revival for every ally"
+   }
+  },
+  "DRPG_Core_IceEmpressRozalin_121": {
+   "index": 7,
+   "game": "drpg",
+   "source_id": 121,
+   "class_id": 161,
+   "d7_name": "Frostlord Rozalin",
+   "formula": 2,
+   "evilities": [
+    {
+     "slot": 0,
+     "id": 29128,
+     "name": "Variety Is the Ice of Life",
+     "desc": "Increase ATK and HIT by 5％ per ally unit on the map.",
+     "parts": [
+      {
+       "d7": "Variety Is the Ice of Life",
+       "kind": "unique",
+       "text": "+5% ATK/HIT per different ally class",
+       "label": "adapted",
+       "note": "stats atk/hit 5 per map_ally: the runtime cannot count distinct classes, so every ally on the map counts"
+      }
+     ],
+     "rows": [
+      {
+       "family": "stats",
+       "effects": [
+        {
+         "stat": "atk",
+         "value": 5,
+         "per": "map_ally"
+        },
+        {
+         "stat": "hit",
+         "value": 5,
+         "per": "map_ally"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "slot": 1,
+     "id": 29129,
+     "name": "Freezing Arrow / Ice Break",
+     "desc": "Skill damage +30％ with a bow. 50％ chance to inflict Paralysis with an attack. Damage dealt to paralyzed units +100％.",
+     "parts": [
+      {
+       "d7": "Freezing Arrow",
+       "kind": "generic",
+       "text": "with a bow, +30% weapon and unique special damage, 30% freeze",
+       "label": "adapted",
+       "note": "dealt 30 with attack_skill and weapon 4 (bow); D5 has no Freeze: alias to D5 Howler (3015, 50% Paralysis with any attack, no bow condition)"
+      },
+      {
+       "d7": "Ice Break",
+       "kind": "generic",
+       "text": "+100% damage to frozen targets, removes freeze",
+       "label": "adapted",
+       "note": "dealt 100 with target_status 2 (Paralysis, D5's stand-in for Freeze); the ailment is not removed"
+      }
+     ],
+     "alias": 3015,
+     "rows": [
+      {
+       "family": "dealt",
+       "effects": [
+        {
+         "value": 30
+        }
+       ],
+       "conditions": [
+        {
+         "kind": "attack_skill"
+        },
+        {
+         "kind": "weapon",
+         "id": 4
+        }
+       ]
+      },
+      {
+       "family": "dealt",
+       "effects": [
+        {
+         "value": 100
+        }
+       ],
+       "conditions": [
+        {
+         "kind": "target_status",
+         "id": 2
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "slot": 2,
+     "id": 29130,
+     "name": "Composed Rearguard / Guardian's Grace",
+     "desc": "This unit and ally units on the map: water damage dealt +20％. Adjacent ally units: damage dealt +50％, critical damage +25％.",
+     "parts": [
+      {
+       "d7": "Composed Rearguard",
+       "kind": "generic",
+       "text": "allies +20% damage on water attacks",
+       "label": "exact",
+       "note": "dealt 20 on element 3 (D5 water/ice) as a self row plus a map-wide ally aura"
+      },
+      {
+       "d7": "Guardian's Grace",
+       "kind": "generic",
+       "text": "adjacent allies +50% attack, +25% crit damage",
+       "label": "exact",
+       "note": "dealt aura 50 and crit_damage aura 25 on allies within 1 panel; 'attack' read as damage dealt"
+      }
+     ],
+     "rows": [
+      {
+       "family": "dealt",
+       "effects": [
+        {
+         "value": 20
+        }
+       ],
+       "conditions": [
+        {
+         "kind": "element",
+         "id": 3
+        }
+       ]
+      },
+      {
+       "family": [
+        "dealt",
+        "aura"
+       ],
+       "effects": [
+        {
+         "value": 20
+        }
+       ],
+       "conditions": [
+        {
+         "kind": "element",
+         "id": 3
+        },
+        {
+         "kind": "near_has",
+         "of": 1,
+         "radius": 65535,
+         "id": 29130
+        }
+       ]
+      },
+      {
+       "family": [
+        "dealt",
+        "aura"
+       ],
+       "effects": [
+        {
+         "value": 50
+        }
+       ],
+       "conditions": [
+        {
+         "kind": "near_has",
+         "of": 1,
+         "radius": 1,
+         "id": 29130
+        }
+       ]
+      },
+      {
+       "family": [
+        "crit_damage",
+        "aura"
+       ],
+       "effects": [
+        {
+         "value": 25
+        }
+       ],
+       "conditions": [
+        {
+         "kind": "near_has",
+         "of": 1,
+         "radius": 1,
+         "id": 29130
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "slot": 3,
+     "id": 29131,
+     "name": "Frostlord's World",
+     "desc": "Decrease DEF of all enemy units on the map by 15％.",
+     "parts": [
+      {
+       "d7": "Frostlord's World",
+       "kind": "generic",
+       "text": "water specials lower move by 1 and DEF by 15%",
+       "label": "adapted",
+       "note": "no lasting on-hit debuff in the runtime: DEF -15 aura on every enemy on the map; the -1 move part is not carried (the move pass has no aura)"
+      }
+     ],
+     "rows": [
+      {
+       "family": [
+        "stats",
+        "aura"
+       ],
+       "effects": [
+        {
+         "stat": "def",
+         "value": -15
+        }
+       ],
+       "conditions": [
+        {
+         "kind": "near_has",
+         "of": 2,
+         "radius": 65535,
+         "id": 29131
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "not_implemented": [],
+   "specials": [
+    {
+     "d7": "Snow Clan Remedy",
+     "id": 17120,
+     "level": 1,
+     "relation": "renamed",
+     "old": "Snow Melody Elixir"
+    },
+    {
+     "d7": "Frozen May Showers",
+     "id": 17121,
+     "level": 50,
+     "relation": "renamed",
+     "old": "Early Summer Ice Shot"
+    },
+    {
+     "d7": "Absolute Zero Bow",
+     "id": 17122,
+     "level": 200,
+     "relation": "new",
+     "copy_of": {
+      "vanilla": 10713
+     }
+    }
+   ],
+   "spells": [],
+   "overload": {
+    "id": 7107,
+    "name": "Hyakka Ryouran",
+    "like": 207,
+    "label": "adapted",
+    "d7": "+200% water attack damage",
+    "note": "works like D5 Ameretat's Bravery (207, ATK +200% and Movement 32 for 1 turn): the +200 lands on ATK for every attack, not on water damage"
+   }
+  },
+  "DRPG_Core_SicilyXENO_100": {
+   "index": 8,
+   "game": "drpg",
+   "source_id": 100,
+   "class_id": 121,
+   "d7_name": "Sicily XENO",
+   "formula": 3,
+   "evilities": [
+    {
+     "slot": 0,
+     "id": 29132,
+     "name": "Limiter Release",
+     "desc": "Increase stats by 100％ for the first 3 rounds of a battle.",
+     "parts": [
+      {
+       "d7": "Limiter Release",
+       "kind": "unique",
+       "text": "+100% stats for first 3 turns deployed",
+       "label": "adapted",
+       "note": "stats all 100 with turn_max 3: battle rounds, not turns since she was deployed; the round counter's first value is not measured (L1)"
+      }
+     ],
+     "rows": [
+      {
+       "family": "stats",
+       "effects": [
+        {
+         "stat": "all",
+         "value": 100
+        }
+       ],
+       "conditions": [
+        {
+         "kind": "turn_max",
+         "id": 3
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "slot": 1,
+     "id": 29133,
+     "name": "Glitter of Sirius",
+     "desc": "Increase magic damage dealt by 60％ while a staff is equipped.",
+     "parts": [
+      {
+       "d7": "Glitter of Sirius",
+       "kind": "generic",
+       "text": "+60% spell damage with a staff",
+       "label": "adapted",
+       "note": "dealt 60 with attack_magic and weapon 7: 'spell' read as any magic-type skill, INT specials included"
+      }
+     ],
+     "rows": [
+      {
+       "family": "dealt",
+       "effects": [
+        {
+         "value": 60
+        }
+       ],
+       "conditions": [
+        {
+         "kind": "attack_magic"
+        },
+        {
+         "kind": "weapon",
+         "id": 7
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "slot": 2,
+     "id": 29134,
+     "name": "Star Light, Star Bright",
+     "desc": "Increase star damage dealt by 100％. Decrease fire, wind and water damage dealt by 50％.",
+     "parts": [
+      {
+       "d7": "Star Light, Star Bright",
+       "kind": "generic",
+       "text": "+100% star damage, -50% fire, wind and water",
+       "label": "exact",
+       "note": "dealt +100 on element 4, -50 on elements 1, 2, 3 (damage dealt reading)"
+      }
+     ],
+     "rows": [
+      {
+       "family": "dealt",
+       "effects": [
+        {
+         "value": 100
+        }
+       ],
+       "conditions": [
+        {
+         "kind": "element",
+         "id": 4
+        }
+       ]
+      },
+      {
+       "family": "dealt",
+       "effects": [
+        {
+         "value": -50
+        }
+       ],
+       "conditions": [
+        {
+         "kind": "element",
+         "id": 1
+        }
+       ]
+      },
+      {
+       "family": "dealt",
+       "effects": [
+        {
+         "value": -50
+        }
+       ],
+       "conditions": [
+        {
+         "kind": "element",
+         "id": 2
+        }
+       ]
+      },
+      {
+       "family": "dealt",
+       "effects": [
+        {
+         "value": -50
+        }
+       ],
+       "conditions": [
+        {
+         "kind": "element",
+         "id": 3
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "slot": 3,
+     "id": 29135,
+     "name": "Hunter Altair / Venus Desire",
+     "desc": "Recover HP and SP by units defeated x 3％ when defeating units. After an enemy falls: magic damage +50％, critical rate +30％, critical damage +20％.",
+     "parts": [
+      {
+       "d7": "Hunter Altair",
+       "kind": "generic",
+       "text": "recovers 15% SP on a kill",
+       "label": "adapted",
+       "note": "alias to D5 Corpse Cannibal (2095: HP and SP, 3% x units defeated, on a kill)"
+      },
+      {
+       "d7": "Venus Desire",
+       "kind": "generic",
+       "text": "on a kill, +50% INT, +30% crit rate, +20% crit damage",
+       "label": "adapted",
+       "note": "no kill-triggered state: on once the battle's defeated-enemy count is 1 or more (anyone's kill), capped at one step; INT read as magic damage dealt (a stat row cannot take a cap)"
+      }
+     ],
+     "alias": 2095,
+     "rows": [
+      {
+       "family": "dealt",
+       "effects": [
+        {
+         "value": 50,
+         "per": "defeated_enemy",
+         "max": 50
+        }
+       ],
+       "conditions": [
+        {
+         "kind": "attack_magic"
+        }
+       ]
+      },
+      {
+       "family": "crit_rate",
+       "effects": [
+        {
+         "value": 30,
+         "per": "defeated_enemy",
+         "max": 30
+        }
+       ]
+      },
+      {
+       "family": "crit_damage",
+       "effects": [
+        {
+         "value": 20,
+         "per": "defeated_enemy",
+         "max": 20
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "not_implemented": [
+    {
+     "d7": "Spica's Revolt",
+     "kind": "generic",
+     "text": "+50% stats if an enemy is Jumbified",
+     "why": "D5 has no Jumbify, and the runtime has no condition on another unit being giant"
+    }
+   ],
+   "specials": [
+    {
+     "d7": "Ten Stars Unleashed",
+     "id": 17089,
+     "level": 1,
+     "relation": "new",
+     "copy_of": {
+      "vanilla": 10612
+     },
+     "set": {
+      "formula": 3,
+      "element": 4
+     },
+     "note": "DRPG 十煌・解放！ (her level-50 source command, not built by DRPGSKILL1: no D5 row meaning); built here as a star attack on its own overlay slot id"
+    },
+    {
+     "d7": "Nightmare Impact",
+     "id": 17090,
+     "level": 50,
+     "relation": "same name"
+    },
+    {
+     "d7": "Ruin Overlord's Legion",
+     "id": 17091,
+     "level": 200,
+     "relation": "new",
+     "copy_of": {
+      "vanilla": 10542
+     },
+     "set": {
+      "formula": 3
+     }
+    }
+   ],
+   "spells": [
+    [
+     1301,
+     1
+    ],
+    [
+     1302,
+     20
+    ],
+    [
+     1303,
+     50
+    ],
+    [
+     1304,
+     100
+    ],
+    [
+     1305,
+     200
+    ]
+   ],
+   "overload": {
+    "id": 7108,
+    "name": "Yuushi Kyousei",
+    "like": 107,
+    "label": "adapted",
+    "d7": "+20 magic range",
+    "note": "works like D5 Comet Disaster (107, star attack on every enemy on the map): her magic reaches the whole map once instead of for a while"
+   }
+  }
+ },
+ "stopped": {
+  "DRPG_Core_AsagiAsagiri_173": {
+   "index": 0,
+   "d7_name": "Asagi",
+   "why": "DRPG 173 アサギ・アサギリ is not the base Asagi: its character master description calls it the male Asagi who stars in an action game HGC Asagi made. Disgaea RPG's base Asagi is 43 主人公アサギ, which this project carries as D5's own Asagi (char 240) with the DRPG_Outfits_Asagi costume pack. Not applied; coordinator decision (D5's vanilla Asagi like Tyrant Valvatorez / Overlord Priere, or 173 anyway)."
+  }
+ }
+}

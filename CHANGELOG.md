@@ -1,5 +1,49 @@
 # D5 Mod Kit — changes
 
+## Next release
+
+**Install**
+* **Installing many character packs needs far less memory.** A build used to read every enabled mod's files into
+  memory and keep them until the install had finished: a profile of 282 packs (3.8 GiB of sprite files) needed more
+  than 10 GB and could not finish on a 16 GB Mac. The build now keeps only the path of a mod file nobody else
+  edits, moves large generated content to a temporary file, and the installer handles one archive member at a time.
+  The same profile now peaks at about 3.9 GiB, and the installed files are the same bytes. On macOS
+  `tools/install_mods.py`, `Start D5 Mod Kit.command` and the window itself (`D5ModKit.pyw`, however it is started)
+  also set `MallocLargeCache=0`, which stops freed buffers from being counted against the kit. Details and the measurements: `docs/INSTALL_MEMORY.md`.
+
+**Characters**
+* **Monsters from Disgaea RPG and Disgaea D2 use their own normal attack.** The game looks up the attack script of a
+  character numbered 2000 or less by its number, not by its sprite, so 37 Disgaea RPG monsters (Taro, Hanako, Tink,
+  the Colossal Prinny ...) played a plain default hop or another character's attack. The kit now has the game look
+  those up by sprite. The attack scripts were already in the packs: installing with this version is enough, nothing
+  has to be rebuilt, and saves keep their characters. Pringer Z and Baal Slave (Disgaea D2) had no attack script of
+  their own; their packs have to be rebuilt once. Details: `docs/MONSTERS.md`. Checked offline, not yet seen in the game.
+
+**Mods**
+* **Deleting a mod warns when another mod's outfit copied its evilities, skills or voice.** An outfit made with
+  *Copy values from* stores ids, not definitions. Deleting a mod that defines an evility, learned skill, Overload or
+  voice another mod's outfit uses now lists those outfits and ids in the delete question (including several mods
+  deleted at once; an outfit and its source mod deleted together are safe). The install log also names each
+  affected outfit and the missing id instead of installing it silently.
+* **Evility list: which character has which evility.** `python tools/evility_list.py` writes `evility-list.md`
+  (add `--csv rows.csv` or `--json rows.json`; `--profile NAME` picks the profile, default MAIN): every evility your
+  installed mods add, grouped by game, with who has it (innate, learned at a level, or bought in the Skill Shop) and
+  what it does. It is built from your own mods each time you run it, so it stays current; rerun after installing
+  or changing mods.
+* **Disgaea RPG outfits for imported characters and classes (Ash and others).** Outfits › New outfit refused a
+  Disgaea RPG look for a character or class the kit had imported (for example D4 Ash, listed as "Ash (generic
+  class)"), because only the game's own characters had learned poses to borrow. Now such a row asks which game
+  character it moves like, like a recreated character does, and the outfit is built the same way. Monster-type
+  rows get a clear error instead.
+* **The map views zoom and turn from the keyboard.** In the stage and skill-preview 3D views, `+`/`=` zooms in,
+  `-` zooms out and the arrow keys turn the camera, for a trackpad or a mouse without a wheel or middle button.
+
+**Browse Mods**
+* **Plain reasons when the mod list or a download fails.** The banner used to show raw network errors
+  (`urlopen error`, `CERTIFICATE_VERIFY_FAILED`, `HTTP Error 404`). It now says what went wrong first, for example
+  "no connection to GitHub: check internet, firewall or proxy", "GitHub didn't answer in time" or "GitHub is
+  limiting requests", with the original detail in brackets after it.
+
 ## 1.6.12 (2026-12-10)
 
 **Mods**

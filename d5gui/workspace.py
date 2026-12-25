@@ -61,6 +61,7 @@ class Workspace(QObject):
     mods_changed = pyqtSignal()
     file_changed = pyqtSignal(str)  # vpath edited in the active mod
     log_message = pyqtSignal(str)
+    preset_error = pyqtSignal(str)  # a sprite's extra colours fell back to hue matching (colorvariants.on_preset_error)
 
     def __init__(self):
         super().__init__()

@@ -41,6 +41,8 @@ LOOP_VAR = 0x3F21      # the current loop value (same marker as D5's $16161 / 0x
 FACING_VAR = 0xEB29    # relative facing quadrant (SCENERE1: 0xeb29 selects relative facing)
 SLOT_PRESENT = 0xEB8C  # + i: target slot i present (event 2000817)
 
+# D1CREBUILD1: ops 64 (= 65), 74 and cf (= 74 with a leading u16) are NOT in this table on purpose: a name here would change the
+# ledger of the options-off build (its `unknown` list and the "unknown" text); they are carried only with `new_cmds`.
 # opcode -> (name, what it does on screen). "proven" rows cite SCENERE1's handler table; "read" rows were read
 # from the decomp of the VM (0x7100098370) in this lane; "unidentified" rows are named by their handler only.
 OPCODES = {
@@ -195,6 +197,17 @@ def condition_true(results, conns):
     return True
 
 
+OWN_ANIMATION = "Animation: Disgaea 1's own."
+
+
+def own_animation_text(desc):
+    """D1CLIVE1: the description of an attack whose own Disgaea 1 scene was converted says so. The planner wrote
+    "Animation: D5's <stand-in>." for the stand-in's borrowed animation; once the scene is the source's own, that sentence is
+    wrong (Angelic Gospel read "Animation: D5's Evil Healing." while it plays Disgaea 1's own light). Other text is kept."""
+    import re
+    return re.sub(r"Animation: D5's [^.]*\.", OWN_ANIMATION, desc) if isinstance(desc, str) else desc
+
+
 def effect_reversed(f: dict) -> bool:
     """op 6f: the spawn's speed operand is a negative s16 (the instance plays backwards from its last frame)"""
     return 0x8000 <= f.get("speed", 0) < 0x10000
@@ -233,7 +246,7 @@ def fields(cmd: Cmd) -> dict:
         return {"ticks": u16(a, 0), "distance": u16(a, 2)}
     if op == 0x2C:
         return {"actor": u16(a, 0), "x": s16(a, 2), "y": s16(a, 4), "z": s16(a, 6), "ticks": u16(a, 8)}
-    if op == 0x65:
+    if op in (0x64, 0x65):
         return {"actor": u16(a, 0), "relative_to": u16(a, 2), "x": s16(a, 4), "y": s16(a, 6), "z": s16(a, 8),
                 "ticks": u16(a, 10), "mode": a[12]}
     if op == 0x0C:
@@ -263,6 +276,19 @@ def fields(cmd: Cmd) -> dict:
         if op == 0xCE:
             out["ext"] = u16(a, 0)
         return out
+    if op in (0x74, 0xCF):
+        # D1CREBUILD1: 19 bytes (cf: 21): effect, anchor, x, y, z, size, speed, then the layer is ONE byte, start, end
+        i = 2 if op == 0xCF else 0
+        out = {"effect": u16(a, 0 + i), "actor": u16(a, 2 + i), "x": s16(a, 4 + i), "y": s16(a, 6 + i),
+               "z": s16(a, 8 + i), "size": u16(a, 10 + i), "speed": u16(a, 12 + i), "layer": a[14 + i],
+               "start": u16(a, 15 + i), "end": u16(a, 17 + i)}
+        if op == 0xCF:
+            out["ext"] = u16(a, 0)
+        return out
+    if op == 0x77:
+        # D1CREBUILD4: case 'w' (0x7100098370): actor, ticks, centre unit, then x, z, end radius (tenths) and the sweep in degrees
+        return {"actor": u16(a, 0), "ticks": u16(a, 2), "centre": u16(a, 4), "x": s16(a, 6), "z": s16(a, 8),
+                "radius": s16(a, 10), "sweep": s16(a, 12)}
     if op == 0x78:
         return {"actor": a[0], "action": a[1]}
     if op == 0xC8:
@@ -274,10 +300,18 @@ def fields(cmd: Cmd) -> dict:
     if op == 0x24:
         return {"group": u16(a, 0), "ticks": u16(a, 2), "r": a[4], "g": a[5], "b": a[6], "alpha": a[7],
                 "x": s16(a, 8), "y": s16(a, 10), "z": s16(a, 12), "raw": a[2:].hex()}
-    if op == 0x2A:
+    if op in (0x2A, 0x2E):
         return {"ticks": u16(a, 0), "x": s16(a, 2), "y": s16(a, 4), "z": s16(a, 6)}
+    if op == 0x2B:                       # case '+': u16 ticks, u16 value (value / 16, 0 = 320)
+        return {"ticks": u16(a, 0), "value": u16(a, 2)}
     if op == 0x1B:
-        return {"ticks": u16(a, 0), "raw": a[2:].hex()}
+        # D1CBACK1: four colour slots of three bytes each, TL, TR, BL, BR (the draw 71000b20ec), bytes R, G, B inside a slot
+        return {"ticks": u16(a, 0), "raw": a[2:].hex(),
+                "slots": [tuple(a[2 + 3 * k: 5 + 3 * k]) for k in range(4)] if len(a) >= 14 else None}
+    if op == 0x23:
+        return {"actor": u16(a, 0), "raw": a.hex()}
+    if op == 0x79:
+        return {"actor": u16(a, 0), "value": a[2] if len(a) > 2 else None, "raw": a.hex()}
     if op == 0x27:
         return {"actor": u16(a, 0), "raw": a[2:].hex()}
     if op == 0x07:
@@ -345,6 +379,7 @@ class Run:
         self.releases = []             # (tick, actor operand, pose id, how)
         self.log: list[Exec] = []
         self.tasks: list[Task] = []
+        self.task_end = {}             # task id -> tick it ended (D1CREBUILD6: its group slots are freed then, FUN_71000951b0)
         self.tick = 0
         self.unknown = set()
         self.helpers = {}              # uid -> dict(id, value, source, char, task, event, tick, end) (D1CHELP1)
@@ -366,6 +401,7 @@ class Run:
 
     def end_task(self, t: Task):
         t.done = True
+        self.task_end.setdefault(t.id, self.tick)
         for uid in t.helpers.values():
             self.helpers[uid]["end"] = self.tick
         for uid in t.orphans:
@@ -435,6 +471,10 @@ class Run:
                 # D1CTRIAL3 R4: sub 4 value = the actor to freeze (< 10000) or 10000 + the actor to leave running
                 v = f["value"]
                 res["frozen"] = self.resolve(t, v - 10000 if v >= 10000 else v, loop=False)
+            if op == 0x77:
+                res["centre"] = self.resolve(t, f["centre"], loop=False)
+            if op == 0xC8 and f["sub"] == 0x21:
+                res["home_actor"] = self.resolve(t, f["value"], loop=False)    # D1CREBUILD4: value = the actor
             if op == 0x24 and f.get("group") == LOOP_VAR:
                 res["group"] = self.loop_value       # case '$': FUN_7100049400 then the 0x3f21 loop read
             ex = Exec(self.tick, t.event, c.offset, c.op, f, t.id, res)
@@ -562,6 +602,7 @@ def read_trace(text: str):
 # 1xxxx = where actor xxxx is now. D5 builtin setup / teardown events as the D4 and DD2 routes use them.
 D5_CASTER, D5_TARGET, D5_ALL = 1256, 3600, 3603
 D5_START, D5_END = 12000010, 12000011
+CAST_PLACE = 0xD2     # D1CREBUILD13: operand 0xd2 of op 64 / 65 (FUN_7100098370 case 'e': work +0x16c / +0x170 = x, z of the attack area's first cell, FUN_71000af784)
 D5_ACTOR = {CASTER: D5_CASTER, TARGET: D5_TARGET, ALL_TARGETS: D5_ALL,
             # D1CBULK1: mapped target slot 0 (work +0xd8; present when 0xeb8c is set, 2000817) acts on the target(s);
             # one D5 body serves every target count, so it is D5's every-target selector (an effect anchors on 3600)
@@ -595,6 +636,11 @@ INVISIBLE = 59100 - 65536   # D5 6410 source u16 59100 = mode 5 sprite 9100, the
 HIGH_AIM = 1000     # D1CFOLLOW1: a camera aim offset this high (tenths) is a sky aim that a follow change takes back
 
 
+STAGE_FIELD, STAGE_BACKDROP = 900001, 900002      # model ids the builder answers for the separate stage's field and forest backdrop (d5lib.d1cstage)
+STAGE_LENS = 5590            # D1CREBUILD8: Disgaea 1's own lens during the stone stage, 4.83 degrees (the research: projection [1][1] 23.70), D5 3250 value 27008 / fov
+STOCK_STAGE_HIDE, STOCK_STAGE_BACK1, STOCK_STAGE_BACK2 = 12000041, 12000042, 12000040    # Disgaea 5's own helper events for a scene with a stage of its own
+
+
 class Lowering:
     """D1C executed commands -> D5 commands at the same tick, with a ledger of everything not carried.
 
@@ -603,7 +649,7 @@ class Lowering:
 
     def __init__(self, se_map, voice_map, shake_scale=20, volume_scale=80 / 128, effects=None, fx_slots=range(100, 128),
                  poses=None, caster_char=None, helpers=True, family_map=None, open_cmds=False, spawn_tints=None,
-                 weapon=0, body_cmds=False):
+                 weapon=0, body_cmds=False, new_cmds=False, round6=False, round7=False, flat_attached=False, follow_height=False, facing_quadrant=False, light_rule=False, follow_target=False, cast_place=False, group_tween=False, black_sky=False, raw_node=False, slot_overflow=False, cast_spawn=False):
         """effects: D1C effect id -> dict(d5=D5 effect id, frames=last frame of the record, offset=(x, y, z) D5
         script units relative to the caster, speed/scale from the spawn) -- see d5lib.d1ceffects; None: not carried
 
@@ -615,12 +661,69 @@ class Lowering:
         self.se_map, self.voice_map = se_map, voice_map
         self.effects = effects or {}
         self.fx_slots = list(fx_slots)
+        # round 15: every D5 effect-slot command (3c00 / 3c02 / 3c10 / 3c18 / 3c64 / 3c80) accepts slots 0..255 (each handler tests < 0x100, e.g. script_cmd_effect_create 0x140179830);
+        # the pool 100..127 ran dry in Fiery Column (28 live at tick 158) and the pillar's spawns were left out. With the option the spawns that find no free slot in 100..127 take 128..159.
+        if slot_overflow:
+            self.fx_slots += list(range(128, 160))
+        # round 15: a spawn anchored on actor 0xd2 (the attack area's first cell, as in op 65) is anchored on the first target (Quadra Nosedive's four explosions)
+        self.cast_spawn = bool(cast_spawn)
         self.slots_used = []
         self.slot_end = {}
         self.open_cmds = bool(open_cmds)
         # D1CTRIAL3: R1-R4 body commands (67 full state table, c8 sub 4 / 5 freeze, 65 mode 1 jump, 2d gravity).
         # body_cmds=False is the d1ccmd1 behaviour; weapon = the caster's D1C weapon type for the state table
         self.body_cmds = bool(body_cmds)
+        self.floor_cmds = self.body_cmds       # D1CREBUILD1: enrol a unit under gravity
+        # D1CREBUILD1 new_cmds (needs open_cmds): ops 64, 74, cf and the current-place reference of a move; off = round 1
+        self.new_cmds = bool(new_cmds) and self.open_cmds
+        # D1CREBUILD4: D1C keeps a HOME place (+0x178 / +0x1d0 / +0x180) apart from the CURRENT place (+0x16c..). Camera aims (2c),
+        # moves (64, 65) and placed effects with a layer below 100 use the HOME of the unit they name. HOME changes only when a
+        # scene helper is moved in 0 ticks (shared end of 64 / 65) or by c8 sub 0x21 (home = current place).
+        # hpos: D5 actor -> (anchor actor, (dx, dy, dz)) = the anchor's START place + offset (D5 axes, y up); an actor not in
+        # hpos has its home at its own start place. cpos: the same for the place the last move leads to, with its end tick.
+        self.home_cmds = self.new_cmds and self.body_cmds
+        # D1CREBUILD6: effect groups belong to ONE TASK (task + 0x88 + n holds a slot of a global pool of 31, FUN_7100098370 case '$' and
+        # 'r'; every new task starts with 0xff = none, FUN_71000953f4; the slots are freed when the task ends, FUN_71000951b0). Group state
+        # and tints are keyed by that global slot: a task that never ran a 24 for group n reads slot 0 (defaults); a slot freed by an ended
+        # task is taken again by the lowest free index and then overwritten by that task's 24.
+        self.round6 = bool(round6) and self.new_cmds
+        self.round7 = bool(round7) and self.round6      # D1CREBUILD7: the separate stage hides the map the way stock scenes do (events 12000041 / 12000042 / 12000040)
+        # D1CREBUILD8 (needs round7): the instance turn (3c64 and its kin) is written with the D1C angles as they are. Round 5 mirrored x and z
+        # like the model's nodes, but D5 builds the instance matrix from the raw angles in its own y-down frame AFTER it has negated every
+        # vertex y (0x1402fa0a0) and node place y (0x1402fd7b0), exactly the frame D1C turns in (FUN_71000c7b04 adds the group turn to part 0's
+        # angles, FUN_71000c8480 builds the matrix): a mirrored z stands a flat ring up (Armageddon's circles, group turn 0 / 135 / 300).
+        self.flat_attached = bool(flat_attached) and self.round7
+        # D1CREBUILD11: the camera that follows a unit (op 28 mode 2) follows its live height too (default off: every byte as before)
+        self.follow_height = bool(follow_height)
+        # D1CREBUILD12: the quadrant given to run() is the D5 facing itself (not 4 - facing): the quarter turn the converter adds to an absolute camera yaw (2e) then
+        # runs the other way round (D5 az = 45 + 3268 yaw rises 90 per facing; live: Holy Lightning)
+        self.facing_quadrant = bool(facing_quadrant)
+        self.cast_place = bool(cast_place)            # round 13: op 64 / 65 relative_to 0xd2 (the cast's target place) is the first target's place
+        self.follow_target = bool(follow_target)      # round 13: a followed caster that moves relative to ANOTHER unit takes the camera there (see the 0x65 branch)
+        self.light_rule = bool(light_rule) and self.round7      # D1CLIVE1 / round 13: a group alpha of 0 at the spawn is baked as 100 % and faded in (see floor_alpha)
+        # round 14: a 24 turn that is still tweening when an instance spawns into the group gives the instance the group's CURRENT angle and the rest of the
+        # tween (round 13 and before gave it the target at once: a ring turning to 1440 degrees = four whole turns spawned flat, Hero Slash)
+        self.group_tween = bool(group_tween)
+        self.raw_node = bool(raw_node)    # round 14 (experiment): the effect model's node x / z turns are written unchanged (d1ceffects.to_d5 raw_node)
+        self.rot_tween = {}           # group -> (start (x, y, z), tick, ticks, target (x, y, z)) of the latest turn
+        # round 14: a 1b whose four corners are all zero while backdrop 5 / 6 is on draws nothing over it (the sky stays black); round 13 took it for "the map's own sky"
+        self.black_sky = bool(black_sky)
+        self.quadrant = 0
+        self.units_hidden = False     # c8 sub 0x19 hid every unit but the caster and the targets (sub 0x1a shows them again)
+        self.stage_slots = []         # D1CREBUILD7: effect slots holding the stage's field / backdrop models
+        self.stage_all = []           # D1CREBUILD8: every slot a stage model was ever loaded into (all get a 3c02 at the end, whatever the scene reached)
+        self.stage_plan = []          # D1CREBUILD8: [(tick of a c8 sub 0x0d, model key)] the scene will show after the flat field (read ahead from op 70)
+        self.stage_shown = None       # slot of the field model on show
+        self.stage_next = None        # (slot, entry) of the field model loaded ahead for the next c8 0d
+        self.stage_step = 0           # c8 0d calls seen
+        self.stage_used = False       # c8 sub 0x09 1 (the stone field) ran: the end block restores the lens, the models, the map and the units whatever came before
+        self.map_hidden = False       # c8 sub 0x0a switched the battle map off (0x0b gives it back)
+        self.made_helpers = set()     # D5 helper actors created so far
+        self.task_slots = {}          # (task id, group) -> global group slot (1..31)
+        self.slot_owner = {}          # global group slot -> task id that holds it
+        self.run_ends = {}            # task id -> end tick (from the Run)
+        self.hpos = {}
+        self.cpos = {}
         self.weapon = int(weapon or 0)
         self.gravity = {}             # D5 caster / target actor -> its last 2d value (restored to default at the end)
         self.stopped = set()          # D5 actors frozen by c8 sub 4 (a new motion thaws them, D1C 66 / D5 6560)
@@ -648,6 +751,11 @@ class Lowering:
         self.family_map = {int(k): int(v) for k, v in (family_map or {}).items()}
         self.helper_d5, self.helper_info, self.helper_max = {}, {}, 0
         self.follow_61 = False
+        # D1CBACK1 (open_cmds only): D5 scene actors hidden by a 23 (a later 6e on the same D5 id shows them again),
+        # and whether the last backdrop command left a changed backdrop (the scene ends with 2835 then)
+        self.hidden = set()
+        self.backdrop_changed = False
+        self.shadow_last = {}         # D5 caster / target selector -> the last 6470 mode a 79 wrote (open_cmds)
 
     def drop(self, e: Exec, why):
         key = (e.event, f"{e.op:02x} {e.name}" + (f" sub {e.fields['sub']:#x}" if e.op == 0xC8 else ""))
@@ -775,6 +883,10 @@ class Lowering:
         self.follow_61 = getattr(run, "follow_61", False)
         self.plan_helpers(run)
         self.run_length = run.length
+        self.run_ends = dict(getattr(run, "task_end", {}))
+        self.quadrant = run.vars.get(FACING_VAR, 0)
+        if self.round7:
+            self.plan_stage(run)
         for e in run.ops():
             self.lower(e)
         self.finish()
@@ -796,6 +908,45 @@ class Lowering:
             if v != -100:
                 self.out.append((end, 0x6610, [who, -100], "end of scene: the D1C 2d gravity is back to the default "
                                  "(0.163) so the D5 unit does not keep the scene's value"))
+                if self.floor_cmds:
+                    self.out.append((end, 0x6600, [who, 1], "end of scene: enrol the unit again so the ground stops "
+                                     "the fall (world_obj_pre_step clamps to the ground only for an enrolled object)"))
+        if self.open_cmds:
+            # a unit's shadow byte is set to 1 again whenever D1C initialises the unit (0x7100045ce0); D5 keeps the 6470
+            # mode a scene wrote, so a caster / target a 79 left at 0 gets mode 1 back (a scene-made helper is hidden
+            # at its end and needs nothing)
+            for who, v in sorted(self.shadow_last.items()):
+                if v == 0:
+                    self.out.append((end, 0x6470, [who, 1], "end of scene: the shadow a 79 switched off is back "
+                                     "(D1C sets the unit's shadow byte to 1 when it is initialised)"))
+        if self.round7 and self.stage_used:
+            # D1CREBUILD8: the end block of a scene with the stone field puts everything back whatever point the scene was left at (a skip runs this block):
+            # every model slot of the stage freed, the battle lens and distance, the units and the map. Repeating what the scene already did is harmless.
+            fake = Exec(end, 0, -1, -1, {}, 0)
+            self._stage_models_end(fake, "end of scene")
+            for slot in self.stage_all:
+                if any(t == end and c == 0x3C02 and a == [slot] for t, c, a, _w in self.out):
+                    continue                  # already freed on this tick
+                self.out.append((end, 0x3C02, [slot], "end of scene: every slot the stage ever used is freed (a skip may come before the scene's own end of the stage)"))
+            self.emit(fake, 0x3250, [0, 0], "end of scene: the battle lens again (3250 value 0)")
+            self.emit(fake, 0x3230, [0, 0], "end of scene: the battle camera distance again (3230 value 0)")
+            self._units_back(fake, "end of scene")
+            self._stage_back(fake, "end of scene")
+            self.map_hidden = False
+        if self.round6 and self.units_hidden:
+            fake = Exec(end, 0, -1, -1, {}, 0)
+            self._units_back(fake, "end of scene (a c8 sub 0x19 was not undone)")
+        if self.round6 and self.map_hidden:
+            if self.round7:
+                self._stage_models_end(Exec(end, 0, -1, -1, {}, 0), "end of scene")
+                self._stage_back(Exec(end, 0, -1, -1, {}, 0), "end of scene (a c8 sub 0x0b was not reached)")
+            else:
+                self.out.append((end, 0x2820, [100, 100, 100, 100, 0], "end of scene: the battle map a c8 sub 0x0a switched off is back"))
+            self.map_hidden = False
+        if self.open_cmds and self.backdrop_changed:
+            self.out.append((end, 0x2835, [0], "end of scene: the backdrop a 1b changed goes back to the map's own "
+                             "(D5 has no backdrop of its own to restore to at the end)"))
+            self.backdrop_changed = False
         total, rows = 0, []
         for k, (tick, n, e, a) in enumerate(self.hits):
             # the VM's split of total / n: display k (counter +0x44) gets one more when n - (total mod n) <= k
@@ -833,23 +984,82 @@ class Lowering:
         lay = f["layer"]
         if op in (0x6F, 0x72, 0xCC, 0xCE):
             return lay - 100 if lay >= 100 else lay
-        return lay if lay < 12 else 0
+        return lay if lay < 12 else 0          # 71 / cd / 74 / cf
+
+    def gkey(self, e, group, create=False):
+        """the key of a group's state: the group number itself (before round 6) or the global slot the event's task holds for it"""
+        if not self.round6:
+            return group
+        if group <= 0 or group >= 12:
+            return 0
+        k = (e.task, group)
+        if k in self.task_slots:
+            return self.task_slots[k]
+        if not create:
+            return 0
+        for slot in range(1, 32):                  # the pool scan takes the lowest free index (case '$' 0x7100098370)
+            owner = self.slot_owner.get(slot)
+            if owner is None or self.run_ends.get(owner, 1 << 30) <= e.tick:
+                if owner is not None:
+                    self.task_slots = {kk: v for kk, v in self.task_slots.items() if v != slot}
+                self.slot_owner[slot] = e.task
+                self.task_slots[k] = slot
+                return slot
+        return None                                # pool full: the 24 does nothing
+
+    def tint_for(self, e, group):
+        """the group tint (r, g, b, a) the spawn's model is built with, None when its group has no 24 yet"""
+        return self.floor_alpha(self.group_tint.get(self.gkey(e, group)))
+
+    def floor_alpha(self, tint):
+        """D1CLIVE1 (Angelic Gospel showed no light at all): D5 3c80 only MULTIPLIES the model's vertex colour (0x14017cd20: the
+        slot colour times the vertex colour, x2 range), so a model baked with alpha 0 can never be faded in: a D1C scene spawns its
+        light with the group's alpha at 0 and a later 24 tweens it up, and 3c80 100 -> 199 % of 0 stays 0. A group alpha of 0 at the
+        spawn is therefore baked as 100 % and the slot starts at 0 % through a 3c80 at the spawn (_spawn_group_state); the later 24
+        then takes it up by ratio(want, 100). The picture is the same until a 24 raises it; from then on it can be seen."""
+        if tint is None or not self.light_rule or len(tint) < 4 or tint[3] > 0:
+            return tint
+        return (tint[0], tint[1], tint[2], 1.0)
 
     def _baked_tint(self, effect, group):
         """the tint (percent R, G, B, A) the builder put into this effect's model: a per-effect override, else the
         group's colour at spawn time (the bake the converter has always done), else normal"""
         ov = self.spawn_tints.get(effect)
-        t = ov if ov is not None else self.group_tint.get(group, (1.0, 1.0, 1.0, 1.0))
+        t = ov if ov is not None else self.floor_alpha(self.group_tint.get(group, (1.0, 1.0, 1.0, 1.0)))
         return tuple(round(c * 100) for c in t)
+
+    def _turn(self, rot):
+        """D1CREBUILD5: the D5 operands of a group turn. The builder stores every model with y negated (D1C y points down) and negates the
+        x and z angles of every node for it; the instance turn (3c64) is built by the same matrix code, so it needs the same mirror: x and z
+        negated, y kept (a turn conjugated by the y mirror). The D1C turn is added to part 0's animated angle (FUN_71000c7b04 / c8480).
+        Without the new carries the angles pass unchanged, as before. D1CREBUILD8 flat_attached: they pass unchanged here too (see __init__)."""
+        if not getattr(self, "new_cmds", False) or getattr(self, "flat_attached", False):
+            return list(rot)
+        return [0 - rot[0] if rot[0] else 0, rot[1], 0 - rot[2] if rot[2] else 0]
 
     def _spawn_group_state(self, e, slot, effect, group):
         """D1CCMD1: an instance spawned into a group whose 24 already ran starts at that group's state. The colour is
         already in the model the builder made, so only a leftover multiplier from a previous occupant of the slot is
         reset; the rotation has no model form and is set on the slot (3c64, snap)."""
+        group = self.gkey(e, group)                # D1CREBUILD6: the task's own group slot (the group itself before)
         self.slot_baked[slot] = self._baked_tint(effect, group)
         rot, _colour = self.group_state.get(group, ((0, 0, 0), (100, 100, 100, 100)))
+        if self.group_tween and group in self.rot_tween:
+            cur, left = self._rot_now(group, e.tick)
+            if cur == tuple(rot):
+                left = 0                      # already at the target (a 24 that only changes the colour): nothing to turn on
+            if left > 0 and self.slot_rot.get(slot, (0, 0, 0)) != cur:
+                self.emit(e, 0x3C64, [slot, 0, *self._turn(cur)],
+                          f"group {group} is still turning to {rot} when this instance spawns: it starts at the group's angle now, {cur}")
+            if left > 0:
+                self.emit(e, 0x3C64, [slot, left, *self._turn(rot)],
+                          f"... and turns on to {rot} over the {left} ticks the group's 24 has left")
+                self.slot_rot[slot] = rot
+                cur = rot
+            rot_snap = cur
+            rot = rot_snap if left <= 0 else rot
         if self.slot_rot.get(slot, (0, 0, 0)) != rot:
-            self.emit(e, 0x3C64, [slot, 0, *rot],
+            self.emit(e, 0x3C64, [slot, 0, *self._turn(rot)],
                       f"group {group} already turned to {rot} when this instance spawns: D5 3c64 snaps it (the group "
                       f"state of an earlier 24)")
         self.slot_rot[slot] = rot
@@ -858,6 +1068,15 @@ class Lowering:
                       "slot reused from a group with a live colour multiplier: back to as drawn (its own model carries "
                       "the group colour)")
         self.slot_colour[slot] = (100, 100, 100, 100)
+        raw = self.group_tint.get(group)
+        if self.light_rule and raw is not None and len(raw) >= 4 and raw[3] <= 0 and self.spawn_tints.get(effect) is None:
+            # the model was baked at alpha 100 % (floor_alpha): start the slot at the group's real colour so it is invisible until a 24 raises it
+            want = tuple(round(c * 100) for c in raw)
+            ratio = tuple(self.ratio(c, b) for c, b in zip(want, self.slot_baked[slot]))
+            self.emit(e, 0x3C80, [slot, 0, *ratio],
+                      f"group {group} alpha is 0 when this instance spawns: the model carries 100 %, the slot starts at {ratio} % "
+                      f"so a later 24 can fade it in (3c80 only multiplies the vertex colour)")
+            self.slot_colour[slot] = ratio
         self.slot_group[slot] = group
 
     def group_24(self, e: Exec, group, ticks, colour, rot):
@@ -869,13 +1088,21 @@ class Lowering:
             self.drop(e, f"group {group}: the handler returns without doing anything (group 0 and 12 or more are a "
                          f"no-op, case '$' 0x7100098370:806)")
             return
+        shown = group
+        group = self.gkey(e, group, create=True)
+        if group is None:
+            self.drop(e, f"group {shown}: all 31 group slots are taken, the 24 does nothing (case '$' 0x7100098370)")
+            return
+        if self.group_tween:
+            now, _left = self._rot_now(group, e.tick) if group in self.rot_tween else (tuple(self.group_state.get(group, ((0, 0, 0),))[0]), 0)
+            self.rot_tween[group] = (tuple(now), e.tick, ticks, tuple(rot))
         self.group_state[group] = (rot, colour)
-        self.state(e, f"group {group} colour {colour} % / rotation {rot}: kept as group state for the instances "
+        self.state(e, f"group {shown} colour {colour} % / rotation {rot}: kept as group state for the instances "
                       f"spawned into the group from now on (the 24 tables are global and permanent)")
         live = [s for s, g in self.slot_group.items() if g == group and self.slot_end.get(s, -1) > e.tick]
         for slot in sorted(live):
             if self.slot_rot.get(slot, (0, 0, 0)) != rot:
-                self.emit(e, 0x3C64, [slot, ticks, *rot],
+                self.emit(e, 0x3C64, [slot, ticks, *self._turn(rot)],
                           f"group {group} turned to {rot} over {ticks} frames: D5 3c64 (turn TO, the absolute target "
                           f"the 24 stores, 0x71000497e8)")
                 self.slot_rot[slot] = rot
@@ -886,6 +1113,14 @@ class Lowering:
                           f"group {group} colour {colour} % over {ticks} frames: D5 3c80 {ratio} % (the model's "
                           f"vertex colour already carries {baked} %)")
                 self.slot_colour[slot] = ratio
+
+    def _rot_now(self, group, tick):
+        """(angles now, ticks left) of the group's latest 24 turn: linear from where the turn started to its target"""
+        start, t0, ticks, target = self.rot_tween[group]
+        if ticks <= 0 or tick - t0 >= ticks:
+            return tuple(target), 0
+        k = (tick - t0) / ticks
+        return tuple(round(a + (b - a) * k) for a, b in zip(start, target)), ticks - (tick - t0)
 
     @staticmethod
     def ratio(want, baked):
@@ -930,7 +1165,8 @@ class Lowering:
         if speed == 0:
             self.drop(e, f"effect {f['effect']} spawned with speed 0 (never ends): not carried")
             return
-        bounded = op in (0x72, 0xCE)
+        bounded = op in (0x72, 0xCE, 0x74, 0xCF)
+        attached = op in (0x74, 0xCF)
         # 72 keeps the sign of its rate: D5 3c18 starts a negative rate at the window's end (0x140179b00), the same
         # rule as FUN_710005726c; the model is then played forward (the builder is asked for the forward model).
         step = speed if bounded else abs(speed)
@@ -950,12 +1186,18 @@ class Lowering:
         self.slot_end[slot] = e.tick + life
         if slot not in [s for s, _ in self.slots_used]:
             self.slots_used.append((slot, f["effect"]))
-        anchor = self.actor(e.actor())
+        anchor = D5_TARGET if (self.cast_spawn and e.actor() == CAST_PLACE) else self.actor(e.actor())
         if anchor == D5_ALL:
             anchor = D5_TARGET            # an effect is shown once, on the main target
         off = fx.get("offset")
         if off is None:           # the spawn's own offset: D1C tenths of world units = D5 script units, y down
             off = [f["x"], -f["y"], f["z"]]
+        if self.home_cmds and not attached and op not in (0x71, 0xCD) and anchor not in (D5_ALL, D5_TARGET):
+            # D1CREBUILD4 (VM 6f / 72 at 0x7100098370:3074): layer below 100 = the unit's HOME place, 100 or more = where it is now
+            if f["layer"] < 100:
+                anchor, off = self.home_ref(anchor, off)
+            elif anchor in self.cpos:
+                anchor = 10000 + anchor
         self.emit(e, 0x3C00, [slot, fx["d5"]], f"load D5 effect {fx['d5']} (D1C effect {f['effect']}, d5lib.d1ceffects)")
         if not bounded and op in (0x6F, 0xCC):
             self.emit(e, 0x3C10, [slot, anchor, *off, round(spawn["scale"] * 1000), round(spawn["speed"] * 1000), 1],
@@ -967,15 +1209,367 @@ class Lowering:
                       f"show attached to actor {anchor} + {off}: size {spawn['scale']}, {spawn['speed']} frames a tick "
                       f"(D1C 71 passes the anchor as the instance's parent), once")
         else:
-            self.emit(e, 0x3C18, [slot, anchor, *off, round(spawn["scale"] * 1000), round(step / 100.0 * 1000), 1,
-                                  f["start"], f["end"], 0, 0],      # p11 / p12: no D1C source
+            self.emit(e, 0x3C22 if attached else 0x3C18,
+                      [slot, anchor, *off, round(spawn["scale"] * 1000), round(step / 100.0 * 1000), 1,
+                       f["start"], f["end"], 0, 0],      # p11 / p12: no D1C source
                       f"show at actor {anchor} + {off} from frame {f['start']} to {f['end'] or 'the model end'}: size "
-                      f"{spawn['scale']}, {step / 100.0} frames a tick (the spawn's own window, FUN_710005726c)")
-        self.emit(e, 0x3CD8, [slot, 2], "upright billboard (D1C part flag bit 1, FUN_71000c8480)")
+                      f"{spawn['scale']}, {step / 100.0} frames a tick (the spawn's own window, FUN_710005726c)"
+                      + (", following the anchor (74 passes it as the parent)" if attached else ""))
+        if not self.new_cmds:
+            self.emit(e, 0x3CD8, [slot, 2], "upright billboard (D1C part flag bit 1, FUN_71000c8480)")
         self.out.append((e.tick + life, 0x3C02, [slot], f"{e.event}@{e.offset:#x} effect end: the D1C instance ends "
                          f"after frame {fx['frames']} at speed {spawn['speed']} ({life - 1} ticks, FUN_7100056ee4)"))
+        if self.new_cmds:
+            # D1CREBUILD4: D5 3c00 / the show start the slot over (kit stage._h_load / _h_show: rotation 0, colour as drawn), so a
+            # turn or colour set on an earlier occupant of the slot is gone; the group state must be written again
+            self.slot_rot[slot] = (0, 0, 0)
+            self.slot_colour[slot] = (100, 100, 100, 100)
         if self.open_cmds:
             self._spawn_group_state(e, slot, f["effect"], self.group_of(f, op))
+
+    def home_ref(self, d5, off):
+        """D1CREBUILD4: (anchor, offset) that D5 reads as the D1C HOME place of actor d5 plus off. A plain D5 id is the unit's
+        start place, so a home that is not the start place is written as another unit's start place plus the difference."""
+        if not self.home_cmds or d5 not in self.hpos:
+            return d5, list(off)
+        b, o = self.hpos[d5]
+        return b, [off[0] + o[0], off[1] + o[1], off[2] + o[2]]
+
+    def moved_to(self, e, who, dest, ticks, is_helper):
+        """record where a move leads (current place) and, for a scene helper moved in 0 ticks, its new HOME"""
+        self.cpos[who] = (dest, e.tick + ticks)
+        if is_helper and ticks == 0:
+            self.hpos[who] = dest
+
+    def circle(self, e: Exec):
+        """D1CREBUILD4, op 77 (case 'w', 0x7100098370; walker 0x7100047924): the unit A runs round a centre. Every tick the angle
+        gains sweep / T and the radius is (start * left + end * (T - left)) / T (left read before it counts down),
+        x = Cx - sin(angle) * radius, z = Cz + cos(angle) * radius; the height is not touched. The centre is B's place at the
+        command (B is followed in D1C; here it is fixed at the command) plus (x, z); when B is A it is A's own place then.
+        Carried as a chain of short 6642 moves (corners on the true circle); the ledger line says the step and the largest
+        distance from the circle."""
+        f = e.fields
+        a, b = e.actor(), e.res.get("centre")
+        who = self.actor(a) if a is not None and self.known(a) else None
+        if who is None or who == D5_ALL:
+            self.drop(e, f"77 on {f['actor']:#x}: no D5 counterpart"); return
+        cp = self.cpos.get(who)
+        if cp is not None and cp[1] > e.tick:
+            self.drop(e, "77: the unit is still in a move; its place at the command is not known"); return
+        (anchor, (ax, ay, az)) = cp[0] if cp else (who, (0, 0, 0))
+        if f["centre"] == 0xC8 or b == a:
+            cx, cz = ax + f["x"], az + f["z"]
+        elif b is not None and self.known(b) and self.actor(b) != D5_ALL:
+            bb = self.actor(b)
+            cb = self.cpos.get(bb)
+            if cb is not None and cb[1] > e.tick:
+                self.drop(e, "77: the centre unit is still in a move"); return
+            (b_anchor, (bx, _by, bz)) = cb[0] if cb else (bb, (0, 0, 0))
+            if b_anchor != anchor:
+                self.drop(e, f"77: the centre unit's start place ({b_anchor}) and the unit's ({anchor}) are not related by anything the "
+                             f"converter knows: the start radius cannot be written"); return
+            cx, cz = bx + f["x"], bz + f["z"]
+        else:
+            self.drop(e, f"77: centre {f['centre']:#x} (none / scene point / camera) has no D5 place operand"); return
+        T, sweep, end_r = f["ticks"], f["sweep"], float(f["radius"])
+        r0 = math.hypot(ax - cx, az - cz)
+        a0 = math.degrees(math.atan2(ax - cx, az - cz)) * -1.0
+        if T == 0:
+            ang, rad = a0 + sweep, end_r
+            pts = [(0, 0, cx - math.sin(math.radians(ang)) * rad, cz + math.cos(math.radians(ang)) * rad)]
+            step, dev = 0, 0.0
+        else:
+            step = max(1, int(15 * T / abs(sweep))) if sweep else T
+            step = min(step, T)
+            pts = []
+            for m0 in range(0, T, step):
+                m = min(m0 + step, T)
+                ang = a0 + sweep * m / T
+                rad = (r0 * (T - m + 1) + end_r * (m - 1)) / T if m > 0 else r0
+                pts.append((e.tick + m0 - e.tick, m - m0, cx - math.sin(math.radians(ang)) * rad, cz + math.cos(math.radians(ang)) * rad))
+            dth = abs(sweep) * step / T
+            dev = max(r0, end_r) * (1 - math.cos(math.radians(min(dth, 180) / 2)))
+        for off_t, dur, x, z in pts:
+            self.out.append((e.tick + off_t, 0x6642, [who, anchor, round(x), ay, round(z), dur, 0],
+                             f"{e.event}@{e.offset:#x} circle (D1C 77): a move to the circle's point ({len(pts)} steps of {step} ticks, "
+                             f"sweep {sweep} deg in {T} ticks, radius {r0:.0f} -> {end_r:.0f}; the corners lie on the circle, the chord "
+                             f"leaves it by at most {dev:.1f} units)"))
+        self.cpos[who] = ((anchor, (round(pts[-1][2]), ay, round(pts[-1][3]))), e.tick + T)
+
+    def enrol(self, e: Exec, who):
+        """D1CREBUILD1: with gravity on, D5 stops a fall at the ground only for an enrolled object (world_obj_pre_step
+        0x1402e62c0 clamps y to +0x6c when +0x60 is set); a unit in a scene is not enrolled, so a unit under gravity
+        sank through the floor. D5's own scene end (event 12000011) does 6610 then 6600 [unit, 1] the same way."""
+        self.emit(e, 0x6600, [who, 1], "enrol: gravity is on, so the ground must stop the fall (world_obj_pre_step "
+                  "clamps to the ground only for an enrolled object)")
+
+    def release(self, e: Exec):
+        """D1CBACK1, op 23 (case '#', 0x7100098370:750): the scene actor is released (its active flag, attached
+        record and handle go). On a scene helper D5 6488 [actor, 0] hides the unit (0x14016be00: the draw flag); the
+        D5 actor is not given back to the allocator (a later 6e on it shows it again, see lower)."""
+        a = e.actor()
+        if a is None:
+            self.drop(e, f"23 on {e.fields['actor']:#x}: no such helper in this task (the VM skips the command)")
+            return
+        if self.helper_of(a) is None:
+            self.drop(e, f"23 on {a:#x}: not a scene helper (the loop value reads a main-table unit): a caster or "
+                         f"target is not released")
+            return
+        if a not in self.helper_d5:
+            self.drop(e, f"23 on a helper beyond the D5 actors (more than {HELPER_SLOTS} alive at once)")
+            return
+        d5 = self.helper_d5[a]
+        self.hidden.add(d5)
+        self.emit(e, 0x6488, [d5, 0], f"helper released (D1C 23): hidden, D5 6488 [actor, 0]")
+
+    def shadow(self, e: Exec):
+        """D1CBACK1, op 79 (case 'y', 0x7100098370:4619): the unit's shadow byte (+0x285), drawn when non-zero.
+        D5 6470 [actor, mode] (0 none, 1 on the ground). Only 0 and 1 are read: other non-zero values are the same
+        flat quad at the unit's own height, which no D5 mode is known for."""
+        f = e.fields
+        a = e.actor()
+        if a is None:
+            self.drop(e, f"79 on {f['actor']:#x}: no such helper in this task (the VM skips the command)")
+            return
+        if not self.known(a):
+            self.drop(e, f"79 on {a:#x}: a scene actor with no D5 counterpart in this converter")
+            return
+        if f["value"] not in (0, 1):
+            self.drop(e, f"79 value {f['value']}: only 0 and 1 are read")
+            return
+        d5 = self.actor(a)
+        if any(t == e.tick and c == 0x6470 and x == [d5, f["value"]] for t, c, x, _w in self.out):
+            self.drop(e, f"79 value {f['value']}: the same 6470 [{d5}, {f['value']}] is already written at this tick "
+                         f"(the 6e setup or a parallel task)")
+            return
+        self.emit(e, 0x6470, [d5, f["value"]], f"shadow byte {f['value']} (D1C 79): D5 6470 mode {f['value']}")
+        if self.helper_of(a) is None:
+            self.shadow_last[d5] = f["value"]
+
+    BACK_IDLE = (64, 64, 128)     # Disgaea 1's own idle sky: both bottom slots (R, G, B)
+
+    # ---- D1CREBUILD6: camera, and the separate stage of Terminus Omega
+    def camera_turn_to(self, e, f):
+        """2e (case '.', FUN_71000d228c): the camera turns TO absolute angles x, y, z (degrees). D1C's eye is target + (-sin(y) r, sin(x) d,
+        -cos(y) r) with r = cos(x) d (FUN_71000d1360 with FUN_71000c9e80): it looks along (cos x sin y, -sin x, cos x cos y); D5's GameView looks
+        along (cos p sin(-yaw), sin p, cos p cos(-yaw)). Equal for p = -x and yaw = -y: D1C's battle view (-30, 45) is D5's (30, -45).
+        D5 3268 takes (30 - pitch, view yaw - yaw, -roll) (stage._h_cam_turn_to). The script's quarter turns (q = quadrant) turn every D5 offset
+        by q x 90 degrees, so the camera's absolute yaw is turned the same way: yaw = -y + 90 q. The roll is carried with the pitch's rule
+        (sign not proven; no attack here uses it)."""
+        x, y, z = f["x"], f["y"], f["z"]
+        qturn = (-90 if self.facing_quadrant else 90) * self.quadrant
+        pitch, yaw = -x, -y + qturn
+        operand = round(-45 - yaw)
+        if self.facing_quadrant:
+            operand = (operand + 180) % 360 - 180          # the same view, written in [-180, 180) like the exchanged bodies of rounds 4 to 9
+        self.emit(e, 0x3268, [f["ticks"], round(30 - pitch), operand, z],
+                  f"camera turn TO ({x}, {y}, {z}) degrees over {f['ticks']} frames: D5 pitch {pitch}, yaw {yaw} (D1C and D5 look along the same "
+                  f"vector for pitch = -x, yaw = -y; {qturn:+d} for quadrant {self.quadrant}); 3268 operands are 30 - pitch, "
+                  f"-45 - yaw, roll")
+
+    LENS_P11 = 21.708          # D5's battle lens (value 5120): projection [1][1] (SKILL_EDITOR.md, Camera)
+
+    def camera_lens(self, e, f):
+        """2b (case '+'): u16 ticks, u16 value; stored v = value / 16 (0 = 320, the default) and the projection scale is 0.074074 v
+        (FUN_71000d1fd8: atan(v 0.074074)). D5 3250 sets the lens with field of view 27008 / value degrees. D1C's default (v = 320) gives 23.70 and
+        D5's battle lens 21.708, so the scale is carried relative to each game's default: p = 21.708 v / 320, fov = 2 atan(1 / p)."""
+        import math
+        raw = f["value"]
+        v = 320 if raw == 0 else int(raw * 0.0625)
+        if v == 320:
+            self.emit(e, 0x3250, [f["ticks"], 0], f"lens {raw} (default {v}): D5 3250 value 0 = the battle lens")
+            return
+        p = self.LENS_P11 * v / 320.0
+        fov = math.degrees(2 * math.atan(1.0 / p))
+        if not 1.0 <= fov <= 120.0:
+            self.drop(e, f"2b value {raw}: v = {v} gives a field of view of {fov:.1f} degrees, not a sensible lens")
+            return
+        value = round(27008.0 / fov)
+        self.emit(e, 0x3250, [f["ticks"], value], f"lens {raw}: v = {v}, projection scale {p:.3f}, field of view {fov:.1f} degrees: "
+                  f"D5 3250 value {value} (27008 / fov)")
+
+    def _show_helpers(self, e):
+        for d5 in sorted(self.made_helpers - self.hidden):
+            self.emit(e, 0x6488, [d5, 1], "scene helper stays as it was while the other units are hidden")
+
+    def _units_back(self, e, why):
+        self.emit(e, 0x6488, [10000, 1], f"{why}: every unit visible again (D5 selector 10000 = every unit)")
+        for d5 in sorted(self.hidden):
+            self.emit(e, 0x6488, [d5, 0], "a helper a 23 hid stays hidden")
+        self.units_hidden = False
+
+    def own_stage(self, e, f):
+        """step A of the separate stage (c8 sub 0x0a / 0x0b put the new map in and out, 0x0c = backdrop, 0x19 / 0x1a hide / show the units except
+        the casters and targets, case -0x38 of 0x7100098370): the battle map is hidden between 0a and 0b (D5 2820 alpha 0, as Macrocosm), the
+        units except the caster and the targets between 19 and 1a (6488 [10000, 0] then the caster, the targets and the scene helpers shown
+        again), the backdrop 5 is a dark backdrop (2834 black). Everything is back when the scene ends (finish)."""
+        sub = f["sub"]
+        if sub == 0x0A and self.round7:
+            self.map_hidden = True
+            self.emit(e, 0x0104, [STOCK_STAGE_HIDE, 0], "c8 sub 0x0a: the stock event 12000041 (called by Disgaea 5's own scenes, e.g. 15082400, 15016900 for a stage of "
+                      "their own): the units are tinted black and hidden, the world colour goes to black and back, the map colour and opacity go to 0 "
+                      "(2820 0, 0, 0, 0), the backdrop to black (2830). D5 2820 alone with the colour left at 100 did not hide the map in the game")
+        elif sub == 0x0B and self.round7:
+            self.map_hidden = False
+            self._stage_models_end(e, "c8 sub 0x0b")
+            if self.stage_used:
+                self.emit(e, 0x3250, [0, 0], "c8 sub 0x0b: the stage's lens (4.83 degrees) is the battle lens again (3250 value 0)")
+            self._stage_back(e, "c8 sub 0x0b")
+        elif sub == 0x0A:
+            self.map_hidden = True
+            self.emit(e, 0x2820, [100, 100, 100, 0, 0], "c8 sub 0x0a: the battle map's display is switched off for the separate stage -> D5 2820 alpha 0")
+        elif sub == 0x0B:
+            self.map_hidden = False
+            self.emit(e, 0x2820, [100, 100, 100, 100, 0], "c8 sub 0x0b: the battle map is given back -> D5 2820 alpha 100")
+        elif sub == 0x0C and self.round7 and f["value"] == 5 and self.stage_slots:
+            self.backdrop_changed = True
+            self.emit(e, 0x2834, [0, 0, 0, 0], "c8 sub 0x0c 5: backdrop 5 under the stage: black behind the forest picture")
+            from . import d1cstage
+            fkey = d1cstage.forest_key(self.quadrant)
+            self._stage_model(e, fkey if fkey in self.effects else STAGE_BACKDROP, f"the forest picture of backdrop 5 (start.dat member 27), turned for facing quadrant {self.quadrant}")
+        elif sub == 0x0C:
+            if f["value"] in (5, 6):
+                self.backdrop_changed = True
+                self.emit(e, 0x2834, [0, 0, 0, 0], f"c8 sub 0x0c {f['value']}: backdrop {'5, a dark forest picture' if f['value'] == 5 else '6, none'} "
+                          f"-> a black backdrop (the picture itself is not carried)")
+            else:
+                self.backdrop_off(e, 0, f"c8 sub 0x0c {f['value']}: the normal backdrop")
+        elif sub == 0x19:
+            self.units_hidden = True
+            self.emit(e, 0x6488, [10000, 0], "c8 sub 0x19: every unit hidden ...")
+            self.emit(e, 0x6488, [D5_CASTER, 1], "... except the caster")
+            self.emit(e, 0x6488, [D5_ALL, 1], "... and the targets")
+            self._show_helpers(e)
+        elif sub == 0x1A:
+            self._units_back(e, "c8 sub 0x1a")
+
+    def _stage_entry(self, e, kind):
+        fx = self.effects.get(kind)
+        if callable(fx):
+            fx = fx(e, self)
+        if fx is None or fx.get("fail"):
+            self.drop(e, f"stage model {kind if not isinstance(kind, tuple) else 'wall / field'}: {fx.get('fail') if fx else 'no model'}")
+            return None
+        return fx
+
+    def _stage_load(self, e, kind, what):
+        """load one of the stage's models (made by the builder, d5lib.d1cstage) into a slot of its own, held until the stage ends: (slot, entry) or None"""
+        fx = self._stage_entry(e, kind)
+        if fx is None:
+            return None
+        free = [s for s in self.fx_slots if self.slot_end.get(s, -1) < e.tick]
+        if not free:
+            self.drop(e, f"stage model: all {len(self.fx_slots)} D5 effect slots busy")
+            return None
+        slot = free[0]
+        self.slot_end[slot] = 10 ** 9
+        self.slots_used.append((slot, kind))
+        self.stage_slots.append(slot)
+        self.stage_all.append(slot)
+        self.emit(e, 0x3C00, [slot, fx["d5"]], f"load D5 effect {fx['d5']}: {what}")
+        return slot, fx
+
+    def _stage_show(self, e, slot, what):
+        self.emit(e, 0x3C10, [slot, D5_TARGET, 0, 0, 0, 1000, 1000, 1], f"show {what} at the main target's ground (the stage is centred on the target, c8 0a)")
+
+    def _stage_model(self, e, kind, what):
+        """show one of the stage's models on the main target until the stage ends"""
+        got = self._stage_load(e, kind, what)
+        if got:
+            self._stage_show(e, got[0], what)
+
+    def _stage_open(self, e):
+        """c8 sub 0x09 1 (FUN_71000bc958): the flat stone field and Disgaea 1's own lens (4.83 degrees). The model the next c8 sub 0x0d shows is loaded
+        at the same time, not shown (the walls are read ahead from op 70, plan_stage)."""
+        from . import d1cstage
+        self.stage_used = True
+        self.stage_step = 0
+        self.emit(e, 0x3250, [0, STAGE_LENS], f"c8 sub 0x09 1: the stage's lens, 4.83 degrees: D5 3250 value {STAGE_LENS} (27008 / fov)")
+        flat = d1cstage.model_key(d1cstage.wall_heights([]), False, self.quadrant)
+        kind = flat if flat in self.effects else STAGE_FIELD
+        got = self._stage_load(e, kind, "the stone field (11 x 11 blocks, c8 sub 0x09 1 = FUN_71000bc958 slot 1 page 1)")
+        if got:
+            self.stage_shown = got[0]
+            self._stage_show(e, got[0], "the stone field")
+        self._stage_preload(e)
+
+    def _stage_preload(self, e):
+        self.stage_next = None
+        if self.stage_step < len(self.stage_plan):
+            self.stage_next = self._stage_load(e, self.stage_plan[self.stage_step][1], f"the stage's model for c8 sub 0x0d number {self.stage_step + 1}, loaded ahead")
+
+    def _stage_swap(self, e):
+        """c8 sub 0x0d (FUN_71000b416c, the field mesh is rebuilt from the block heights op 70 set, every UV halved): the next model is shown and the old one ends on the same tick"""
+        if not self.stage_used or self.stage_step >= len(self.stage_plan):
+            self.drop(e, "c8 sub 0x0d outside the stone field stage (or more calls than planned): not carried")
+            return
+        got, self.stage_next = self.stage_next, None
+        self.stage_step += 1
+        if got is None:
+            self.drop(e, "c8 sub 0x0d: the next stage model could not be loaded; the old one stays")
+        else:
+            old, self.stage_shown = self.stage_shown, got[0]
+            self._stage_show(e, got[0], f"the stage's wall model {self.stage_step}")
+            if old is not None:
+                self.emit(e, 0x3C02, [old], "the model it replaces ends on the same tick")
+                self.slot_end[old] = e.tick
+                if old in self.stage_slots:
+                    self.stage_slots.remove(old)
+        self._stage_preload(e)
+
+    def plan_stage(self, run):
+        """read ahead: the model each c8 sub 0x0d of the scene will show, from the op 70 calls before it (cumulative, code 12 only); every model after the first is halved"""
+        from . import d1cstage
+        calls, plan = [], []
+        for e in run.ops():
+            if e.op == 0x70:
+                b = bytes.fromhex(e.fields.get("raw", ""))
+                if len(b) >= 8:
+                    _actor, x, z, code, change = struct.unpack("<BhhBh", b[:8])
+                    if code == 12:
+                        calls.append((x, z, change))
+            elif e.op == 0xC8 and e.fields.get("sub") == 0x0D:
+                plan.append((e.tick, d1cstage.model_key(d1cstage.wall_heights(calls), True, self.quadrant)))
+        self.stage_plan = plan
+
+    def _stage_models_end(self, e, why):
+        for slot in self.stage_slots:
+            self.emit(e, 0x3C02, [slot], f"{why}: the stage's model ends")
+            self.slot_end[slot] = e.tick
+        self.stage_slots = []
+        self.stage_shown = self.stage_next = None
+
+    def _stage_back(self, e, why):
+        """the stock scenes' way back (15082400 calls 12000042, then 12000040): units, world colour, map colour and backdrop as before"""
+        self.emit(e, 0x0104, [STOCK_STAGE_BACK1, 0], f"{why}: the stock event 12000042 (units 80 % then normal, map colour 60 and opacity 100, backdrop back)")
+        self.emit(e, 0x0104, [STOCK_STAGE_BACK2, 0], f"{why}: the stock event 12000040 (the same again, world colour back, display state 3)")
+
+    def backdrop(self, e: Exec):
+        """D1CBACK1, op 1b (case 0x1b, draw 0x71000b20ec): four slots TL, TR, BL, BR of R, G, B bytes (settled from
+        Disgaea 1 frames), over `ticks`. D5 2830 [frames, 12 values] takes the same order; each byte is cut to 127
+        (2830 clears a byte's top bit, 0x140177cb0). All four slots zero draw nothing, and both bottom slots at the
+        D1C idle sky (64, 64, 128) are D1C's own backdrop, which a D5 map does not have: both are 2835, the map's
+        own. A zero top slot stays black in 2830 (the accepted look)."""
+        f = e.fields
+        s = f.get("slots")
+        if s is None:
+            self.drop(e, "1b with a short operand: not read")
+            return
+        if not any(any(c) for c in s) and self.black_sky and self.backdrop_changed:
+            self.state(e, "1b with four zero corners while backdrop 5 / 6 is on: draws nothing over it, the black sky stays")
+        elif not any(any(c) for c in s):
+            self.backdrop_off(e, f["ticks"], "all four slots zero: D1C draws nothing")
+        elif tuple(s[2]) == self.BACK_IDLE and tuple(s[3]) == self.BACK_IDLE:
+            self.backdrop_off(e, f["ticks"], "both bottom slots are D1C's idle sky (64, 64, 128): the map's own backdrop")
+        else:
+            vals = [min(127, b) for slot in s for b in slot]
+            self.backdrop_changed = True
+            self.emit(e, 0x2830, [f["ticks"], *vals], f"backdrop gradient over {f['ticks']} frames, TL/TR/BL/BR as R, G, B "
+                      f"bytes cut to 127: {s}")
+
+    def backdrop_off(self, e, ticks, why):
+        self.backdrop_changed = False
+        self.emit(e, 0x2835, [ticks], f"backdrop back to the map's own over {ticks} frames: {why}")
 
     def lower(self, e: Exec):
         f, op = e.fields, e.op
@@ -987,19 +1581,24 @@ class Lowering:
         # D1C 71 with an anchor word of 10000 or more is the aimed form (the anchor is the word - 10000 and the
         # instance is turned toward the first target). No installed attack uses it and D5's 3c24 placement rule was
         # not established, so it stays listed rather than guessed (D1CCMD1).
-        if op in (0x71, 0xCD) and self.open_cmds and f.get("actor", 0) >= 10000:
+        if op in (0x71, 0xCD, 0x74, 0xCF) and self.new_cmds and f.get("actor", 0) >= 10000:
             self.drop(e, f"aimed 71: anchor word {f['actor']} aims the effect at the first target; no D5 operand "
                          f"relation established (0 installed executions)")
             return
         # D1CBULK1: a command on a scene actor this converter has no D5 counterpart for is listed, never guessed.
         # D1CHELP1: helpers (6e) and the loop register / self are resolved by the replay (Exec.actor)
         for k in ("actor", "relative_to"):
-            if op not in (0x6A, 0x67, 0x66, 0x2C, 0x65, 0x6F, 0x7A, 0xCC, 0x71, 0xCD, 0x72, 0xCE, 0x2D) or k not in f:
+            if op not in (0x6A, 0x67, 0x66, 0x2C, 0x65, 0x6F, 0x7A, 0xCC, 0x71, 0xCD, 0x72, 0xCE, 0x2D, 0x64, 0x74, 0xCF) \
+                    or k not in f or (op in (0x64, 0x74, 0xCF) and not self.new_cmds):
                 continue
             a = e.actor(k)
             if a is None:
                 self.drop(e, f"{k} {f[k]:#x}: no such helper in this task (the VM skips the command)")
                 return
+            if k == "relative_to" and a == CAST_PLACE and self.cast_place and op in (0x64, 0x65):
+                continue
+            if k == "actor" and a == CAST_PLACE and self.cast_spawn and op in (0x6F, 0xCC, 0x71, 0xCD, 0x72, 0xCE, 0x74, 0xCF):
+                continue
             if not self.known(a):
                 what = "a helper beyond the D5 actors" if a >= HELPER else f"{a:#x}"
                 self.drop(e, f"{k} {what} is a scene actor with no D5 counterpart in this converter")
@@ -1016,9 +1615,14 @@ class Lowering:
             d5 = self.helper_d5[a]
             src, why = self.helper_look(h)
             self.emit(e, 0x6410, [d5, src], f"helper {h['id']:#x} (value {h['value']}) -> D5 scene actor {d5}: {why}")
+            self.made_helpers.add(d5)
             self.emit(e, 0x6610, [d5, 0], "no gravity: a D5 scene-made actor falls unless told (SCENECONV5); D1C "
                       "helpers stay where the script puts them")
             self.emit(e, 0x6470, [d5, 0], "no shadow (D5 scene helpers' usual setup)")
+            if self.open_cmds and d5 in self.hidden:
+                self.hidden.discard(d5)
+                self.emit(e, 0x6488, [d5, 1], f"helper {h['id']:#x} is created again on a D5 actor an earlier 23 hid: "
+                          f"shown again")
         elif op == 0x7A:
             self.emit(e, 0x6480, [self.actor(e.actor()), f["r"], f["g"], f["b"], f["a"], f["ticks"]],
                       "actor colour / opacity tween in percent over ticks (case 'z') -> D5 6480 (same shape)")
@@ -1085,42 +1689,93 @@ class Lowering:
                 self.emit(e, 0x3210, [self.last_aim[0], 0, 0, 0, 10],
                           "camera re-aim at the aimed actor, no offset (D1C 28 follow mode change after a high aim; inferred)")
                 self.last_aim = (self.last_aim[0], 0)       # one re-aim per high aim
+            cp = self.cpos.get(D5_CASTER) if (self.follow_height and f["mode"] == 2 and prev != 2) else None
+            if cp is not None and cp[0][0] == D5_CASTER and cp[0][1][1]:
+                # D1CREBUILD11: a follow that starts while the unit is already up aims at it there (the game reads its live place from the first frame)
+                self.emit(e, 0x3210, [D5_CASTER, *cp[0][1], 10], f"camera follow (D1C 28 mode 2) starts with the unit {cp[0][1][1]} up: aim at it")
             self.drop(e, "follow mode kept as state; mode 2 lowers the next caster moves to camera aims")
         elif op == 0x29:
             self.emit(e, 0x3230, [f["ticks"], f["distance"]],
                       "camera distance, same units assumed (0 = battle default in both)")
         elif op == 0x2C:
-            self.last_aim = (self.actor(e.actor()), f["y"])
-            self.emit(e, 0x3210, [self.actor(e.actor()), f["x"], -f["y"], f["z"], f["ticks"]],
-                      "camera aim at actor + offset (D1C y down -> D5 y up)")
+            who = self.actor(e.actor())
+            self.last_aim = (who, f["y"])
+            a, off = self.home_ref(who, [f["x"], -f["y"], f["z"]])
+            self.emit(e, 0x3210, [a, *off, f["ticks"]],
+                      "camera aim at actor + offset (D1C y down -> D5 y up)"
+                      + (f"; the actor's HOME place is {a} + {off} (D1C 2c reads +0x178 / +0x1d0 / +0x180)" if a != who or off != [f["x"], -f["y"], f["z"]] else ""))
         elif op == 0x2A and self.open_cmds:
             # case '*': ticks u16, then x, y, z s16 degrees. FUN_71000d23a8 divides the deltas by the tick count (or
             # by 1 when it is 0) and FUN_71000d1360 adds that step once per tick: a linear turn of the camera state.
             # D5 3260 is the same linear relative turn (camera_rotate_by_delta_rad 0x14043ca80, tween if frames > 0,
             # snap if not) and subtracts the supplied angles (Sorrow scene_camera.md:425), hence the negation.
             ticks = f["ticks"]
-            self.emit(e, 0x3260, [ticks if ticks else 1, -f["x"], -f["y"], -f["z"]],
+            sg = 1 if self.round6 else -1      # D1CREBUILD6: the camera angles of the two games are opposite, see camera_turn_to
+            self.emit(e, 0x3260, [ticks if ticks else 1, sg * f["x"], sg * f["y"], sg * f["z"]],
                       f"camera turn by ({f['x']}, {f['y']}, {f['z']}) degrees over {ticks or 1} frames: D5 3260 turns BY "
                       f"and subtracts, so the operands are negated (divide-by-1 when ticks is 0, FUN_71000d23a8)")
+        elif op == 0x2E and self.round6:
+            self.camera_turn_to(e, f)
+        elif op == 0x2B and self.round6:
+            self.camera_lens(e, f)
+        elif op == 0xC8 and self.round6 and f["sub"] == 0x0F:
+            self.emit(e, 0x3290, [f["value"]], f"c8 sub 0x0f ({f['value']} ticks): the camera goes back to pitch -30 and the task's yaw, roll 0 "
+                      f"-> D5 3290, the battle view (the D1C yaw is taken as the battle view's: task +0x5c not traced)")
+        elif op == 0xC8 and self.round6 and f["sub"] in (0x0A, 0x0B, 0x0C, 0x19, 0x1A):
+            self.own_stage(e, f)
+        elif op == 0xC8 and self.round7 and f["sub"] == 0x09 and f["value"] == 1:
+            self._stage_open(e)
+        elif op == 0xC8 and self.round7 and f["sub"] == 0x0D:
+            self._stage_swap(e)
+        elif op == 0xC8 and self.round6 and f["sub"] in (0x09, 0x0D):
+            self.drop(e, f"c8 sub {f['sub']:#x}: the separate stage's block field (11 x 11 blocks, FUN_71000bc958): step B, not built (no texture file "
+                         f"is read by the builder, the tops take the flat colour 0xc4c4c4c4)")
+        elif op == 0x70 and self.round7:
+            self.state(e, "op 70 (FUN_7100080a0c code 12): a block's four corners rise by the height change; the mesh is rebuilt at the next c8 sub 0x0d, "
+                          "the scene's wall models are planned ahead from these calls (plan_stage)")
+        elif op == 0x70 and self.round6:
+            self.drop(e, "op 70: raises one block of the separate stage's field (FUN_7100080a0c): step B, not built")
         elif op == 0x0C:
             self.emit(e, 0x32A0, [0, f["amplitude"] * self.shake_scale, f["ticks"]],
                       f"shake amplitude {f['amplitude']} x{self.shake_scale} (scale not traced)")
-        elif op == 0x65:
-            who, rel = self.actor(e.actor()), self.actor(e.actor("relative_to"))
+        elif op == 0x65 or (op == 0x64 and self.new_cmds):
+            who = self.actor(e.actor())
+            rel = D5_TARGET if (self.cast_place and e.actor("relative_to") == CAST_PLACE) else self.actor(e.actor("relative_to"))
             # D1C script positions are tenths of world units and a D1C panel is 12 world units (unit placement
             # rounds to 12 k + 6); D5 script units are tenths of map units, 12 map units a panel: 1:1.
-            args = [who, rel, f["x"], -f["y"], f["z"], f["ticks"], 0]
+            rel0 = rel
+            ox = oy = oz = 0
+            if self.home_cmds and rel != D5_ALL:
+                # D1CREBUILD4: 64 / 65 read the other unit's HOME x and z (+0x178 / +0x180), and its height only in mode 0
+                rel, (ox, oy, oz) = self.home_ref(rel, [0, 0, 0])
+                if f["mode"] != 0:
+                    oy = 0
+            args = [who, rel, f["x"] + ox, -f["y"] + oy, f["z"] + oz, f["ticks"], 0]
             if self.body_cmds and f["mode"] == 1:
                 # D1CTRIAL3 R3: D1C mode 1 is a jump (FUN_7100047bf4: lands at the map height under x / z, the y operand
                 # is the peak); D5 6642 mode 1 is the same arc (target Y = map surface height, apex = the offset's
                 # height, up). The y operand is the apex, not a displacement: it is not negated.
-                args = [who, rel, f["x"], f["y"], f["z"], f["ticks"], 1]
+                args = [who, rel, f["x"] + ox, f["y"], f["z"] + oz, f["ticks"], 1]
                 self.emit(e, 0x6642, args, f"jump (D1C mode 1): lands at the map height, apex {f['y']} up")
             else:
-                self.emit(e, 0x6642, args, "move relative to the actor's base place")
-            if self.follow == 2 and who == D5_CASTER:
-                self.emit(e, 0x3210, [D5_CASTER, f["x"], 0, f["z"], f["ticks"]],
-                          "camera follow (D1C 28 mode 2) as an aim tween along the caster's move")
+                self.emit(e, 0x6642, args, "move relative to the actor's base place" + (
+                    f" (the reference's HOME place: {rel} + [{ox}, {oy}, {oz}])" if rel != rel0 or ox or oy or oz else ""))
+            if self.home_cmds:
+                self.moved_to(e, who, (rel, [args[2], args[3] if f["mode"] != 1 else oy, args[4]]), f["ticks"],
+                              self.helper_of(e.actor()) is not None)
+            if self.follow == 2 and who == D5_CASTER and self.follow_target and rel != D5_CASTER and f["mode"] == 0:
+                # D1CREBUILD13 (Ice Magic 29123): the game aims the camera at the followed unit's live place every frame (FUN_7100022a98, DAT_7100461828),
+                # so a followed caster that moves relative to ANOTHER unit (op 65 relative_to 210 / 151: the target's place) takes the camera there.
+                # The caster's own aim tween (below) is about a move relative to itself; here the aim is the same place the move goes to.
+                self.emit(e, 0x3210, [rel, args[2], args[3], args[4], f["ticks"]],
+                          f"camera follow (D1C 28 mode 2): the caster moves to {rel} + [{args[2]}, {args[3]}, {args[4]}], the game aims at the followed unit's live place "
+                          f"every frame (FUN_7100022a98), so the camera goes there")
+            elif self.follow == 2 and who == D5_CASTER:
+                lift = args[3] if (self.follow_height and rel == D5_CASTER and not (self.body_cmds and f["mode"] == 1)) else 0
+                self.emit(e, 0x3210, [D5_CASTER, f["x"], lift, f["z"], f["ticks"]],
+                          "camera follow (D1C 28 mode 2) as an aim tween along the caster's move"
+                          + (f", with its height {lift}: the game aims the camera at the followed unit's live x, y, z every frame (FUN_7100022a98 reads the unit's "
+                             f"position through DAT_7100461828), D5 3210 on a plain id is the base place plus the offset" if lift else ""))
         elif op == 0x78:
             # VM case 0x78 (0x7100098370, D1CBULK1): action 0x65..0x96 = one damage number of total / n (n = action -
             # 100; the remainder goes to the last displays, counter +0x44) on the actor (0xca every target, 0x97 the
@@ -1134,7 +1789,8 @@ class Lowering:
                 self.applies.append(e)
             else:
                 self.drop(e, f"damage action {f['action']:#x} on {f['actor']:#x}")
-        elif op == 0x6F or (self.open_cmds and op in (0xCC, 0x71, 0xCD, 0x72, 0xCE)):
+        elif op == 0x6F or (self.open_cmds and op in (0xCC, 0x71, 0xCD, 0x72, 0xCE)) \
+                or (self.new_cmds and op in (0x74, 0xCF)):
             self.spawn(e)
         elif op == 0x24:
             g = e.res.get("group", f["group"])
@@ -1146,13 +1802,21 @@ class Lowering:
             # f0..f2 as R, G, B, which turned Robo Attack's red-heavy 244, 100, 100 into blue.
             # D1CCMD1: decomp reading of the operands used here: off 0 group, off 2 duration ticks, off 4-7 R, G, B, A
             # percent, off 8/10/12 x, y, z absolute target degrees (case '$' 0x7100098370:787-844).
-            self.group_tint[g] = tuple(c / 100.0 for c in colour)
+            k = self.gkey(e, g, create=True) if 0 < g < 12 else g
+            if k is not None:
+                self.group_tint[k] = tuple(c / 100.0 for c in colour)
             if self.open_cmds:
                 self.group_24(e, g, f["ticks"], colour, rot)
             elif self.effects:
                 self.drop(e, "effect-group tint: its colour at the spawn (read from the game's table under Unicorn) is in the D5 model's vertex colour")
             else:
                 self.drop(e, "effect-group tint for the effect bursts (follows the effect)")
+        elif op == 0x1B and self.open_cmds:
+            self.backdrop(e)
+        elif op == 0x23 and self.open_cmds:
+            self.release(e)
+        elif op == 0x79 and self.open_cmds:
+            self.shadow(e)
         elif op == 0x1B:
             self.drop(e, "four-corner backdrop: the channel order is settled (B, G, R per corner) but the corner "
                          "order (which slot is top left) is not; D5 2830 takes TL, TR, BL, BR, so a naive copy could "
@@ -1166,6 +1830,8 @@ class Lowering:
                 self.gravity[self.actor(e.actor())] = f["value"]
             self.emit(e, 0x6610, [self.actor(e.actor()), f["value"]], f"gravity {f['value']} (D1C 2d, +0x1cc = value / 100, "
                       f"negative = default 0.163) -> D5 6610 (+44, same rule)")
+            if f["value"] != 0 and self.floor_cmds:
+                self.enrol(e, self.actor(e.actor()))
         elif op == 0x2D:
             self.drop(e, "actor arc parameter +0x1cc/+0x188 (no visible motion without an arc)")
         elif op == 0x27:
@@ -1182,6 +1848,19 @@ class Lowering:
                 self.drop(e, "animation-ready poll: its wait is baked into the ticks (no release at this poll)")
         elif op == 0xC8 and self.body_cmds and f["sub"] in (4, 5):
             self.system_freeze(e, f)
+        elif op == 0x77 and self.home_cmds:
+            self.circle(e)
+        elif op == 0xC8 and f["sub"] == 0x21 and self.home_cmds:
+            a = e.res.get("home_actor")
+            d5 = self.actor(a) if a is not None and self.known(a) else None
+            c = self.cpos.get(d5)
+            if d5 is None:
+                self.drop(e, f"c8 sub 0x21 on {f['value']:#x}: no D5 counterpart")
+            elif c is None or c[1] > e.tick:
+                self.drop(e, "c8 sub 0x21 (home := current place): the unit is mid-move or was never moved here; its home is unchanged")
+            else:
+                self.hpos[d5] = c[0]
+                self.state(e, "c8 sub 0x21: the unit's HOME place becomes its current place (VM case 0x21, 0x7100098370:6005)")
         elif op == 0xC8 and f["sub"] == 0x1E and self.effects:
             self.drop(e, "effect parameter 0x7100461814: the next effect's depth-sort bias (FUN_7100053884 -> FUN_71000c7b04 param 3); D5 sorts its own")
         elif op == 0xC8:

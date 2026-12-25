@@ -309,7 +309,8 @@ own-sprite bank (the lookup is by id; no live run yet).
 ## D1 Complete monsters are D5 monster banks: the monster source rig (D1CMONRIG1, 2026-11-26)
 
 A D1C HD monster (`d1crig.hd_owner` true, `d1crig.humanoid_on_block1` false: class 11930 Vampire and 27 uniques on
-21 body blocks) carries its own motion set in its body block, already in D5's motion numbering. Format facts:
+21 body blocks) carries its own motion set in its body block. The file format is D5's; the action numbers are not (see
+"What a D1C monster motion number means" below). Format facts:
 
 * The body block (SUBDATA.DAT `start.dat[98]`) is a Disgaea 5 ANM block byte for byte: `anm.parse` -> `to_bytes`
   gives 0 differing bytes on all 21 bodies, and the source reader's evaluator plays the re-serialised bank like the
@@ -330,16 +331,73 @@ A D1C HD monster (`d1crig.hd_owner` true, `d1crig.humanoid_on_block1` false: cla
 the bank is the body block as is (pages, palettes, nodes, keys) + every id D5 asks a monster for (`requested()`: the
 58 required ids, the caster and target ids of the D1C monsters' learn-list skills measured with the kit simulator,
 the common 15x1 ids, and the ids the flattened donor-template banks carried: 1551..1597, 1601..1637, 8000) that the body lacks or whose own motion draws nothing: reaction pages = clean `anm02180`'s
-stubs nesting the body's 1061/1067; others alias the body's closest motion (`ALIASES`: 2071 -> 1071, 4001 -> 1601,
-1111 -> 1091, 1121/15x1 -> 1501, ...) or hold the stand 1/7. Cell palette indices zeroed, palettes padded to 10 with
+stubs nesting the body's 1061/1067; others alias the body's own motion for the same job (`ALIASES`: 2071 -> 1501,
+1091 -> 1071, 3071 -> 2031, 4001 -> 2001, ...) or hold the stand 1/7. Cell palette indices zeroed, palettes padded to 10 with
 copies of palette 0, N+1 = the same bank, N+2 kept. Each id is labelled in `mod.json source_import.motion_origin`
-(`source_motions`, `nested`, `alias`, `held`, `empty_source`), the page change in `source_import.shape_changes`.
+(`source_motions`, `nested`, `alias`, `held`, `replaced`, `empty_source`), the page change in `source_import.shape_changes`.
 `auto` keeps the flattened banks when a check fails (idle, cell pages, render root, palette count, required motions,
 every requested id drawn, the motion audit). Grounding (D1CFIX3), HURTSLOT1 and BLANKKEYS1 are skipped: the body's
 own motions share the source's one feet origin. `tools/d1c_motion_audit.py --gate` now gates every D1C monster pack
-(each own motion must equal the source at every key; `missing` fails; only labelled empty source motions are
-exempt). The kit evaluator does not draw D1C child actors (0x100 keys on non-stub motions, D1C-ANM-20) or cell flips
+(each own motion must equal the source at every key, a labelled `replaced` one the motion named there; `missing` fails;
+only labelled empty source motions are exempt). The kit evaluator does not draw D1C child actors (0x100 keys on non-stub motions, D1C-ANM-20) or cell flips
 (D1C-ANM-17); both sides of the audit share that limit, the Goal 1 reader does not.
+
+### What a D1C monster motion number means (2026-12-21)
+
+A motion is known by who asks for it, not by its number. Measured on the monsters NIS shipped in both games (same body
+art, cells matched by value; `Tools/motion_classes.py --answer-key` in the D5 workspace):
+
+| D5 id | Asked for by | D1C motion |
+|---|---|---|
+| 2071 | normal attack (pose 207) | 1501 (Thursday, 2200: 2031) |
+| 1091 | casting a spell | 1071 |
+| 3071 | monster skill pose 307 | 2031 |
+| 4001, 4011, 4021 | monster skill poses 400, 401, 402 | 2001, 2011, 2021 |
+| 1141..1261 | hit reactions | 1061 |
+
+Stand, walk, idle, dash, jump and hurt keep their number. Until this date the rig sent 2071 to 1071 (the cast) and
+4001..4021 to 1601..1621, and left 1091 and 3071 standing: 153 front slots in the 28 banks. A D1C motion can also sit
+under an id D5 uses for another job. Decided one by one:
+
+| Character | Id | Decision |
+|---|---|---|
+| 2611-2615 (body 2610) | 1091 | replaced by 1071 (`REPLACED`): D1C's 1091 is the lift, D5 plays the id for a cast, no learned skill asks for it |
+| 2420, 3140 (body 2190) | 1111 | kept: NIS's own D5 bank of this body (`anm02180`) has the same motion there, cells and times |
+| 3130 | 3071 | kept: its skills 29143-29145 ask for pose 307 with the D1C meaning |
+| 2905 | 3071 | kept: none of its skills asks for pose 307; no NIS twin of body 2110 to measure against |
+| 2901 | 1121 | kept: none of its skills asks for pose 112; no NIS twin of body 2010 to measure against |
+
+### Crouch and the last reaction page (D1CMOT1, 2026-12-22)
+
+- **1121 (pose 112, crouch).** Of five D1C monster bodies NIS shipped in D5 with the same art, four show there one still:
+  the crouch of D1C's take-off (1021 / 1031, second drawing). None shows the attack, which `ALIASES` guesses (1501).
+  `STILLS` uses the crouch for the five Prism characters (body 2610). The other bodies keep 1501 until their drawing is
+  looked at; 2420's was accepted by the owner as it is.
+- **1261 / 1267 (last hit reaction).** D5 shows the hurt drawing lowered, by a distance set per monster (10 to 128 px; a few
+  are not lowered). The
+  importer copied one bank's distance (80 / 88 px) to every body. Now: NIS's own number where D5 has the same art
+  (`NIS_DROPS`), else the drawing's middle goes 15 px above the anchor, the median of the 38 clean monsters. Mean miss on
+  those 38: 13 px front and 15 back, against 27 and 34 with the copied number. An estimate, not a source fact.
+
+### A unique monster needs its own normal-attack script (2026-12-21)
+
+The game starts a monster body's normal attack and counter as script event 12010000 + sprite id, for a character id up to
+2000 (and not in the table at 0x140a0d968) as 12010000 + id // 10 * 10 (`start_basic_attack` 0x140544580). Without that
+event it falls back to 11000000: pose 200 for 18 ticks, never 2071. The D4 importer and the class installer copy the
+donor's three events (12010000 / 12110000 / 12210000); the D1C unique importer did not: 20 uniques played the default and
+six (2580, 2590, 2611, 2613, 2615, 3010) an event the clean game has at their sprite number, which no D5 character reaches. `Importer._attack_scripts` now copies the donor's events to the unique's sprite
+number and records them in `source_import.normal_attack`. The donor's script brings the donor's timing and effects; only
+2420 and 3140 have the exact D5 twin as donor. Not yet seen in the game.
+
+**Disgaea RPG.** The 37 monsters numbered 731-783 always had their events (donor 2010), at a number the game never asked
+for. `d5lib/attacklookup.py` makes the game look them up by sprite (docs/MONSTERS.md). The build gate
+`monster_attack_scripts` used to ask only whether the events exist; it now also works out which event the finished exe
+starts for the character and each monster costume, and fails when it is not the row's own. The receipt records
+`normal_attack` (events, donor).
+
+**Disgaea D2.** The two unique monsters, Pringer Z (`DD2_Unique_300`, sprite 676: no event) and Baal Slave
+(`DD2_Unique_640`, sprite 683: a clean-game event no D5 character uses), get their lease template's events (2020) from
+`Importer._attack_scripts`, recorded in `source_import.normal_attack` and gated as `monster_attack_scripts`.
 
 ## Unique default palette (D1CCOLOR1, 2026-11-11)
 
@@ -620,3 +678,12 @@ description the importer's provenance lines stay. SUBDATA_FR.DAT is read from be
 `tools/prep_source.py` does not copy it yet, so a rebuild from a prepared folder without it writes the English text in FR
 (receipt `french_present: false`). `tools/apply_d1c_text.py` stages the same text on copies of built packs.
 Tests: `tests/test_d1ctext1.py`.
+
+## DD2 weapon mounts (MOUNTAUDIT1, 2026-12-19)
+
+- Option `dd2_source_mounts` (default on; `--no-dd2-source-mounts` = the old clear). `dd2source.drop_unresolved_attachments`
+  cleared every cell-less 0x100 key whose param is not a bank motion; on a weapon mount node (ids 10-17, 110-117) that key
+  is the weapon's show flag and its param a weapon-model motion, so DD2 humanoid packs lost the sword, bow and axe in 83
+  shared motions (the weapon skills 10001-14087). With the option on, mount-node keys are kept.
+- Gate `source_mounts` (humanoid DD2 packs, only with the option on): `tools/mount_audit.py` measure 1 against the DD2
+  source, every mount of every shared motion equal (0.5 px, 1 degree, mirror, shown, param). Docs: docs/MOUNT_AUDIT.md.

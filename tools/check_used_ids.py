@@ -30,15 +30,23 @@ def main(argv=None):
     used = importcore.UsedIds(GAME, STATE, roots)
     only = set(filter(None, (a.only or "").split(",")))
     bad = n = 0
+    seen = set()
     for d in a.mods:
         for f in sorted(d.iterdir()):
             if (f / "mod.json").is_file() and (not only or f.name in only):
+                seen.add(f.name)
                 ok, why = used.check(f)
                 n += 1
                 bad += not ok
                 print(f"{'ok  ' if ok else 'FAIL'} {f.name}{': ' + why if why else ''}", flush=True)
     print(f"{n} folder(s), {bad} with collisions")
-    return 1 if bad else 0
+    missing = sorted(only - seen)
+    if missing:                                   # IMPORTAB1: --only ids that matched no folder were silently skipped
+        print(f"ERROR: --only named folders not found: {', '.join(missing)}")
+    if n == 0:                                    # IMPORTAB1: a gate that checked nothing is not a pass
+        print("ERROR: 0 folders checked (empty MODS_DIR or --only matched nothing)")
+        return 2
+    return 1 if bad else 2 if missing else 0
 
 
 if __name__ == "__main__":

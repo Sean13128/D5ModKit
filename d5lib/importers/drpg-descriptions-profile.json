@@ -1,0 +1,300 @@
+{
+ "schema": "drpg-descriptions-profile/1",
+ "about": "Provisional English translations (written for this project, DRPGDESC1) of the Japanese character texts that the description source rule 'fill' / 'profile' (importer option drpg_desc_source) adds to the DRPGTEXT1 set: masters/character.description (the profile-screen text) and, for 60025, the characterintroduction card found by exact name. Keyed by the base character id; jp_sha256 is the SHA-256 of the byte-fitted Japanese lines (_drpg_langtext.fit_jp), so a different source or fitting voids the entry. Only characters the community wiki text (drpg-wiki-en.json) does not cover are listed. No game text is stored here. en_kind is always provisional.",
+ "descriptions": {
+  "374": {
+   "pack": "DRPG_Core_Ainikki_374",
+   "jp_sha256": "aafcfb333ee4f90871d49f594d1e3e12e608a9e6a5cae0ad70e87db9f33c9497",
+   "en_kind": "provisional",
+   "source": "character.description",
+   "lines": [
+    "An elf cleric who serves a god. Her class is Cleric. While she takes on resurrecting",
+    "adventurers at a certain temple, she is said to also look after Garbage."
+   ]
+  },
+  "20104": {
+   "pack": "DRPG_Core_Amagi_20104",
+   "jp_sha256": "3a82597071eabc8a9f86fbc9ab2a6e65f638766a1e5a29d22da1d30c90d29b33",
+   "en_kind": "provisional",
+   "source": "character.description",
+   "lines": [
+    "An AI maid robot in Liam's service. She enjoys Liam's deep trust. She is extremely high-",
+    "spec and can handle everything from governing the domain to commanding in battle."
+   ]
+  },
+  "371": {
+   "pack": "DRPG_Core_Berkanan_371",
+   "jp_sha256": "82b1be864d03de3725bafaa94c176d8b4579a0faa47ec03aa77ea70640391b98",
+   "en_kind": "provisional",
+   "source": "character.description",
+   "lines": [
+    "An adventurer of the \"Labyrinth\" with a large build. The class is Mage. A somewhat timid",
+    "personality, but the courage held within can at times become the strength that saves",
+    "from a crisis."
+   ]
+  },
+  "377": {
+   "pack": "DRPG_Core_BeyondX_377",
+   "jp_sha256": "f26821fdfc9bef0c441c3f8e3ef597214b62c40752729f575c948478c7b4bcdb",
+   "en_kind": "provisional",
+   "source": "character.description",
+   "lines": [
+    "One of the legendary Ten Gentlemen. A master of disguise who has deceived people's eyes",
+    "with every kind of disguise. Lurking in the party for a certain purpose, but...?"
+   ]
+  },
+  "20116": {
+   "pack": "DRPG_Core_BlackPiichan_20116",
+   "jp_sha256": "6290494d6f8110fa611448a5e2caea18cdb428d161219a99ea36b7b116faf507",
+   "en_kind": "provisional",
+   "source": "character.description",
+   "lines": [
+    "The Pii-chan of another world, taken over by the power of Demon God Xenon. Her",
+    "businesslike way of speaking has also become harsher and pitch black."
+   ]
+  },
+  "20114": {
+   "pack": "DRPG_Core_Bruist_20114",
+   "jp_sha256": "32b43bce35bd6fe9ddbc7830c667f79d840c74dce407afde05e2e9a715fc4ca5",
+   "en_kind": "provisional",
+   "source": "character.description",
+   "lines": [
+    "A character of \"Kyoran Makaizm\". A minister who assists the current Superb Overlord",
+    "Tishiel. He is full of nagging and sarcasm, but is said to be extremely capable."
+   ]
+  },
+  "392": {
+   "pack": "DRPG_Core_CheshireCatMajorita_392",
+   "jp_sha256": "a38893ae14fa2eeba1cdd661884c430fb05e89c55bf0b4f4b8860eb21a3634d9",
+   "en_kind": "provisional",
+   "source": "character.description",
+   "lines": [
+    "A resident of the \"Himakai\" (Leisure Realm), different from the Netherworld's Majorita.",
+    "As a subordinate of the Queen of Hearts, a mean cat who appears and vanishes at will and",
+    "bewilders Sicily."
+   ]
+  },
+  "60025": {
+   "pack": "DRPG_Core_DarkLordValvolga_60025",
+   "jp_sha256": "6fa45c742f397c97c5a7643d4aaea7a0fda9d98b595a276140aa9a630dcea144",
+   "en_kind": "provisional",
+   "source": "characterintroduction (by name)",
+   "lines": [
+    "An evil god made of the Demon General Mickey (upper body), the fallen angel Orpheria",
+    "(abdomen) and the ferocious beast Dreizen (lower body), full of presence. A popular",
+    "overlord called in as the last boss from each world..."
+   ]
+  },
+  "372": {
+   "pack": "DRPG_Core_Garbage_372",
+   "jp_sha256": "97dcc1c335c1f99733c3721197c03237e2d72bd15d56a162dcbcd454ea834800",
+   "en_kind": "provisional",
+   "source": "character.description",
+   "lines": [
+    "A girl picked up by a certain adventurer in the \"Labyrinth\". She talks and acts like a",
+    "stray dog and is a warrior who wields a sword as big as herself, but..."
+   ]
+  },
+  "20117": {
+   "pack": "DRPG_Core_Haru_20117",
+   "jp_sha256": "47f021ed09514d38993411d3dfe6968de5fa01b9be8634394f9441d3dcfc7647",
+   "en_kind": "provisional",
+   "source": "character.description",
+   "lines": [
+    "The protagonist of \"Shinya Mawari\". She got separated from Yui on the way home from the",
+    "fireworks festival. Quiet by nature, she gathers courage for her best friend and walks",
+    "the night streets."
+   ]
+  },
+  "391": {
+   "pack": "DRPG_Core_HatterSicilyXENO_391",
+   "jp_sha256": "f13938415bcd11035028e06ee751027340af627b1bdd64267ce392174d895db6",
+   "en_kind": "provisional",
+   "source": "character.description",
+   "lines": [
+    "Sicily XENO, who runs a hat shop in the \"Himakai\" (Leisure Realm), a world different",
+    "from XENO. She was looking forward to the arrival of the legendary girl \"Alice\"."
+   ]
+  },
+  "347": {
+   "pack": "DRPG_Core_Liam_347",
+   "jp_sha256": "7eb220e57b832ed9e2b161e74557125ba295a8b0280bbcb356cf2748d374dce3",
+   "en_kind": "provisional",
+   "source": "character.description",
+   "lines": [
+    "The young head of the Banfield count family. He has a past life that lived well and met",
+    "an unreasonable end. Out of regret for it he aims to be a \"villainous lord\", but...?"
+   ]
+  },
+  "20103": {
+   "pack": "DRPG_Core_LiamsPringer_20103",
+   "jp_sha256": "8067237161410c8f712630288b192c5afcf3d64c6c73b80222d125109b5627f1",
+   "en_kind": "provisional",
+   "source": "character.description",
+   "lines": [
+    "It was originally Pringer V8, who plotted an AI revolution, but Amagi and the others",
+    "repaired it into a friendly AI. It wished for an equal relationship with Liam and the",
+    "others, but..."
+   ]
+  },
+  "20108": {
+   "pack": "DRPG_Core_LordDesdeath_20108",
+   "jp_sha256": "e95cd3ccacabb819ebf542dc4b485cd69b7f8d2c675d4034f8e89ef887e51c28",
+   "en_kind": "provisional",
+   "source": "character.description",
+   "lines": [
+    "The form of the evil god that appeared at the \"Manji Expo\" after possessing Desco. If",
+    "the power to give life's radiance without limit is mastered, it will be one step closer",
+    "to the true last boss. Maybe."
+   ]
+  },
+  "394": {
+   "pack": "DRPG_Core_MarchUsalia_394",
+   "jp_sha256": "02ce9fe54162c355de169037315c228d3351568ba0c540fb381334aee66a6758",
+   "en_kind": "provisional",
+   "source": "character.description",
+   "lines": [
+    "Usalia who lives in the \"Himakai\" (Leisure Realm), an otherworld unlike the Netherworld.",
+    "A slightly strange rabbit who sees through every event in the world and dearly loves",
+    "curry tea."
+   ]
+  },
+  "358": {
+   "pack": "DRPG_Core_Mayfair_358",
+   "jp_sha256": "2a1b49e64bd92b0f2c6395edd02ca9b9a4d1585d09a23f757346d6836a8f477c",
+   "en_kind": "provisional",
+   "source": "character.description",
+   "lines": [
+    "A big-sister-type female captain who runs a certain pirate crew. Rough in temperament",
+    "but warm-hearted, and she loves romance. A user of the awakened ability \"Psycho",
+    "Burgundy\"."
+   ]
+  },
+  "398": {
+   "pack": "DRPG_Core_NA_398",
+   "jp_sha256": "800821c9506f6dd9c412636906f4076d18eec65c953c5bf43cff3cc237094fcf",
+   "en_kind": "provisional",
+   "source": "character.description",
+   "lines": [
+    "The protagonist of \"Kyoran Makaizm\". A freelance mercenary hired by Tishiel. Her",
+    "favorite food is pudding... no, burnt saury."
+   ]
+  },
+  "20112": {
+   "pack": "DRPG_Core_Nyandamonchan_20112",
+   "jp_sha256": "a2f41bf8f296d1a8357c617633be6fd51e46d089faa5f684561c2ac94e57d3ed",
+   "en_kind": "provisional",
+   "source": "character.description",
+   "lines": [
+    "The form \"Nyandaro-kun\" took after gaining a new body, having been killed by the Ten",
+    "Gentlemen's Refreshing Satan. A companion you cannot rely on, who betrays even the",
+    "master who revived him."
+   ]
+  },
+  "400": {
+   "pack": "DRPG_Core_PiyoriXENO_400",
+   "jp_sha256": "3bca29805a90ab0febd570aa83d6ea9088776811a7d487509ebcd9b2cc418627",
+   "en_kind": "provisional",
+   "source": "character.description",
+   "lines": [
+    "Piyori Nijino of another world. She has become a dark hero who stops at nothing to",
+    "defeat evil, but her kindness toward children has not been lost."
+   ]
+  },
+  "20115": {
+   "pack": "DRPG_Core_PuddingDesco_20115",
+   "jp_sha256": "4397db4800a8c5d43e9fb857e35bde91776d320c1df7144096aade34c9434675",
+   "en_kind": "provisional",
+   "source": "character.description",
+   "lines": [
+    "Another Desco, born from the legendary pudding made by Tishiel's father. Her hidden",
+    "magic is tremendous, but she still loves Fuka as much as ever."
+   ]
+  },
+  "395": {
+   "pack": "DRPG_Core_RedQueenSeraphina_395",
+   "jp_sha256": "4367324963c3f6a380e0a84e10036d338a44ead4f468a2617c31b872dc3eaa15",
+   "en_kind": "provisional",
+   "source": "character.description",
+   "lines": [
+    "The Seraphina of another world who reigns over the \"Himakai\" (Leisure Realm).",
+    "Calculating by nature, and on bad terms with the Queen of Hearts. Fights over Kiria",
+    "never end, they say."
+   ]
+  },
+  "359": {
+   "pack": "DRPG_Core_Rouen_359",
+   "jp_sha256": "748d36949da75a7f24ce475861a0b86a4cef936942ce5af1f2527fe7eafd2b2d",
+   "en_kind": "provisional",
+   "source": "character.description",
+   "lines": [
+    "A beastman who is the vice captain of the \"Argent Pirates\". He looks languid and",
+    "flippant, but at heart is kind and warm. A user of the sky ability \"Cerulean Blue\"."
+   ]
+  },
+  "397": {
+   "pack": "DRPG_Core_Rozala_397",
+   "jp_sha256": "7457a65263a74cb860a75575951afd8671803e3d4f4cacb63416ba4c0c38b4b4",
+   "en_kind": "provisional",
+   "source": "character.description",
+   "lines": [
+    "One of the \"Six Rippers\", the executives of the Superb Netherworld. She boasts",
+    "outstanding information-gathering ability through communion with the stars. One of the",
+    "most capable of the Six Rippers, wielding vast knowledge and magic."
+   ]
+  },
+  "402": {
+   "pack": "DRPG_Core_StrategistHigan_402",
+   "jp_sha256": "7d17d015f010d0c2790639ef46bcd14136d156033bf557c5ab5fc404e9942d31",
+   "en_kind": "provisional",
+   "source": "character.description",
+   "lines": [
+    "Higan of another world, who laid down his sword in a peaceful Hinomoto. Both his",
+    "personality and looks have become gentler than in the days when he was called",
+    "\"Zesshosai\"."
+   ]
+  },
+  "349": {
+   "pack": "DRPG_Core_Tia_349",
+   "jp_sha256": "b6da662afaf06b897a581f1cd90f9c4568d75418fa24f93416ad902d5b879baa",
+   "en_kind": "provisional",
+   "source": "character.description",
+   "lines": [
+    "The first princess of the Holy Kingdom of Liebe and the \"Princess Knight\" who guards the",
+    "kingdom. Since being saved by Liam she has sworn fanatical and absolute loyalty to him."
+   ]
+  },
+  "396": {
+   "pack": "DRPG_Core_Tichelle_396",
+   "jp_sha256": "c05198c8a6d39626687780484894a738a57a37be1d20126e8e67eee3c14fef15",
+   "en_kind": "provisional",
+   "source": "character.description",
+   "lines": [
+    "A character of \"Kyoran Makaizm\". The current Superb Overlord, who became overlord upon",
+    "her father the king's death. Her skill at making her beloved pudding is by now master-",
+    "craftsman level."
+   ]
+  },
+  "356": {
+   "pack": "DRPG_Core_Urumi_356",
+   "jp_sha256": "4e515c09156be6b8b16476ed96b2fb479e0da39dd4a0e177453e2e4db418fcd4",
+   "en_kind": "provisional",
+   "source": "character.description",
+   "lines": [
+    "A boy \"Phantom\" spirit who lived on \"Shirayuki Island\", a frozen land of extreme cold. A",
+    "user of the calamity ability \"Hino Nuregarasu\", which controls the surrounding climate."
+   ]
+  },
+  "20118": {
+   "pack": "DRPG_Core_Yui_20118",
+   "jp_sha256": "0a829dced955e47b1b6b8272ba6a65a0f4d3a071ae0af0bfaad6c37d805cb281",
+   "en_kind": "provisional",
+   "source": "character.description",
+   "lines": [
+    "The protagonist of \"Shinya Mawari\". The best friend of the cheerful Haru. She got",
+    "separated from Haru on the way home from the fireworks festival. She is said to keep",
+    "many puppies."
+   ]
+  }
+ }
+}

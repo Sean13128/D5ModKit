@@ -30,7 +30,13 @@ resistances, weapon resistances, learned skills. **Copy values from** (1.6.5) at
 group with a searched character's values and ticks it. They are stored in
 `outfits.json` `own_fields` `{"<slot>": {"<group>": {"<char.dat field>": value}}}` (groups: `outfits.OWN_GROUPS`) and
 `_follow_base` writes them after following (own evilities are packed to the front, `evility_count` follows). An
-outfit without the key behaves exactly as before.
+outfit without the key behaves exactly as before. An outfit stores only ids (no definitions travel with it): deleting
+the source CHARACTER row is safe, but deleting the MOD that defined an own evility, learned skill, Overload or voice id
+leaves the outfit pointing at a row that is gone (OUTFITSRCDEL2). Home › Delete checks the whole selection as one set
+(`d5lib.outfits.deletion_findings`) and lists the affected outfits and ids before deleting; `ModManager.delete`
+refuses with `outfits.OutfitDependencyError` unless forced (`delete_many` checks a set). The install build
+(`outfits._finalize`) warns per outfit and missing id (`outfit 'Name' (slot N) of mod '...' uses evility I, which no
+enabled mod or the game defines`).
 
 Overload (`own_fields` group `overload`, field `overload_id`): the game reads a unit's Overload from the class row it
 CURRENTLY wears every time the Overload menu and each Overload site ask for it (0x14015DBF0 returns `char.dat +0xCC`
@@ -354,6 +360,8 @@ Automatic when a sheet or a Disgaea RPG unit is converted (`colorvariants.repart
   carry their new colour, the colour keeps its own offset: lightness added, saturation scaled, hue turned when it is
   of the part's colour family). Measured on the game's classes against their pixel-identical Disgaea RPG twins (the
   artist's presets are the answer): 3-4.6 dE from the real presets (the earlier hue matching: 12-16).
+* **An error is never silent** (TECDRPG7): tools stop with `colorvariants.PresetError`; the kit's window keeps the look with hue-matched
+  presets, says so, and marks the part info (`"preset_fallback"`).
 * **Her skin, texel by texel** (`recolor.refine_skin`, 1.4): a shade used both on her skin and elsewhere (Pram's face
   highlight is the white of her hair) can't follow two parts. Every texel is decided skin or not -- her own skin
   colours (skin-toned colours lying over the character's skin, close to his main skin shades), the character's skin

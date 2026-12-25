@@ -140,3 +140,31 @@ skills are copies of the template's, choreography included.
   * Fix: at install (and in the live preview), new monsters get their template's 12010000 / 12110000 / 12210000 events,
     and the kit adds 11100000 / 11200000 as a safety net (see SKILL_ANIMATIONS.md).
   * The monster's companion file (anm N+1) now keeps only the template companion's animation ids, as in vanilla.
+
+## Which event a normal attack starts (2026-12-21)
+
+The attack and the counter each work out the number in `start_basic_attack` (Steam 0x140544580):
+
+| character id | event |
+|---|---|
+| above 2000 | 12010000 + sprite id |
+| up to 2000, in the DLC guest table at 0x140A0D968 | 12010000 + sprite id |
+| up to 2000, any other | 12010000 + id // 10 * 10 |
+| up to 2000, monster row added by a mod whose sprite has an event (the kit's table) | 12010000 + sprite id |
+
+Effects skipped is that number + 100000. An attack cut short starts the running event's own number + 200000
+(`script_frame_driver`, 0x14018F880). An event that does not exist gives 11000000: pose 200, never the attack 2071.
+
+The last row is `d5lib/attacklookup.py` (exe section `.d5at`). Both places end in `call 0x140142150` ("is this id in
+the guest table"), at 0x140545CDC and 0x140546056; the two calls go to a stub that says yes for the ids of the table and
+jumps on to the game's function for every other id. No other game code changes. The table is made at install from
+the final char.dat rows and script, so a pack needs nothing special: giving the sprite its three events is enough
+(`_drpg_monsters.attack_scripts`, `newclasses.add_class_scripts`). A low id whose sprite has no event keeps the game's
+lookup (D1C Shark King, id 931, plays the clean game's 12010930).
+
+Moving the 37 Disgaea RPG monsters to ids above 2000 would have needed no hook, but a save stores the character id, so
+every unit already recruited would have pointed at a character that no longer exists.
+
+`tools/monster_attack_check.py PACK ...` runs the game's own lookup code in an emulator for every monster row of the
+packs and reports the event, whether its text is the donor's, the pose it plays, and whether that motion draws
+pictures of its own. `--exe` checks an installed exe as it is.

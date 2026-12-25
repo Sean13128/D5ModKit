@@ -34,7 +34,8 @@ other humanoids).  ``gate(pack)`` is the same check for the importer.
 Monster packs, two source rules on the source side (D1CMONRIG1): the body's cell palette indices count as 0 (D1C
 replaces a cell's palette index with the unit's palette byte, rule D1C-SPR-04), and a source motion that draws nothing
 at any key may be filled in the pack when the pack labels it in ``source_import.motion_origin.empty_source`` (origin
-``labelled``; only ever for an empty source motion).  Known limits (not gated here, the kit evaluator draws both
+``labelled``; only ever for an empty source motion).  An own motion the pack labels in ``motion_origin.replaced`` (D5
+uses its id for another job, ``d1cmonrig.REPLACED``) is compared with the motion named there.  Known limits (not gated here, the kit evaluator draws both
 sides): child actors started by a 0x100 key on a non-stub motion (D1C-ANM-20), cell flip bytes (D1C-ANM-17).
 """
 from __future__ import annotations
@@ -218,6 +219,7 @@ def d1c_packs(mods):
                         monster=not d1crig.humanoid_on_block1(int(ident['character_id'])) and d1crig.hd_owner(
                             int(ident['character_id'])),
                         empty_source={int(x) for x in (si.get('motion_origin') or {}).get('empty_source') or []},
+                        replaced={int(k): int(v) for k, v in ((si.get('motion_origin') or {}).get('replaced') or {}).items()},
                         scene_poses={int(x): int(((si.get('d1c_rig') or {}).get('scene_pose_source') or {}).get(
                             str(x), x)) for x in (si.get('d1c_rig') or {}).get('scene_poses') or []}))
     return out
@@ -245,7 +247,7 @@ def audit_pack(src, pack, max_diff=1.0, max_feet=1):
             if aid in pack.get('scene_poses', {}):      # D1CPOSES1: copied from block 1 (own id or remapped)
                 twin = pack['scene_poses'][aid]
         else:
-            twin = aid if aid in own else None
+            twin = pack.get('replaced', {}).get(aid, aid) if aid in own else None
         if aid not in built_ids:
             rows[aid] = dict(origin='missing', source=twin)
             continue

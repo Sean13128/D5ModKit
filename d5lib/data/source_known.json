@@ -16,6 +16,20 @@
       "sha256": "2734ab0d6a058f053a2a8472cce7a35d51c8e9fc197daf0a72af546f0577db1a",
       "size": 972812800
      }
+    ],
+    "data/SUBDATA_FR.DAT": [
+     {
+      "build": "d1c-switch-01004B100AF18000",
+      "note": "Switch romfs; French descriptions (start.dat member 47, UTF-16LE; D1CTEXT1, PREPFR1)",
+      "sha256": "430edf258b9db5b083a0eff74f0b13edca0dad0b6275c961e31813ca87aad380",
+      "size": 967672320
+     },
+     {
+      "build": "d1c-ps4-CUSA13171",
+      "note": "PS4 EU unpack; French descriptions (D1CTEXT1, PREPFR1)",
+      "sha256": "9a98380ebe77ebc14b70abc8cd20a2d775d57542cce7d6ef5b1109b9f2da2e16",
+      "size": 970602496
+     }
     ]
    }
   },

@@ -387,6 +387,7 @@ class Importer:
             meta.setdefault('notes', []).append((label + rig['note']) if rig.get('built')
                                                 else ('flattened sprite path: ' + rig.get('why', '')))
             result['rig'] = {k: v for k, v in rig.items() if k != 'report'}
+            meta['notes'].append(self._attack_scripts(target, meta))
             result['notes'].append(apply_donor_evility(target, entry['mod_folder']))
             sprite_palette = SPRITE_PALETTE_OVERRIDES.get(int(meta.get('character_id') or 0),
                                                           meta.get('palette'))
@@ -572,6 +573,31 @@ class Importer:
 
     MONSTER_STUB_BANK = 2180     # clean D5 monster bank whose 26 reaction pages are stubs on 1061/1067 (d1cmonrig)
 
+    def _attack_scripts(self, target, meta):
+        """Give a unique with a monster body its donor's normal attack as its own script events.
+
+        The game starts a monster body's normal attack and counter as event 12010000 + sprite id (+ id // 10 * 10 for
+        a character id up to 2000; start_basic_attack 0x140544580).  With no such event it plays the default 11000000
+        (pose 200, 18 ticks) and never asks for 2071.  A registry class gets its events at install
+        (newclasses.add_class_scripts).  -> a note for the build report"""
+        if meta.get('kind') != 'unique' or meta.get('body_kind') != 'monster':
+            return 'normal attack: not a unique monster body'
+        if int(meta['identity']) <= 2000:
+            return f"normal attack: character id {meta['identity']} uses event {12010000 + int(meta['identity']) // 10 * 10}"
+        from d5lib import gamefs, modsys
+        from d5lib.d4unique import Originals
+        from d5lib.importers import _drpg_monsters
+        fs = gamefs.GameFS(str(_d1c_batch.GAME), backup_resolver=Originals(_d1c_batch.STATE))
+        try:
+            events = _drpg_monsters.attack_scripts(fs, modsys.Mod(str(target)), int(meta['physical']), int(meta['donor']))
+        finally:
+            fs.reset()
+        mj = target / 'mod.json'
+        doc = json.loads(mj.read_text())
+        doc.setdefault('source_import', {})['normal_attack'] = dict(events=events, donor=int(meta['donor']))
+        mj.write_text(json.dumps(doc, indent=2, ensure_ascii=False))
+        return f"normal attack: events {events} from D5 class {meta['donor']}"
+
     def _monster_rig(self, target, meta, mode='auto', log=None):
         """D1CMONRIG1: replace the flattened sprite banks of a D1C HD monster by its own body block.
 
@@ -618,7 +644,7 @@ class Importer:
             return refuse(f'no built bank anm{phys:05d} to replace')
         report = {}
         try:
-            bank = d1cmonrig.build_bank(body, phys, stub, report=report)
+            bank = d1cmonrig.build_bank(body, phys, stub, report=report, character=cid)
         except d1cmonrig.RigError as exc:
             return refuse(str(exc))
         shapes = {}
@@ -649,10 +675,14 @@ class Importer:
             nested={k: int(v.split()[1]) for k, v in origin.items() if v.startswith('nested')},
             alias={k: int(v.split()[2]) for k, v in origin.items() if v.startswith('alias')},
             held={k: int(v.split()[1]) for k, v in origin.items() if v.startswith('held')},
+            replaced={k: int(v.split()[2]) for k, v in origin.items() if v.startswith('replaced')},
+            still={k: int(v.split()[2]) for k, v in origin.items() if v.startswith('still')},
             empty_source=[int(a) for a in report.get('empty_replaced', [])],
             note=('source = the D1C body\'s own motion; nested = D5\'s reaction-page stub (clean '
                   f'anm{self.MONSTER_STUB_BANK:05d}) showing the named body motion; alias = a D5 id D1C\'s body lacks, '
-                  'played as the named body motion; held = nothing close, the stand; empty_source = the body\'s own '
+                  'played as the named body motion; held = nothing close, the stand; replaced = the body\'s own motion '
+                  'of that id does another job in D1C, the named one is shown; still = one drawing of the '
+                  'named body motion (the crouch of the take-off); empty_source = the body\'s own '
                   'motion of that id draws nothing (in D1C too) and is filled like a missing id'))
         si['shape_changes'] = shapes
         mj.write_text(json.dumps(doc, indent=2, ensure_ascii=False))
@@ -771,7 +801,7 @@ class Importer:
         return (Path(built['result']['mod']),
                 dict(kind='unique', identity=int(lease['identity']),
                      physical=int(lease['physical']), body=body, character_id=listing,
-                     palette=palette, palettes=palettes,
+                     palette=palette, palettes=palettes, body_kind=donor_doc['kind'], donor=int(donor_doc['donor']),
                      skills=bool(skill_doc['skills']), notes=notes))
 
     def _donor_context(self, mb, ub):

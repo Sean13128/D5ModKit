@@ -85,18 +85,20 @@ class _Canvas(QWidget):
 
 
 class PortraitFixDialog(QDialog):
-    def __init__(self, parent, ws, mod, anm_id, title=""):
+    def __init__(self, parent, ws, mod, anm_id, title="", fallback=None):
         super().__init__(parent)
         self.ws, self.mod, self.anm_id = ws, mod, int(anm_id)
+        self.fallback = None if fallback is None else int(fallback)    # anm with the legacy state, when anm_id has none
         self.setWindowTitle(f"Fix portrait background{' - ' + title if title else ''} (anm{self.anm_id:05d})")
         self.resize(900, 820)
         self.ok = False
         self.a, self.cur = pf.load_portrait(mod, self.anm_id)
         if self.a.textures[0].indexed:
             raise ValueError("this portrait is a paletted picture; only full-colour portraits can be fixed")
-        self.fit = pf.load_info(mod, self.anm_id).get("fit", "cover")
-        self.framing = pf.load_framing(mod, self.anm_id)
-        self.src_path = pf.source_path(mod, self.anm_id) or pf.find_drpg_source(self.cur, os.path.join(KIT_DIR, "cache"))
+        state = pf.state_anm(mod, self.anm_id, self.fallback)
+        self.fit = pf.load_info(mod, state).get("fit", "cover")
+        self.framing = pf.load_framing(mod, self.anm_id, self.fallback)
+        self.src_path = pf.source_path(mod, self.anm_id, fallback=self.fallback) or pf.find_drpg_source(self.cur, os.path.join(KIT_DIR, "cache"))
         if not self.src_path:
             QMessageBox.information(parent, "Fix portrait background",
                                     "The kit doesn't know the original picture of this portrait. Choose it next: "
@@ -116,8 +118,8 @@ class PortraitFixDialog(QDialog):
         params = dict(threshold=imgtools.DRPG["threshold"], spread=imgtools.DRPG["spread"]) if self.drpg else {}
         self.areas, _ = imgtools.light_areas(self.src, **params)
         self.rgb = np.asarray(self.src.convert("RGB"))
-        self.mask = pf.current_mask(self.mod, self.anm_id, self.src, self.cur, self.fit, self.framing) if from_portrait \
-            else pf.auto_mask(self.src)
+        self.mask = pf.current_mask(self.mod, self.anm_id, self.src, self.cur, self.fit, self.framing,
+                                    fallback=self.fallback) if from_portrait else pf.auto_mask(self.src)
         self.undo = []
 
     # ------------------------------------------------------------------ layout
@@ -341,7 +343,7 @@ class FramingDialog(QDialog):
         side = QVBoxLayout()
         txt = QLabel(
             "Zoom and move the picture; the head belongs at the top. The yellow frame is the whole portrait "
-            "(what the game draws as the cut-in strip). " + ("The blue frame is the part the Status screen shows."
+            "(what the game draws as the cut-in strip). " + ("The blue frame is the part the Status screen shows (its Lv / EXP strip covers the bottom of it)."
                                                               if pf.STATUS_WINDOW else
                                                               "The size of the Status screen's window has not been "
                                                               "measured yet, so it is not drawn: keep the face well "
@@ -449,10 +451,11 @@ def ask_framing(parent, picture, title="", framing=None, matte=True):
     return dlg.result if dlg.exec() else None
 
 
-def fix_portrait(parent, ws, mod, anm_id, title=""):
-    """open the fixer -> True when the portrait was saved"""
+def fix_portrait(parent, ws, mod, anm_id, title="", fallback=None):
+    """open the fixer -> True when the portrait was saved (fallback: anm holding legacy state to read when anm_id has
+    none of its own; nothing is written until Save)"""
     try:
-        dlg = PortraitFixDialog(parent, ws, mod, anm_id, title)
+        dlg = PortraitFixDialog(parent, ws, mod, anm_id, title, fallback=fallback)
     except Exception as e:
         QMessageBox.warning(parent, "Fix portrait background", str(e))
         return False

@@ -194,6 +194,11 @@ class MainWindow(QMainWindow):
         h.addWidget(self.right, 1)
 
         self.ws.log_message.connect(self._log)
+        # the extra colours of a look failed: the kit keeps the user's work and says so (tools stop with the error)
+        from d5lib import colorvariants
+        self._preset_errors = set()
+        self.ws.preset_error.connect(self._preset_error, Qt.ConnectionType.QueuedConnection)
+        colorvariants.on_preset_error = self.ws.preset_error.emit
         self.ws.mods_changed.connect(self.refresh_mods)
         self.ws.active_mod_changed.connect(lambda _: self.refresh_mods())
         self.refresh_mods()
@@ -208,6 +213,17 @@ class MainWindow(QMainWindow):
         QTimer.singleShot(2000, self._prewarm)
         if self.ws.settings.get("check_updates", True):
             QTimer.singleShot(5000, self.update_bar.check)
+
+    def _preset_error(self, msg):
+        """shown once at a time per message (the part painter's preview rebuilds again and again)"""
+        if msg in self._preset_errors:
+            return
+        self._preset_errors.add(msg)
+        box = QMessageBox(QMessageBox.Icon.Warning, "Extra colours", "The extra colours (1-4) could not be made the usual "
+                          "way and can look wrong.\n\nYour look and its default colours are kept. Check colours 1-4 in the "
+                          f"preview before you share or install it.\n\n{msg}", QMessageBox.StandardButton.Ok, self)
+        box.finished.connect(lambda _r: self._preset_errors.discard(msg))
+        box.open()
 
     def _prewarm(self):
         """parse the game's 19 053 scripts in the background shortly after start-up: Skills & Animations and Event

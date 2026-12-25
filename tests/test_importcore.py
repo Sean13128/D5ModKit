@@ -74,6 +74,25 @@ def test_only_selects_by_id_and_folder(fake, tmp_path):
     assert [r["id"] for r in summary["results"]] == ["f:1"]
 
 
+def test_strict_only_raises_on_absent_id(fake, tmp_path):
+    """IMPORTAB1: --only with an id the roster lacks warns by default and raises under strict_only."""
+    kw = dict(out_dir=tmp_path, jobs=1, source_root=tmp_path, game_path=tmp_path, state_root=tmp_path,
+              log=lambda *_: None)
+    summary = importcore.run("fake", only="Fake_One,Nope", **kw)
+    assert [r["id"] for r in summary["results"]] == ["f:1"]
+    with pytest.raises(ValueError, match="Nope"):
+        importcore.run("fake", only="Fake_One,Nope", strict_only=True, **kw)
+
+
+def test_check_used_ids_fails_when_nothing_checked(tmp_path, capsys):
+    """IMPORTAB1: 0 folders checked (or --only matching nothing) is an error, not exit 0."""
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+    import check_used_ids
+    (tmp_path / "mods").mkdir()
+    assert check_used_ids.main([str(tmp_path / "mods")]) == 2
+    assert "0 folders checked" in capsys.readouterr().out
+
+
 def test_classify_identical_expected_regression(tmp_path):
     from d5lib.importcore import Entry
 

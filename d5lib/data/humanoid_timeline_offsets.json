@@ -383,5 +383,69 @@
    -7
   ]
  },
- "_about": "measured on look 339 by tools/drpg_humanoid_offsets.py (DRPGHUM1): shift of the template-xform picture onto the source clip's picture per key tick; {motion id: {tick: [dx, dy]}}"
+ "_about": "measured on look 339 by tools/drpg_humanoid_offsets.py (DRPGHUM1): shift of the template-xform picture onto the source clip's picture per key tick; {motion id: {tick: [dx, dy]}} TECDRPG2: 2061/2067 (staff = wand_atk, the same 106-tick key layout as sword_atk) copied from 2011/2017 as the fallback; looks with their own \"offsets\" in their timeline file (drpg_humanoid_offsets.py --per-look) use those instead.",
+ "2061": {
+  "5": [
+   5,
+   -1
+  ],
+  "10": [
+   16,
+   0
+  ],
+  "30": [
+   5,
+   -1
+  ],
+  "50": [
+   2,
+   12
+  ],
+  "55": [
+   -5,
+   9
+  ],
+  "75": [
+   5,
+   -1
+  ],
+  "100": [
+   5,
+   -1
+  ]
+ },
+ "2067": {
+  "5": [
+   4,
+   -7
+  ],
+  "10": [
+   44,
+   10
+  ],
+  "30": [
+   4,
+   -7
+  ],
+  "40": [
+   -46,
+   1
+  ],
+  "50": [
+   -8,
+   -4
+  ],
+  "75": [
+   4,
+   -7
+  ],
+  "80": [
+   13,
+   -6
+  ],
+  "100": [
+   4,
+   -7
+  ]
+ }
 }

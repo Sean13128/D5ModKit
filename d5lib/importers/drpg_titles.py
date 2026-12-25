@@ -54,7 +54,7 @@ def apply(mod_dir, base_id, doc=None):
     return n
 
 
-def gate(mod_dir, base_id, doc=None):
+def gate(mod_dir, base_id, doc=None, wiki=None):
     """(ok, why): no row of the pack shows the group label unless the source has no title for the character, and
     every row of a titled character shows exactly its table title."""
     doc = doc or load()
@@ -65,5 +65,8 @@ def gate(mod_dir, base_id, doc=None):
         if str(int(base_id)) in doc['no_source_title']:
             return True, 'no source title; group label kept'
         return False, f'base id {base_id} has no entry in drpg-titles.json'
-    bad = [r['id'] for r in rows if r.get('title_EN') != rec['en'] or r.get('title_JP') != rec['jp']]
-    return (not bad), (f'rows {bad[:4]} do not carry the title {rec["en"]!r}' if bad else '')
+    en = rec['en']
+    if wiki is not None and wiki.title(base_id) is not None:      # DRPGDESC1: with drpg_wiki_en the EN title is the community one (the gate failed such packs)
+        en = wiki.title(base_id)
+    bad = [r['id'] for r in rows if r.get('title_EN') != en or r.get('title_JP') != rec['jp']]
+    return (not bad), (f'rows {bad[:4]} do not carry the title {en!r}' if bad else '')

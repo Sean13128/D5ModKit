@@ -221,7 +221,7 @@ def add_donor_slots(block,dblock):
     block.animations.sort(key=lambda a:a.id)
 
 
-def hybrid(body_raw,common_raw,donor,bank,*,humanoid=None):
+def hybrid(body_raw,common_raw,donor,bank,*,humanoid=None,source_mounts=True):
     """Direct conversion of the source tracks (DD2GEN).  ``humanoid``: None = the historical rule (only the
     Masked Hero body 1210 is merged with the shared humanoid block anm00001); True = merge the shared block
     with this body whatever its id (DD2TRACKS1, a unique humanoid whose body holds only 6001/6007 and its
@@ -237,7 +237,7 @@ def hybrid(body_raw,common_raw,donor,bank,*,humanoid=None):
     if body.blocks[0].id==1210:
         for aid,src in ((1001,1),(1007,7)):
             next(a for a in block.animations if a.id==aid).root=next(a.root for a in block.animations if a.id==src)
-    dd2source.drop_unresolved_attachments(out)
+    dd2source.drop_unresolved_attachments(out,keep_mounts=source_mounts)     # MOUNTAUDIT1: weapon show keys are not attachments
     dd2source.normalize_control_flags(out); dd2source.normalize_image_byte_order(out)
     out=anm.parse(out.to_bytes())
     standground.normalize_stand_ground(out,donor,log=lambda *a:None,parent_scale=True)
@@ -407,10 +407,11 @@ def _worker(config):
             names=[f"anm{lease['physical']+k:05d}.lzs" for k in (0,1)]
             if unique_tracks:
                 old={n:(path/n).read_bytes() for n in names}
-                body=hybrid(sample['_body_raw'],common,donor,lease['physical'],humanoid=lease['body_kind']=='humanoid')
+                body=hybrid(sample['_body_raw'],common,donor,lease['physical'],humanoid=lease['body_kind']=='humanoid',
+                            source_mounts=config.get('source_mounts',True))
                 tracks_record=unique_track_bank(body,sample,lease)
             else:
-                body=hybrid(sample['_body_raw'],common,donor,lease['physical'])
+                body=hybrid(sample['_body_raw'],common,donor,lease['physical'],source_mounts=config.get('source_mounts',True))
             (path/names[0]).write_bytes(anm.lzs_compress(body.to_bytes()))
             companion=newclasses.monster_companion(fs,body,lease['template'],lease['physical']) if lease['body_kind']=='monster' else ownanim.with_id(body,lease['physical']+1)
             (path/names[1]).write_bytes(anm.lzs_compress(companion.to_bytes()))
@@ -658,7 +659,8 @@ def build_baseline(entry,out_dir,ctx):
                 source_fields=bool((ctx.get('options') or {}).get('dd2_source_fields', True)),
                 cutin_fit=bool((ctx.get('options') or {}).get('dd2_cutin_fit', True)),
                 monster_tracks=bool((ctx.get('options') or {}).get('dd2_monster_tracks', True)),
-                humanoid_tracks=bool((ctx.get('options') or {}).get('dd2_humanoid_tracks', True)))
+                humanoid_tracks=bool((ctx.get('options') or {}).get('dd2_humanoid_tracks', True)),
+                source_mounts=bool((ctx.get('options') or {}).get('dd2_source_mounts', True)))
     cp=out/'baseline-config.json'; cp.write_text(json.dumps(config,indent=2)+'\n')
     code='import json,sys; from d5lib.importers._dd2_baseline import _worker; _worker(json.load(open(sys.argv[1])))'
     env=dict(os.environ)

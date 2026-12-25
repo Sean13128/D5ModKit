@@ -166,5 +166,129 @@ class DialogTests(unittest.TestCase):
         app.processEvents()
 
 
+class PortraitFit2Tests(unittest.TestCase):
+    def test_set_cutin_writes_the_block_the_status_screen_draws(self):
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as tmp:
+            m = _mod(tmp)
+            src = os.path.join(tmp, "pic.png")
+            picture(900, 900).save(src)
+            row = {"id": 474, "sprite_id": 9690}
+            ed = mock.Mock(rows=[row])
+            with mock.patch.object(outfits, "_char_tables", return_value=(None, ed)):
+                m.write_file("Anime/ANM_HI_JP.dat/anm10474.lzs", m.read_file("Anime/ANM_HI_JP.dat/anm10224.lzs"))
+                outfits.set_cutin(None, m, 474, src, framing=dict(imgtools.DEFAULT_FRAMING))
+                self.assertEqual(outfits.drawn_cutin_id(None, m, 474), 19690)
+            a, b = pf.load_portrait(m, 10474)[1], pf.load_portrait(m, 19690)[1]
+            self.assertEqual(a.tobytes(), b.tobytes())
+            self.assertEqual(opaque_box(b), (0, 0, 336, 336))
+            self.assertTrue(pf.load_info(m, 19690).get("source"))
+
+    def _fixer_save(self, m, tmp, slot):
+        """what Outfits > Fix cut-in background does, minus the dialog: open the target, save with its state"""
+        from unittest import mock
+        row = {"id": slot, "sprite_id": 9690}
+        with mock.patch.object(outfits, "_char_tables", return_value=(None, mock.Mock(rows=[row]))):
+            drawn, other, legacy = outfits.cutin_fix_target(None, m, slot)
+            if drawn is None:
+                return None, None
+            state = pf.state_anm(m, drawn, legacy)
+            info = pf.load_info(m, state)
+            src_path = pf.source_path(m, drawn, fallback=legacy)
+            src = Image.open(src_path).convert("RGBA")
+            mask = np.zeros(src.size[::-1], bool)
+            pf.save(m, drawn, src, mask, source=src_path, fit=info["fit"],
+                    framing=pf.load_framing(m, drawn, fallback=legacy))
+            outfits.finish_cutin_fix(m, drawn, other)
+        return drawn, other
+
+    @staticmethod
+    def _tree_hash(root):
+        """sha256 over every directory and file (relative path + bytes) of the mod folder"""
+        import hashlib
+        h = hashlib.sha256()
+        for dp, dn, fn in os.walk(root):
+            dn.sort()
+            for d in dn:
+                h.update(("d:" + os.path.relpath(os.path.join(dp, d), root) + "\0").encode())
+            for f in sorted(fn):
+                p = os.path.join(dp, f)
+                h.update(("f:" + os.path.relpath(p, root) + "\0").encode())
+                with open(p, "rb") as fh:
+                    h.update(fh.read())
+        return h.hexdigest()
+
+    def test_fixer_cancel_leaves_a_legacy_mod_byte_identical(self):
+        os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+        from unittest import mock
+        from PyQt6.QtWidgets import QApplication
+        app = QApplication.instance() or QApplication([])
+        from d5gui.portraitfix import PortraitFixDialog
+        with tempfile.TemporaryDirectory() as tmp:
+            m = _mod(tmp)
+            src = os.path.join(tmp, "pic.png")
+            picture(900, 900).save(src)
+            fr = {"zoom": 0.5, "dx": 0.25, "dy": 0.1}
+            m.write_file("Anime/ANM_HI_JP.dat/anm10474.lzs", m.read_file("Anime/ANM_HI_JP.dat/anm10224.lzs"))
+            outfits._set_portrait(m, 10474, src, fr)
+            mask = np.zeros((900, 900), bool)
+            mask[100:200, 100:200] = True
+            Image.fromarray(mask.astype(np.uint8) * 255).save(pf.mask_path(m, 10474))
+            m.write_file("Anime/ANM_HI_JP.dat/anm19690.lzs", m.read_file("Anime/ANM_HI_JP.dat/anm10474.lzs"))
+            row = {"id": 474, "sprite_id": 9690}
+            before = self._tree_hash(m.folder)
+            with mock.patch.object(outfits, "_char_tables", return_value=(None, mock.Mock(rows=[row]))):
+                drawn, other, legacy = outfits.cutin_fix_target(None, m, 474)
+                self.assertEqual((drawn, other, legacy), (19690, 10474, 10474))
+                self.assertEqual(self._tree_hash(m.folder), before)          # choosing the target writes nothing
+                dlg = PortraitFixDialog(None, None, m, drawn, "test", fallback=legacy)
+                self.assertEqual(dlg.fit, "frame")
+                self.assertEqual(dlg.framing, imgtools.portrait_framing(fr))
+                self.assertTrue(dlg.src_path.endswith("portrait_10474.png"))
+                self.assertTrue(np.array_equal(dlg.mask, mask))            # legacy marks read, not written
+                dlg.reject()
+                app.processEvents()
+            self.assertEqual(self._tree_hash(m.folder), before)              # Cancel leaves the mod byte-identical
+
+    def test_fixer_keeps_state_of_a_legacy_slot_only_save(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            m = _mod(tmp)
+            src = os.path.join(tmp, "pic.png")
+            picture(900, 900).save(src)
+            fr = {"zoom": 0.5, "dx": 0.25, "dy": 0.1}
+            m.write_file("Anime/ANM_HI_JP.dat/anm10474.lzs", m.read_file("Anime/ANM_HI_JP.dat/anm10224.lzs"))
+            outfits._set_portrait(m, 10474, src, fr)                    # old save: state and picture on the slot block only
+            m.write_file("Anime/ANM_HI_JP.dat/anm19690.lzs", m.read_file("Anime/ANM_HI_JP.dat/anm10474.lzs"))
+            built = pf.load_portrait(m, 10474)[1].tobytes()
+            self.assertFalse(pf.load_info(m, 19690))
+            drawn, other = self._fixer_save(m, tmp, 474)
+            self.assertEqual((drawn, other), (19690, 10474))
+            self.assertEqual(pf.load_framing(m, 19690), imgtools.portrait_framing(fr))
+            self.assertEqual(pf.load_portrait(m, 19690)[1].tobytes(), built)       # framing kept, not the default
+            self.assertEqual(pf.load_portrait(m, 10474)[1].tobytes(), built)
+            self.assertEqual(pf.load_framing(m, 10474), imgtools.portrait_framing(fr))
+
+    def test_fixer_edits_a_slot_only_portrait_and_writes_the_drawn_block(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            m = _mod(tmp)
+            src = os.path.join(tmp, "pic.png")
+            picture(900, 900).save(src)
+            fr = {"zoom": 0.5, "dx": 0.25, "dy": 0.1}
+            m.write_file("Anime/ANM_HI_JP.dat/anm10474.lzs", m.read_file("Anime/ANM_HI_JP.dat/anm10224.lzs"))
+            outfits._set_portrait(m, 10474, src, fr)
+            built = pf.load_portrait(m, 10474)[1].tobytes()
+            drawn, other = self._fixer_save(m, tmp, 474)
+            self.assertEqual((drawn, other), (10474, 19690))
+            self.assertEqual(pf.load_portrait(m, 10474)[1].tobytes(), built)
+            self.assertEqual(pf.load_portrait(m, 19690)[1].tobytes(), built)
+            self.assertEqual(pf.load_framing(m, 19690), imgtools.portrait_framing(fr))
+
+    def test_status_window_is_drawn(self):
+        self.assertEqual(tuple(round(v, 3) for v in pf.STATUS_WINDOW), (0.012, 0.011, 0.973, 0.933))
+        im = pf.preview_image(picture(900, 900), scale=1.0, background=(0, 0, 0))
+        px = np.asarray(im)
+        self.assertTrue((px[540, 4:6] == (0, 220, 255)).all(axis=1).any())      # window's left edge, mid-height
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -381,7 +381,8 @@ class D1CTests(Sandboxed):
         self.assertEqual(code, 1, out)
         manifest = json.loads((self.dest / "manifest.json").read_text())
         self.assertEqual(manifest["games"]["d1c"]["hd_faces"], "ps4-incomplete")
-        self.assertTrue(all(f["verified"] == "yes" for f in manifest["games"]["d1c"]["files"]))
+        self.assertTrue(all(f["verified"] == "yes" for f in manifest["games"]["d1c"]["files"]
+                            if f["path"] == "data/SUBDATA.DAT"))
         self.assertIn("incomplete", out)
         self.assertIn("D1CHDFACE1", out)
 
@@ -772,6 +773,51 @@ class DrpgIndexMissingTests(Sandboxed):
             self.assertEqual(rows[rel]["sha256"], sha(data))
             self.assertIn("kept the prepared copy", rows[rel]["note"])
         self.assertEqual(rows["d5-catalogs.json"]["verified"], "yes")
+
+
+class D1CFrenchTests(D1CTests):
+    """PREPFR1: SUBDATA_FR.DAT (French descriptions, D1CTEXT1) is copied and verified beside SUBDATA.DAT."""
+    FR = b"switch french subdata bytes"
+
+    def setUp(self):
+        super().setUp()
+        self.rows.append(("d1c", "data/SUBDATA_FR.DAT", self.FR, "d1c-switch-01004B100AF18000"))
+        self.known = write_known(self.tmp, self.rows)
+
+    def fr_rows(self):
+        manifest = json.loads((self.dest / "manifest.json").read_text())
+        return [f for f in manifest["games"]["d1c"]["files"] if f["path"] == "data/SUBDATA_FR.DAT"]
+
+    def test_french_file_is_copied_and_verified(self):
+        root = self.dump("switch", self.SWITCH)
+        (root / "data" / "SUBDATA_FR.DAT").write_bytes(self.FR)
+        code, out = run(self.args(root))
+        self.assertEqual(code, 0, out)
+        self.assertEqual((self.dest / "d1c/data/SUBDATA_FR.DAT").read_bytes(), self.FR)
+        rows = self.fr_rows()
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["verified"], "yes")
+        self.assertEqual(rows[0]["sha256"], sha(self.FR))
+
+    def test_corrupt_french_file_is_flagged_not_trusted(self):
+        root = self.dump("switch", self.SWITCH)
+        (root / "data" / "SUBDATA_FR.DAT").write_bytes(b"x" + self.FR)
+        code, out = run(self.args(root))
+        self.assertEqual(self.fr_rows()[0]["verified"], "no")
+        self.assertIn("SUBDATA_FR.DAT", out)
+
+    def test_missing_french_file_warns_but_keeps_exit_zero(self):
+        root = self.dump("switch", self.SWITCH)
+        code, out = run(self.args(root))
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.fr_rows()[0]["verified"], "missing")
+        self.assertIn("SUBDATA_FR.DAT", out)
+
+    def test_known_table_lists_both_real_french_builds(self):
+        from d5lib import sourcefolder
+        from d5lib.importers import _d1c_source
+        rows = sourcefolder.load_known()["games"]["d1c"]["files"]["data/SUBDATA_FR.DAT"]
+        self.assertEqual({r["sha256"] for r in rows}, set(_d1c_source.FRENCH_SHA256))
 
 
 if __name__ == "__main__":

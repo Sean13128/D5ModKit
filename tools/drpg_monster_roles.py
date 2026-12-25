@@ -17,10 +17,12 @@ squat ...).  This tool turns the clips into the role file `monstermap.load_roles
   attack  every distinct sprite of front_attack in time order, including the walk-in / squat it shares with other
           clips (DRPGMONTL1: the clip's own drawing set, not only the drawings no other clip shows)
 
-Clip sprites are tied to the atlas pieces `monstermap.regions` numbers by picture (outline and colour; unambiguous only
-when the score is high, else the role is left out and `pairs_from_roles` falls back to shape for it).  The back and wait-back
-sheets stay 'grid' (packed like the front).  Nothing here edits the importer's default path: the role file is read only
-with `import_game.py drpg --drpg-monster-roles`.
+Clip sprites are tied to the atlas pieces `monstermap.regions` numbers by atlas place when the sprite belongs to the unit's
+own atlas (otherwise by picture: outline and colour; unambiguous only when the score is high, else the role is left out and
+`pairs_from_roles` falls back to shape for it).  A dependency-atlas sprite (`rpgclipmap.load_unit` keys sprites by atlas
+bundle and path_id, RPGTIES1) uses the unit's own namesake when one exists, else the picture fallback.  The back and
+wait-back sheets stay 'grid' (packed like the front).  Nothing here edits the importer's default path: the role file is read
+only with `import_game.py drpg --drpg-monster-roles`.
 
   PYTHONPATH=<UnityPy folder> python tools/drpg_monster_roles.py --assetbundle <.../files/assetbundle> \\
       --sprites <prepared folder>/drpg/sprites --uid 20104 [--out d5lib/data/monster_roles/20104.json]
@@ -44,32 +46,67 @@ def distinct(seq):
     return out
 
 
-def tie_to_regions(unit, regs, atlas_height):
-    """{sprite key (role, name): (region key, score)} for the front and wait_front sprites.
+def _atlas_target(unit, key):
+    """(key, sprite info) whose own-atlas rectangle places the clip sprite `key` (a dependency-atlas sprite goes by its
+    own-atlas namesake when it has one; without it only the picture fallback applies)"""
+    info = unit.get("sprite_info") or {}
+    meta = info.get(key)
+    target = key
+    if meta is not None and not meta.get("own", True):
+        twin = (unit.get("own_keys") or {}).get((key[0], key[1]))
+        if twin is not None:
+            target = twin
+    return target, info.get(target)
 
-    Primary: the atlas place -- a region whose centre lies inside the sprite's rectangle (Unity rectangles count y from the
-    bottom, ``atlas_height`` flips them); a sprite made of several pieces takes the largest.  Score 1.0.  Fallback, when no
-    region lies in the rectangle: the picture (outline IoU minus colour error); only a high score is believed."""
+
+def pieces_in_rect(unit, regs, atlas_height, key):
+    """[(area, region key)] of the atlas pieces whose centre lies inside the clip sprite's own-atlas rectangle, the
+    biggest last (a sprite can be drawn as several detached pieces, RPGPIECES1); [] when no rectangle places the sprite"""
+    target, meta = _atlas_target(unit, key)
+    rect = unit["rects"].get(target)
+    if rect is None or not (meta is None or meta.get("own", True)):
+        return []
+    x, y, w, h = rect
+    height = meta.get("sheet_height") if meta is not None else None
+    if height is None:
+        height = atlas_height.get(key[0])
+    if height is None:
+        return []
+    top = height - y - h
+    inside = []
+    for rk, r in regs.items():
+        if rk[0] != key[0]:
+            continue
+        cx, cy = r["org"][0] + r["size"][0] / 2, r["org"][1] + r["size"][1] / 2
+        if x <= cx < x + w and top <= cy < top + h:
+            inside.append((r["img"].shape[0] * r["img"].shape[1], rk))
+    return sorted(inside)
+
+
+def tie_to_regions(unit, regs, atlas_height):
+    """{sprite key: (region key, score)} for the unit's sprites.
+
+    Primary: the atlas place -- a region whose centre lies inside the sprite's own-atlas rectangle (Unity rectangles
+    count y from the bottom, the bundle's sheet height flips them); a sprite made of several pieces takes the largest.
+    Score 1.0.  A sprite drawn from a dependency atlas is not placed by that foreign rectangle: when the unit's own atlas
+    has a sprite of the same role and name it ties that namesake, else only the picture fallback is used (RPGTIES1).
+    Fallback: the picture (outline IoU minus colour error); only a high score is believed."""
     import numpy as np
     from d5lib import rpgclipmap
     sig = {}
     out = {}
+    info = unit.get("sprite_info") or {}
+    own_keys = unit.get("own_keys") or {}
+    extra = unit.get("extra_sprites") or {}
     for key, im in unit["sprites"].items():
         if key[0] not in ("front", "wait_front", "back", "wait_back"):
             continue
-        x, y, w, h = unit["rects"][key]
-        top = atlas_height[key[0]] - y - h
-        inside = []
-        for rk, r in regs.items():
-            if rk[0] != key[0]:
-                continue
-            cx, cy = r["org"][0] + r["size"][0] / 2, r["org"][1] + r["size"][1] / 2
-            if x <= cx < x + w and top <= cy < top + h:
-                inside.append((r["img"].shape[0] * r["img"].shape[1], rk))
+        target, meta = _atlas_target(unit, key)
+        inside = pieces_in_rect(unit, regs, atlas_height, key)
         if inside:
-            out[key] = (max(inside)[1], 1.0)
+            out[key] = (inside[-1][1], 1.0)
             continue
-        sm, sc = rpgclipmap.signature(im)
+        sm, sc = rpgclipmap.signature(unit["sprites"].get(target) if target in unit["sprites"] else extra.get(target, im))
         best = (None, -1.0)
         for rk, r in regs.items():
             if rk[0] != key[0]:

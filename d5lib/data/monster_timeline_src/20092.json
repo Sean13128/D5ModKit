@@ -1,5 +1,5 @@
 {
- "_about": "read from the source clips of DRPG look 20092 (tools/drpg_monster_timeline.py, DRPGMONTL1): [tick, sheet, region number, sprite name]; a null region = a sprite that ties to no atlas piece (the build holds the previous drawing)",
+ "_about": "read from the source clips of DRPG look 20092 (tools/drpg_monster_timeline.py, DRPGMONTL1): [tick, sheet, region number, sprite name, (other piece region numbers of the sprite)]; a null region = a sprite that ties to no atlas piece (the build holds the previous drawing)",
  "clips": {
   "front_walk": {
    "stop": 0.5167,
@@ -189,7 +189,13 @@
      20,
      "front",
      46073,
-     "magic03"
+     "magic03",
+     [
+      33071,
+      43064,
+      48077,
+      56066
+     ]
     ],
     [
      25,
@@ -969,7 +975,12 @@
      10,
      "front",
      107074,
-     "magic09"
+     "magic09",
+     [
+      93071,
+      104063,
+      117066
+     ]
     ],
     [
      15,
@@ -1179,7 +1190,12 @@
      20,
      "back",
      75045,
-     "magic03"
+     "magic03",
+     [
+      65036,
+      77033,
+      89041
+     ]
     ],
     [
      25,
@@ -1959,7 +1975,13 @@
      10,
      "back",
      80105,
-     "magic09"
+     "magic09",
+     [
+      64096,
+      65101,
+      72108,
+      76094
+     ]
     ],
     [
      15,

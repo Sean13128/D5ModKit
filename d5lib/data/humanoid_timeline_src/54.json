@@ -1,0 +1,2201 @@
+{
+ "_about": "read from the source clips of DRPG look 54 (tools/drpg_humanoid_timeline.py, DRPGHUM1): [second, sheet, slot name, slot position, sprite name]; a null slot = a sprite outside every slot of its name",
+ "clips": {
+  "front_walk": {
+   "stop": 0.5167,
+   "loop": true,
+   "seq": [
+    [
+     0.0,
+     "front",
+     "walk",
+     0,
+     "walk01"
+    ],
+    [
+     0.0833,
+     "front",
+     "walk",
+     1,
+     "walk02"
+    ],
+    [
+     0.1667,
+     "front",
+     "walk",
+     2,
+     "walk03"
+    ],
+    [
+     0.25,
+     "front",
+     "walk",
+     3,
+     "walk04"
+    ],
+    [
+     0.3333,
+     "front",
+     "walk",
+     4,
+     "walk05"
+    ],
+    [
+     0.4167,
+     "front",
+     "walk",
+     5,
+     "walk06"
+    ],
+    [
+     0.5,
+     "front",
+     "walk",
+     0,
+     "walk01"
+    ]
+   ]
+  },
+  "front_jump": {
+   "stop": 0.6833,
+   "loop": false,
+   "seq": [
+    [
+     0.0,
+     "front",
+     "stand",
+     0,
+     "stand"
+    ],
+    [
+     0.0833,
+     "front",
+     "squat",
+     0,
+     "squat"
+    ],
+    [
+     0.25,
+     "front",
+     "two_arm_up_jump",
+     1,
+     "two_arm_up_jump03"
+    ],
+    [
+     0.6667,
+     "front",
+     "stand",
+     0,
+     "stand"
+    ]
+   ]
+  },
+  "front_magic_start": {
+   "stop": 0.1833,
+   "loop": false,
+   "seq": [
+    [
+     0.0,
+     "front",
+     "stand",
+     0,
+     "stand"
+    ],
+    [
+     0.0833,
+     "front",
+     "squat",
+     0,
+     "squat"
+    ],
+    [
+     0.1667,
+     "front",
+     "one_arm_up",
+     0,
+     "one_arm_up"
+    ]
+   ]
+  },
+  "front_magic_end": {
+   "stop": 0.1833,
+   "loop": false,
+   "seq": [
+    [
+     0.0,
+     "front",
+     "one_arm_up",
+     0,
+     "one_arm_up"
+    ],
+    [
+     0.0833,
+     "front",
+     "squat",
+     0,
+     "squat"
+    ],
+    [
+     0.1667,
+     "front",
+     "stand",
+     0,
+     "stand"
+    ]
+   ]
+  },
+  "front_fist_atk": {
+   "stop": 1.7667,
+   "loop": false,
+   "seq": [
+    [
+     0.0,
+     "front",
+     "stand",
+     0,
+     "stand"
+    ],
+    [
+     0.0833,
+     "front",
+     "squat",
+     0,
+     "squat"
+    ],
+    [
+     0.1667,
+     "front",
+     "dash",
+     0,
+     "dash"
+    ],
+    [
+     0.5,
+     "front",
+     "squat",
+     0,
+     "squat"
+    ],
+    [
+     0.5833,
+     "front",
+     "stand",
+     0,
+     "stand"
+    ],
+    [
+     0.6667,
+     "front",
+     "attack_fist",
+     0,
+     "attack_fist02"
+    ],
+    [
+     0.8333,
+     "front",
+     "attack_fist",
+     1,
+     "attack_fist03"
+    ],
+    [
+     0.9167,
+     "front",
+     "attack_fist",
+     2,
+     "attack_fist04"
+    ],
+    [
+     1.25,
+     "front",
+     "squat",
+     0,
+     "squat"
+    ],
+    [
+     1.3333,
+     "front",
+     "walk",
+     0,
+     "walk01"
+    ],
+    [
+     1.6667,
+     "front",
+     "squat",
+     0,
+     "squat"
+    ],
+    [
+     1.75,
+     "front",
+     "stand",
+     0,
+     "stand"
+    ]
+   ]
+  },
+  "front_sword_atk": {
+   "stop": 1.7667,
+   "loop": false,
+   "seq": [
+    [
+     0.0,
+     "front",
+     "stand",
+     0,
+     "stand"
+    ],
+    [
+     0.0833,
+     "front",
+     "squat",
+     0,
+     "squat"
+    ],
+    [
+     0.1667,
+     "front",
+     "dash",
+     0,
+     "dash"
+    ],
+    [
+     0.5,
+     "front",
+     "squat",
+     0,
+     "squat"
+    ],
+    [
+     0.5833,
+     "front",
+     "stand",
+     0,
+     "stand"
+    ],
+    [
+     0.6667,
+     "front",
+     "attack_sword",
+     0,
+     "attack_sword02"
+    ],
+    [
+     0.8333,
+     "front",
+     "attack_sword",
+     1,
+     "attack_sword03"
+    ],
+    [
+     0.9167,
+     "front",
+     "attack_sword",
+     2,
+     "attack_sword04"
+    ],
+    [
+     1.25,
+     "front",
+     "squat",
+     0,
+     "squat"
+    ],
+    [
+     1.3333,
+     "front",
+     "walk",
+     0,
+     "walk01"
+    ],
+    [
+     1.6667,
+     "front",
+     "squat",
+     0,
+     "squat"
+    ],
+    [
+     1.75,
+     "front",
+     "stand",
+     0,
+     "stand"
+    ]
+   ]
+  },
+  "front_spear_atk": {
+   "stop": 1.7667,
+   "loop": false,
+   "seq": [
+    [
+     0.0,
+     "front",
+     "stand",
+     0,
+     "stand"
+    ],
+    [
+     0.0833,
+     "front",
+     "squat",
+     0,
+     "squat"
+    ],
+    [
+     0.1667,
+     "front",
+     "dash",
+     0,
+     "dash"
+    ],
+    [
+     0.5,
+     "front",
+     "squat",
+     0,
+     "squat"
+    ],
+    [
+     0.5833,
+     "front",
+     "stand",
+     0,
+     "stand"
+    ],
+    [
+     0.6667,
+     "front",
+     "attack_lance",
+     0,
+     "attack_lance02"
+    ],
+    [
+     0.8333,
+     "front",
+     "attack_lance",
+     1,
+     "attack_lance03"
+    ],
+    [
+     0.9167,
+     "front",
+     "attack_lance",
+     2,
+     "attack_lance04"
+    ],
+    [
+     1.25,
+     "front",
+     "squat",
+     0,
+     "squat"
+    ],
+    [
+     1.3333,
+     "front",
+     "walk",
+     0,
+     "walk01"
+    ],
+    [
+     1.6667,
+     "front",
+     "squat",
+     0,
+     "squat"
+    ],
+    [
+     1.75,
+     "front",
+     "stand",
+     0,
+     "stand"
+    ]
+   ]
+  },
+  "front_arrow_atk": {
+   "stop": 1.0167,
+   "loop": false,
+   "seq": [
+    [
+     0.0,
+     "front",
+     "stand",
+     0,
+     "stand"
+    ],
+    [
+     0.0833,
+     "front",
+     "squat",
+     0,
+     "squat"
+    ],
+    [
+     0.25,
+     "front",
+     "stand",
+     0,
+     "stand"
+    ],
+    [
+     0.3333,
+     "front",
+     "attack_arrow",
+     0,
+     "attack_arrow02"
+    ],
+    [
+     0.5,
+     "front",
+     "attack_arrow",
+     1,
+     "attack_arrow03"
+    ],
+    [
+     0.5833,
+     "front",
+     "attack_arrow",
+     2,
+     "attack_arrow04"
+    ],
+    [
+     0.9167,
+     "front",
+     "squat",
+     0,
+     "squat"
+    ],
+    [
+     1.0,
+     "front",
+     "stand",
+     0,
+     "stand"
+    ]
+   ]
+  },
+  "front_gun_atk": {
+   "stop": 1.0167,
+   "loop": false,
+   "seq": [
+    [
+     0.0,
+     "front",
+     "stand",
+     0,
+     "stand"
+    ],
+    [
+     0.0833,
+     "front",
+     "squat",
+     0,
+     "squat"
+    ],
+    [
+     0.3333,
+     "front",
+     "stand",
+     0,
+     "stand"
+    ],
+    [
+     0.4167,
+     "front",
+     "attack_gun",
+     0,
+     "attack_gun02"
+    ],
+    [
+     0.5833,
+     "front",
+     "attack_gun",
+     1,
+     "attack_gun03"
+    ],
+    [
+     0.6667,
+     "front",
+     "attack_gun",
+     2,
+     "attack_gun04"
+    ],
+    [
+     0.75,
+     "front",
+     "attack_gun",
+     0,
+     "attack_gun02"
+    ],
+    [
+     1.0,
+     "front",
+     "squat",
+     0,
+     "squat"
+    ]
+   ]
+  },
+  "front_ax_atk": {
+   "stop": 1.7667,
+   "loop": false,
+   "seq": [
+    [
+     0.0,
+     "front",
+     "stand",
+     0,
+     "stand"
+    ],
+    [
+     0.0833,
+     "front",
+     "squat",
+     0,
+     "squat"
+    ],
+    [
+     0.1667,
+     "front",
+     "dash",
+     0,
+     "dash"
+    ],
+    [
+     0.5,
+     "front",
+     "squat",
+     0,
+     "squat"
+    ],
+    [
+     0.5833,
+     "front",
+     "stand",
+     0,
+     "stand"
+    ],
+    [
+     0.6667,
+     "front",
+     "attack_ax",
+     0,
+     "attack_ax02"
+    ],
+    [
+     0.8333,
+     "front",
+     "attack_ax",
+     1,
+     "attack_ax03"
+    ],
+    [
+     0.9167,
+     "front",
+     "attack_ax",
+     2,
+     "attack_ax04"
+    ],
+    [
+     1.25,
+     "front",
+     "squat",
+     0,
+     "squat"
+    ],
+    [
+     1.3333,
+     "front",
+     "walk",
+     0,
+     "walk01"
+    ],
+    [
+     1.6667,
+     "front",
+     "squat",
+     0,
+     "squat"
+    ],
+    [
+     1.75,
+     "front",
+     "stand",
+     0,
+     "stand"
+    ]
+   ]
+  },
+  "back_walk": {
+   "stop": 0.5167,
+   "loop": true,
+   "seq": [
+    [
+     0.0,
+     "back",
+     "walk",
+     0,
+     "walk01"
+    ],
+    [
+     0.0833,
+     "back",
+     "walk",
+     1,
+     "walk02"
+    ],
+    [
+     0.1667,
+     "back",
+     "walk",
+     2,
+     "walk03"
+    ],
+    [
+     0.25,
+     "back",
+     "walk",
+     3,
+     "walk04"
+    ],
+    [
+     0.3333,
+     "back",
+     "walk",
+     4,
+     "walk05"
+    ],
+    [
+     0.4167,
+     "back",
+     "walk",
+     5,
+     "walk06"
+    ],
+    [
+     0.5,
+     "back",
+     "walk",
+     0,
+     "walk01"
+    ]
+   ]
+  },
+  "back_jump": {
+   "stop": 0.6833,
+   "loop": false,
+   "seq": [
+    [
+     0.0,
+     "back",
+     "stand",
+     0,
+     "stand"
+    ],
+    [
+     0.0833,
+     "back",
+     "squat",
+     0,
+     "squat"
+    ],
+    [
+     0.25,
+     "back",
+     "two_arm_up_jump",
+     1,
+     "two_arm_up_jump03"
+    ],
+    [
+     0.6667,
+     "back",
+     "stand",
+     0,
+     "stand"
+    ]
+   ]
+  },
+  "back_magic_start": {
+   "stop": 0.1833,
+   "loop": false,
+   "seq": [
+    [
+     0.0,
+     "back",
+     "stand",
+     0,
+     "stand"
+    ],
+    [
+     0.0833,
+     "back",
+     "squat",
+     0,
+     "squat"
+    ],
+    [
+     0.1667,
+     "back",
+     "one_arm_up",
+     0,
+     "one_arm_up"
+    ]
+   ]
+  },
+  "back_magic_end": {
+   "stop": 0.1833,
+   "loop": false,
+   "seq": [
+    [
+     0.0,
+     "back",
+     "one_arm_up",
+     0,
+     "one_arm_up"
+    ],
+    [
+     0.0833,
+     "back",
+     "squat",
+     0,
+     "squat"
+    ],
+    [
+     0.1667,
+     "back",
+     "stand",
+     0,
+     "stand"
+    ]
+   ]
+  },
+  "back_fist_atk": {
+   "stop": 1.7667,
+   "loop": false,
+   "seq": [
+    [
+     0.0,
+     "back",
+     "stand",
+     0,
+     "stand"
+    ],
+    [
+     0.0833,
+     "back",
+     "squat",
+     0,
+     "squat"
+    ],
+    [
+     0.1667,
+     "back",
+     "dash",
+     0,
+     "dash"
+    ],
+    [
+     0.5,
+     "back",
+     "squat",
+     0,
+     "squat"
+    ],
+    [
+     0.5833,
+     "back",
+     "stand",
+     0,
+     "stand"
+    ],
+    [
+     0.6667,
+     "back",
+     "attack_fist",
+     0,
+     "attack_fist02"
+    ],
+    [
+     0.8333,
+     "back",
+     "attack_fist",
+     1,
+     "attack_fist03"
+    ],
+    [
+     0.9167,
+     "back",
+     "attack_fist",
+     2,
+     "attack_fist04"
+    ],
+    [
+     1.25,
+     "back",
+     "squat",
+     0,
+     "squat"
+    ],
+    [
+     1.3333,
+     "back",
+     "walk",
+     0,
+     "walk01"
+    ],
+    [
+     1.6667,
+     "back",
+     "squat",
+     0,
+     "squat"
+    ],
+    [
+     1.75,
+     "back",
+     "stand",
+     0,
+     "stand"
+    ]
+   ]
+  },
+  "back_sword_atk": {
+   "stop": 1.7667,
+   "loop": false,
+   "seq": [
+    [
+     0.0,
+     "back",
+     "stand",
+     0,
+     "stand"
+    ],
+    [
+     0.0833,
+     "back",
+     "squat",
+     0,
+     "squat"
+    ],
+    [
+     0.1667,
+     "back",
+     "dash",
+     0,
+     "dash"
+    ],
+    [
+     0.5,
+     "back",
+     "squat",
+     0,
+     "squat"
+    ],
+    [
+     0.5833,
+     "back",
+     "stand",
+     0,
+     "stand"
+    ],
+    [
+     0.6667,
+     "back",
+     "attack_sword",
+     0,
+     "attack_sword02"
+    ],
+    [
+     0.8333,
+     "back",
+     "attack_sword",
+     1,
+     "attack_sword03"
+    ],
+    [
+     0.9167,
+     "back",
+     "attack_sword",
+     2,
+     "attack_sword04"
+    ],
+    [
+     1.25,
+     "back",
+     "squat",
+     0,
+     "squat"
+    ],
+    [
+     1.3333,
+     "back",
+     "walk",
+     0,
+     "walk01"
+    ],
+    [
+     1.6667,
+     "back",
+     "squat",
+     0,
+     "squat"
+    ],
+    [
+     1.75,
+     "back",
+     "stand",
+     0,
+     "stand"
+    ]
+   ]
+  },
+  "back_spear_atk": {
+   "stop": 1.7667,
+   "loop": false,
+   "seq": [
+    [
+     0.0,
+     "back",
+     "stand",
+     0,
+     "stand"
+    ],
+    [
+     0.0833,
+     "back",
+     "squat",
+     0,
+     "squat"
+    ],
+    [
+     0.1667,
+     "back",
+     "dash",
+     0,
+     "dash"
+    ],
+    [
+     0.5,
+     "back",
+     "squat",
+     0,
+     "squat"
+    ],
+    [
+     0.5833,
+     "back",
+     "stand",
+     0,
+     "stand"
+    ],
+    [
+     0.6667,
+     "back",
+     "attack_lance",
+     0,
+     "attack_lance02"
+    ],
+    [
+     0.8333,
+     "back",
+     "attack_lance",
+     1,
+     "attack_lance03"
+    ],
+    [
+     0.9167,
+     "back",
+     "attack_lance",
+     2,
+     "attack_lance04"
+    ],
+    [
+     1.25,
+     "back",
+     "squat",
+     0,
+     "squat"
+    ],
+    [
+     1.3333,
+     "back",
+     "walk",
+     0,
+     "walk01"
+    ],
+    [
+     1.6667,
+     "back",
+     "squat",
+     0,
+     "squat"
+    ],
+    [
+     1.75,
+     "back",
+     "stand",
+     0,
+     "stand"
+    ]
+   ]
+  },
+  "back_arrow_atk": {
+   "stop": 0.85,
+   "loop": false,
+   "seq": [
+    [
+     0.0,
+     "back",
+     "stand",
+     0,
+     "stand"
+    ],
+    [
+     0.0833,
+     "back",
+     "squat",
+     0,
+     "squat"
+    ],
+    [
+     0.25,
+     "back",
+     "stand",
+     0,
+     "stand"
+    ],
+    [
+     0.3333,
+     "back",
+     "attack_arrow",
+     0,
+     "attack_arrow02"
+    ],
+    [
+     0.5,
+     "back",
+     "attack_arrow",
+     1,
+     "attack_arrow03"
+    ],
+    [
+     0.5833,
+     "back",
+     "attack_arrow",
+     2,
+     "attack_arrow04"
+    ],
+    [
+     0.75,
+     "back",
+     "squat",
+     0,
+     "squat"
+    ],
+    [
+     0.8333,
+     "back",
+     "stand",
+     0,
+     "stand"
+    ]
+   ]
+  },
+  "back_gun_atk": {
+   "stop": 1.0167,
+   "loop": false,
+   "seq": [
+    [
+     0.0,
+     "back",
+     "stand",
+     0,
+     "stand"
+    ],
+    [
+     0.1667,
+     "back",
+     "squat",
+     0,
+     "squat"
+    ],
+    [
+     0.25,
+     "back",
+     "stand",
+     0,
+     "stand"
+    ],
+    [
+     0.3333,
+     "back",
+     "attack_gun",
+     0,
+     "attack_gun02"
+    ],
+    [
+     0.5,
+     "back",
+     "attack_gun",
+     1,
+     "attack_gun03"
+    ],
+    [
+     0.5833,
+     "back",
+     "attack_gun",
+     2,
+     "attack_gun04"
+    ],
+    [
+     0.6667,
+     "back",
+     "attack_gun",
+     0,
+     "attack_gun02"
+    ],
+    [
+     0.9167,
+     "back",
+     "squat",
+     0,
+     "squat"
+    ],
+    [
+     1.0,
+     "back",
+     "stand",
+     0,
+     "stand"
+    ]
+   ]
+  },
+  "back_ax_atk": {
+   "stop": 1.7667,
+   "loop": false,
+   "seq": [
+    [
+     0.0,
+     "back",
+     "stand",
+     0,
+     "stand"
+    ],
+    [
+     0.0833,
+     "back",
+     "squat",
+     0,
+     "squat"
+    ],
+    [
+     0.1667,
+     "back",
+     "dash",
+     0,
+     "dash"
+    ],
+    [
+     0.5,
+     "back",
+     "squat",
+     0,
+     "squat"
+    ],
+    [
+     0.5833,
+     "back",
+     "stand",
+     0,
+     "stand"
+    ],
+    [
+     0.6667,
+     "back",
+     "attack_ax",
+     0,
+     "attack_ax02"
+    ],
+    [
+     0.8333,
+     "back",
+     "attack_ax",
+     1,
+     "attack_ax03"
+    ],
+    [
+     0.9167,
+     "back",
+     "attack_ax",
+     2,
+     "attack_ax04"
+    ],
+    [
+     1.25,
+     "back",
+     "squat",
+     0,
+     "squat"
+    ],
+    [
+     1.3333,
+     "back",
+     "walk",
+     0,
+     "walk01"
+    ],
+    [
+     1.6667,
+     "back",
+     "squat",
+     0,
+     "squat"
+    ],
+    [
+     1.75,
+     "back",
+     "stand",
+     0,
+     "stand"
+    ]
+   ]
+  },
+  "front_wand_atk": {
+   "stop": 1.7667,
+   "loop": false,
+   "seq": [
+    [
+     0.0,
+     "front",
+     "stand",
+     0,
+     "stand"
+    ],
+    [
+     0.0833,
+     "front",
+     "squat",
+     0,
+     "squat"
+    ],
+    [
+     0.1667,
+     "front",
+     "dash",
+     0,
+     "dash"
+    ],
+    [
+     0.5,
+     "front",
+     "squat",
+     0,
+     "squat"
+    ],
+    [
+     0.5833,
+     "front",
+     "stand",
+     0,
+     "stand"
+    ],
+    [
+     0.6667,
+     "front",
+     "attack_ax",
+     0,
+     "attack_ax02"
+    ],
+    [
+     0.8333,
+     "front",
+     "attack_ax",
+     1,
+     "attack_ax03"
+    ],
+    [
+     0.9167,
+     "front",
+     "attack_ax",
+     2,
+     "attack_ax04"
+    ],
+    [
+     1.25,
+     "front",
+     "squat",
+     0,
+     "squat"
+    ],
+    [
+     1.3333,
+     "front",
+     "walk",
+     0,
+     "walk01"
+    ],
+    [
+     1.6667,
+     "front",
+     "squat",
+     0,
+     "squat"
+    ],
+    [
+     1.75,
+     "front",
+     "stand",
+     0,
+     "stand"
+    ]
+   ]
+  },
+  "back_wand_atk": {
+   "stop": 1.7667,
+   "loop": false,
+   "seq": [
+    [
+     0.0,
+     "back",
+     "stand",
+     0,
+     "stand"
+    ],
+    [
+     0.0833,
+     "back",
+     "squat",
+     0,
+     "squat"
+    ],
+    [
+     0.1667,
+     "back",
+     "dash",
+     0,
+     "dash"
+    ],
+    [
+     0.5,
+     "back",
+     "squat",
+     0,
+     "squat"
+    ],
+    [
+     0.5833,
+     "back",
+     "stand",
+     0,
+     "stand"
+    ],
+    [
+     0.6667,
+     "back",
+     "attack_ax",
+     0,
+     "attack_ax02"
+    ],
+    [
+     0.8333,
+     "back",
+     "attack_ax",
+     1,
+     "attack_ax03"
+    ],
+    [
+     0.9167,
+     "back",
+     "attack_ax",
+     2,
+     "attack_ax04"
+    ],
+    [
+     1.25,
+     "back",
+     "squat",
+     0,
+     "squat"
+    ],
+    [
+     1.3333,
+     "back",
+     "walk",
+     0,
+     "walk01"
+    ],
+    [
+     1.6667,
+     "back",
+     "squat",
+     0,
+     "squat"
+    ],
+    [
+     1.75,
+     "back",
+     "stand",
+     0,
+     "stand"
+    ]
+   ]
+  }
+ },
+ "offsets": {
+  "11": {
+   "0": [
+    -3,
+    3
+   ],
+   "5": [
+    0,
+    1
+   ],
+   "10": [
+    0,
+    4
+   ],
+   "15": [
+    -4,
+    3
+   ],
+   "20": [
+    -2,
+    6
+   ],
+   "25": [
+    -4,
+    2
+   ],
+   "30": [
+    -3,
+    3
+   ]
+  },
+  "17": {
+   "0": [
+    -11,
+    5
+   ],
+   "5": [
+    -2,
+    2
+   ],
+   "10": [
+    1,
+    10
+   ],
+   "15": [
+    -7,
+    0
+   ],
+   "20": [
+    -13,
+    5
+   ],
+   "25": [
+    -10,
+    5
+   ],
+   "30": [
+    -11,
+    5
+   ]
+  },
+  "1091": {
+   "0": [
+    -1,
+    2
+   ],
+   "5": [
+    3,
+    0
+   ],
+   "10": [
+    -1,
+    5
+   ],
+   "11": [
+    -1,
+    5
+   ],
+   "16": [
+    3,
+    0
+   ],
+   "21": [
+    -1,
+    2
+   ]
+  },
+  "1097": {
+   "0": [
+    0,
+    9
+   ],
+   "5": [
+    1,
+    6
+   ],
+   "10": [
+    1,
+    15
+   ],
+   "11": [
+    1,
+    15
+   ],
+   "16": [
+    1,
+    6
+   ],
+   "21": [
+    0,
+    9
+   ]
+  },
+  "2001": {
+   "0": [
+    -1,
+    2
+   ],
+   "5": [
+    3,
+    0
+   ],
+   "10": [
+    16,
+    -1
+   ],
+   "30": [
+    3,
+    0
+   ],
+   "35": [
+    -1,
+    2
+   ],
+   "40": [
+    -10,
+    8
+   ],
+   "50": [
+    -5,
+    15
+   ],
+   "55": [
+    -5,
+    15
+   ],
+   "75": [
+    3,
+    0
+   ],
+   "80": [
+    -3,
+    3
+   ],
+   "100": [
+    3,
+    0
+   ],
+   "105": [
+    -1,
+    2
+   ]
+  },
+  "2007": {
+   "0": [
+    0,
+    9
+   ],
+   "5": [
+    1,
+    6
+   ],
+   "10": [
+    -22,
+    16
+   ],
+   "30": [
+    1,
+    6
+   ],
+   "35": [
+    0,
+    9
+   ],
+   "40": [
+    -36,
+    8
+   ],
+   "50": [
+    -35,
+    3
+   ],
+   "55": [
+    -37,
+    1
+   ],
+   "75": [
+    1,
+    6
+   ],
+   "80": [
+    -11,
+    5
+   ],
+   "100": [
+    1,
+    6
+   ],
+   "105": [
+    0,
+    9
+   ]
+  },
+  "2011": {
+   "0": [
+    -1,
+    2
+   ],
+   "5": [
+    3,
+    0
+   ],
+   "10": [
+    16,
+    -1
+   ],
+   "30": [
+    3,
+    0
+   ],
+   "35": [
+    -1,
+    2
+   ],
+   "40": [
+    -8,
+    6
+   ],
+   "50": [
+    -9,
+    10
+   ],
+   "55": [
+    -14,
+    9
+   ],
+   "75": [
+    3,
+    0
+   ],
+   "80": [
+    -3,
+    3
+   ],
+   "100": [
+    3,
+    0
+   ],
+   "105": [
+    -1,
+    2
+   ]
+  },
+  "2017": {
+   "0": [
+    0,
+    9
+   ],
+   "5": [
+    1,
+    6
+   ],
+   "10": [
+    -22,
+    16
+   ],
+   "30": [
+    1,
+    6
+   ],
+   "35": [
+    0,
+    9
+   ],
+   "40": [
+    -36,
+    2
+   ],
+   "50": [
+    -42,
+    5
+   ],
+   "55": [
+    -42,
+    3
+   ],
+   "75": [
+    1,
+    6
+   ],
+   "80": [
+    -11,
+    5
+   ],
+   "100": [
+    1,
+    6
+   ],
+   "105": [
+    0,
+    9
+   ]
+  },
+  "2021": {
+   "0": [
+    -1,
+    2
+   ],
+   "5": [
+    3,
+    0
+   ],
+   "10": [
+    16,
+    -1
+   ],
+   "30": [
+    3,
+    0
+   ],
+   "35": [
+    -1,
+    2
+   ],
+   "40": [
+    -20,
+    11
+   ],
+   "50": [
+    -8,
+    9
+   ],
+   "55": [
+    -10,
+    9
+   ],
+   "75": [
+    3,
+    0
+   ],
+   "80": [
+    -3,
+    3
+   ],
+   "100": [
+    3,
+    0
+   ],
+   "105": [
+    -1,
+    2
+   ]
+  },
+  "2027": {
+   "0": [
+    0,
+    9
+   ],
+   "5": [
+    1,
+    6
+   ],
+   "10": [
+    -22,
+    16
+   ],
+   "30": [
+    1,
+    6
+   ],
+   "35": [
+    0,
+    9
+   ],
+   "40": [
+    2,
+    1
+   ],
+   "50": [
+    3,
+    1
+   ],
+   "55": [
+    3,
+    9
+   ],
+   "75": [
+    1,
+    6
+   ],
+   "80": [
+    -11,
+    5
+   ],
+   "100": [
+    1,
+    6
+   ],
+   "105": [
+    0,
+    9
+   ]
+  },
+  "2031": {
+   "0": [
+    -1,
+    2
+   ],
+   "5": [
+    3,
+    0
+   ],
+   "15": [
+    -1,
+    2
+   ],
+   "20": [
+    4,
+    7
+   ],
+   "30": [
+    3,
+    5
+   ],
+   "35": [
+    5,
+    5
+   ],
+   "55": [
+    3,
+    0
+   ],
+   "60": [
+    -1,
+    2
+   ]
+  },
+  "2037": {
+   "0": [
+    0,
+    9
+   ],
+   "5": [
+    1,
+    6
+   ],
+   "15": [
+    0,
+    9
+   ],
+   "20": [
+    37,
+    3
+   ],
+   "30": [
+    37,
+    4
+   ],
+   "35": [
+    37,
+    7
+   ],
+   "45": [
+    1,
+    6
+   ],
+   "50": [
+    0,
+    9
+   ]
+  },
+  "2041": {
+   "0": [
+    -1,
+    2
+   ],
+   "5": [
+    3,
+    0
+   ],
+   "20": [
+    -1,
+    2
+   ],
+   "25": [
+    2,
+    0
+   ],
+   "35": [
+    1,
+    1
+   ],
+   "40": [
+    6,
+    1
+   ],
+   "45": [
+    2,
+    1
+   ],
+   "60": [
+    3,
+    0
+   ]
+  },
+  "2047": {
+   "0": [
+    0,
+    9
+   ],
+   "10": [
+    1,
+    6
+   ],
+   "15": [
+    0,
+    9
+   ],
+   "20": [
+    10,
+    3
+   ],
+   "30": [
+    -2,
+    7
+   ],
+   "35": [
+    3,
+    6
+   ],
+   "40": [
+    10,
+    3
+   ],
+   "55": [
+    1,
+    6
+   ],
+   "60": [
+    0,
+    9
+   ]
+  },
+  "2051": {
+   "0": [
+    -1,
+    2
+   ],
+   "5": [
+    3,
+    0
+   ],
+   "10": [
+    16,
+    -1
+   ],
+   "30": [
+    3,
+    0
+   ],
+   "35": [
+    -1,
+    2
+   ],
+   "40": [
+    1,
+    2
+   ],
+   "50": [
+    -6,
+    10
+   ],
+   "55": [
+    -6,
+    10
+   ],
+   "75": [
+    3,
+    0
+   ],
+   "80": [
+    -3,
+    3
+   ],
+   "100": [
+    3,
+    0
+   ],
+   "105": [
+    -1,
+    2
+   ]
+  },
+  "2057": {
+   "0": [
+    0,
+    9
+   ],
+   "5": [
+    1,
+    6
+   ],
+   "10": [
+    -22,
+    16
+   ],
+   "30": [
+    1,
+    6
+   ],
+   "35": [
+    0,
+    9
+   ],
+   "40": [
+    8,
+    11
+   ],
+   "50": [
+    -2,
+    15
+   ],
+   "55": [
+    -6,
+    13
+   ],
+   "75": [
+    1,
+    6
+   ],
+   "80": [
+    -11,
+    5
+   ],
+   "100": [
+    1,
+    6
+   ],
+   "105": [
+    0,
+    9
+   ]
+  },
+  "2061": {
+   "0": [
+    -1,
+    2
+   ],
+   "5": [
+    3,
+    0
+   ],
+   "10": [
+    16,
+    -1
+   ],
+   "30": [
+    3,
+    0
+   ],
+   "35": [
+    -1,
+    2
+   ],
+   "40": [
+    1,
+    2
+   ],
+   "50": [
+    -6,
+    10
+   ],
+   "55": [
+    -6,
+    10
+   ],
+   "75": [
+    3,
+    0
+   ],
+   "80": [
+    -3,
+    3
+   ],
+   "100": [
+    3,
+    0
+   ],
+   "105": [
+    -1,
+    2
+   ]
+  },
+  "2067": {
+   "0": [
+    0,
+    9
+   ],
+   "5": [
+    1,
+    6
+   ],
+   "10": [
+    -22,
+    16
+   ],
+   "30": [
+    1,
+    6
+   ],
+   "35": [
+    0,
+    9
+   ],
+   "40": [
+    8,
+    11
+   ],
+   "50": [
+    -2,
+    15
+   ],
+   "55": [
+    -6,
+    13
+   ],
+   "75": [
+    1,
+    6
+   ],
+   "80": [
+    -11,
+    5
+   ],
+   "100": [
+    1,
+    6
+   ],
+   "105": [
+    0,
+    9
+   ]
+  },
+  "_about": "TECDRPG2 per-look placement measured on look 54 by tools/drpg_humanoid_offsets.py --per-look --base stand --refine: shift of the unshifted timeline picture onto the source clip at each key tick (back views mirrored); {motion id: {tick: [dx, dy]}}"
+ }
+}

@@ -172,6 +172,22 @@ class Importer:
         return {rel: tuple(shape) for rel, shape in files.items()}
 
     def build(self, entry, out_dir, ctx):
+        r = self._build_once(entry, out_dir, ctx)
+        opts = ctx.get('options') or {}
+        if (not r.built and (r.gates or {}).get('replacement_wheel') is False and opts.get('drpg_monster_timeline')
+                and not opts.get('drpg_no_pieces')):
+            # RPGPIECES1: a monster look joined from its detached source pieces needs bigger drawings; when the bank it is
+            # composed into (a humanoid-with-monster-variant pack) then takes another texture page, the pack is rebuilt with
+            # the main pieces alone, exactly the bank the build had before
+            retry = dict(ctx, options=dict(opts, drpg_no_pieces=True))
+            r2 = self._build_once(entry, out_dir, retry)
+            if r2.built:
+                r2.notes = list(r2.notes or []) + ['RPGPIECES1: detached source pieces not joined in this pack (the joined drawings '
+                                                  'took the composed bank over its recorded texture-page count)']
+                return r2
+        return r
+
+    def _build_once(self, entry, out_dir, ctx):
         # The Kit allocators and caches have process-global hooks. Each worker is
         # isolated; serialize peak archive memory and independent lease planning.
         with _LOCK:

@@ -663,7 +663,7 @@ class CharactersPage(QWidget):
             self.recruit_label.setText("<br><br>".join(questinfo.describe(self.svc, q) for q in qs))
 
     def _edit_recruit(self):
-        """the objective of the recruit quest: a stage to clear (yours too) or enemies to defeat"""
+        """the objective of the recruit quest: a stage to clear (yours too), enemies to defeat or an item to obtain"""
         from ..questgoal import ObjectiveDialog
         from d5lib import questcheck
         qs = getattr(self, "_recruit_quests", None) or []
@@ -760,8 +760,8 @@ class CharactersPage(QWidget):
         self.recruit_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         rl.addWidget(self.recruit_label)
         self.recruit_btn = QPushButton("Change what the quest asks for…")
-        self.recruit_btn.setToolTip("The quest's objective: clear a stage (one of the game's or one of yours) or "
-                                    "defeat enemies of a class")
+        self.recruit_btn.setToolTip("The quest's objective: clear a stage (one of the game's or one of yours), "
+                                    "defeat enemies of a class or obtain an item")
         self.recruit_btn.clicked.connect(self._edit_recruit)
         rl.addWidget(self.recruit_btn, 0, Qt.AlignmentFlag.AlignLeft)
         self.form_lay.addWidget(self.recruit_box)

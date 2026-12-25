@@ -349,6 +349,39 @@ def unit_sheets(root, uid):
     return {role: resolve(found, s) for role, s in found.sheet_entries(int(uid)).items()}
 
 
+def sheet_sprites(root, uid, role):
+    """TECDRPG6: {Unity sprite name: (RGBA ndarray of the sprite's full rect, (left, top) of that rect in the sheet)} of one sheet of
+    unit `uid` found under `root`, read from the game's own atlas bundle; None when the sheet is a plain PNG (a rip has no
+    sprite names) or UnityPy is missing.  A tight-packed sprite is put back at its padding inside its rect."""
+    found = get(root)
+    sheet = found.sheet_entries(int(uid)).get(role) if found and int(uid) in found.best else None
+    if sheet is None or not sheet.bundle:
+        return None
+    try:
+        import UnityPy
+    except ImportError:
+        return None
+    import numpy as np
+    out = {}
+    for obj in UnityPy.load(found.source.local(sheet.rel)).objects:
+        if obj.type.name != "Sprite":
+            continue
+        d = obj.parse_as_dict()
+        r, off = d["m_Rect"], d["m_RD"]["textureRectOffset"]
+        w, h = int(round(r["width"])), int(round(r["height"]))
+        sheet_h = d["m_RD"]["texture"] and obj.parse_as_object().m_RD.texture.read().m_Height
+        img = np.asarray(obj.parse_as_object().image.convert("RGBA"))
+        if img.shape[:2] != (h, w):
+            full = np.zeros((h, w, 4), np.uint8)
+            x, y = int(round(off["x"])), h - int(round(off["y"])) - img.shape[0]
+            if x < 0 or y < 0 or x + img.shape[1] > w:
+                continue
+            full[y:y + img.shape[0], x:x + img.shape[1]] = img
+            img = full
+        out[d["m_Name"]] = (img, (int(round(r["x"])), int(sheet_h - round(r["y"]) - h)))
+    return out or None
+
+
 def unit_extras(root, uid):
     """{'icon'/'cutin': png path} of unit `uid` under `root`"""
     found = get(root)

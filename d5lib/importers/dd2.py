@@ -86,6 +86,31 @@ class Importer:
                    else 'held-blank-keys.json: no installed pack')
                 + '): ' + ', '.join(f'{b} {sorted(ids)}' for b, ids in held.items()))
 
+    def _attack_scripts(self, pack, lease, ctx):
+        """MONATTACK2: a unique with a monster body gets its template's normal attack as its own script events.
+
+        The game starts a monster's normal attack and counter as event 12010000 + sprite id (d5lib/attacklookup.py).
+        With no such event it plays the default 11000000 (pose 200) and never 2071: Pringer Z (676); Baal Slave (683)
+        played an event the clean game has at that number.  A registry class gets its events at install
+        (newclasses.add_class_scripts).  -> {events, donor, starts, ok}, or None for any other pack"""
+        if lease.get('kind') != 'unique' or lease.get('body_kind') != 'monster':
+            return None
+        from .. import attacklookup, modsys
+        from . import _drpg_monsters
+        sprite, donor = int(lease['physical']), int(lease['template'])
+        fs = original_fs(ctx)
+        try:
+            events = _drpg_monsters.attack_scripts(fs, modsys.Mod(str(pack)), sprite, donor)
+        finally:
+            fs.reset()
+        mj = Path(pack) / 'mod.json'
+        doc = json.loads(mj.read_text())
+        doc.setdefault('source_import', {})['normal_attack'] = dict(events=events, donor=donor)
+        mj.write_text(json.dumps(doc, indent=2, ensure_ascii=False))
+        # the install adds an id up to 2000 to the exe's table by itself: its sprite now has an event
+        starts = attacklookup.event(lease['target'], sprite, own=(int(lease['target']),))
+        return dict(events=events, donor=donor, starts=starts, ok=starts in events)
+
     def roster(self, source_root=None):
         from ._dd2_baseline import roster
         return roster(source_root)
@@ -143,8 +168,14 @@ class Importer:
         if note:
             result.notes.append(note)
             result.gates['innate_evility'] = _dd2_innates.gate(pack, entry.mod_folder)[0]
-        # after the reviewed layer: the installed copy carries it (COREDD2-ABILITIES.json, mod.json key)
         from ._dd2_baseline import leases
+        attack = self._attack_scripts(pack, leases()[entry.mod_folder], ctx)
+        if attack:
+            receipt['normal_attack'] = attack
+            result.gates['monster_attack_scripts'] = attack['ok']
+            result.notes.append(f"normal attack: events {attack['events']} from D5 class {attack['donor']}"
+                                + ('' if attack['ok'] else f"; the game starts {attack['starts']}"))
+        # after the reviewed layer: the installed copy carries it (COREDD2-ABILITIES.json, mod.json key)
         if leases()[entry.mod_folder].get('new'):
             # ROSTERGAP1: a lease marked new has no installed copy, so there is no baseline to preserve
             result.notes.append('new entry: no installed baseline, baseline_preserved not applicable')
@@ -190,6 +221,20 @@ class Importer:
                 result.gates['cutin_fit'] = not cutin_audit['failed']
                 receipt['cutin_fit'] = cutin_audit      # measured placement of every cut-in bank (scale, box, difference)
                 result.notes.extend(f"cutin_fit: {line}" for line in cutin_audit['failed'][:20])
+        if (ctx.get('options') or {}).get('dd2_source_mounts', True):
+            # MOUNTAUDIT1: a humanoid's weapon mounts (nodes 10-17, 110-117) equal the DD2 source's in every shared motion
+            # (tools/mount_audit.py measure 1; the old clear of weapon show keys fails it)
+            from ._dd2_baseline import leases, source_data
+            try:
+                if leases()[entry.mod_folder].get('body_kind') == 'humanoid':
+                    from tools import mount_audit
+                    ok, why = mount_audit.gate_dd2_pack(pack, entry.mod_folder, source_data(ctx.get('source_root')))
+                    result.gates['source_mounts'] = ok
+                    receipt['source_mounts'] = why
+                    if not ok:
+                        result.notes.append(f'source_mounts: {why}')
+            except Exception as exc:                   # noqa: BLE001 - a build without readable source has no baseline either
+                result.notes.append(f'source_mounts not checked: {type(exc).__name__}: {exc}')
         gates, notes = validate_pack(pack)
         result.gates.update(gates)
         result.notes.extend(notes)

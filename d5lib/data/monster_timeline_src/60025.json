@@ -1,5 +1,5 @@
 {
- "_about": "read from the source clips of DRPG look 60025 (tools/drpg_monster_timeline.py, DRPGMONTL1): [tick, sheet, region number, sprite name]; a null region = a sprite that ties to no atlas piece (the build holds the previous drawing)",
+ "_about": "read from the source clips of DRPG look 60025 (tools/drpg_monster_timeline.py, DRPGMONTL1): [tick, sheet, region number, sprite name, (other piece region numbers of the sprite)]; a null region = a sprite that ties to no atlas piece (the build holds the previous drawing)",
  "clips": {
   "front_walk": {
    "stop": 0.5167,
@@ -9,31 +9,54 @@
      0,
      "wait_front",
      33032,
-     "wait01"
+     "wait01",
+     [
+      27010,
+      27059
+     ]
     ],
     [
      5,
      "wait_front",
      97031,
-     "wait02"
+     "wait02",
+     [
+      96023,
+      108052
+     ]
     ],
     [
      10,
      "wait_front",
      34112,
-     "wait03"
+     "wait03",
+     [
+      14113,
+      16108,
+      27139
+     ]
     ],
     [
      15,
      "wait_front",
      98112,
-     "wait04"
+     "wait04",
+     [
+      76124,
+      97103,
+      97133,
+      108132
+     ]
     ],
     [
      20,
      "wait_front",
      34192,
-     "wait05"
+     "wait05",
+     [
+      14193,
+      27219
+     ]
     ],
     [
      25,
@@ -45,7 +68,11 @@
      30,
      "wait_front",
      33032,
-     "wait01"
+     "wait01",
+     [
+      27010,
+      27059
+     ]
     ]
    ]
   },
@@ -57,7 +84,11 @@
      0,
      "wait_front",
      33032,
-     "wait01"
+     "wait01",
+     [
+      27010,
+      27059
+     ]
     ]
    ]
   },
@@ -69,25 +100,39 @@
      0,
      "front",
      225112,
-     "stand"
+     "stand",
+     [
+      219090,
+      219139
+     ]
     ],
     [
      5,
      "front",
      34031,
-     "attack01"
+     "attack01",
+     [
+      20016,
+      27059
+     ]
     ],
     [
      10,
      "front",
      34191,
-     "attack03"
+     "attack03",
+     [
+      27219
+     ]
     ],
     [
      15,
      "front",
      163030,
-     "attack05"
+     "attack05",
+     [
+      178027
+     ]
     ],
     [
      20,
@@ -1107,25 +1152,39 @@
      0,
      "front",
      163030,
-     "attack05"
+     "attack05",
+     [
+      178027
+     ]
     ],
     [
      3,
      "front",
      34191,
-     "attack03"
+     "attack03",
+     [
+      27219
+     ]
     ],
     [
      7,
      "front",
      34031,
-     "attack01"
+     "attack01",
+     [
+      20016,
+      27059
+     ]
     ],
     [
      10,
      "front",
      225112,
-     "stand"
+     "stand",
+     [
+      219090,
+      219139
+     ]
     ]
    ]
   },
@@ -1137,7 +1196,10 @@
      0,
      "front",
      227031,
-     "damage"
+     "damage",
+     [
+      209017
+     ]
     ]
    ]
   }

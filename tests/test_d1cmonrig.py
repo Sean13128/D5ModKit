@@ -2,11 +2,12 @@
 import json
 import os
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
 
-from d5lib import anm, d1cmonrig, importcore, requiredmotions
+from d5lib import anm, d1cmonrig, importcore, requiredmotions, script
 
 
 def _cell(tex, x, y, w, h, pal=0):
@@ -67,14 +68,93 @@ def _stub_block():
 
 
 def test_plan_labels_every_missing_id():
-    plan = d1cmonrig.plan({0, 1, 7, 1061, 1067, 1071, 1077, 1601, 1607})
+    own = {0, 1, 7, 1061, 1067, 1071, 1077, 1501, 1507, 2001, 2007, 2011, 2017, 2021, 2027, 2031, 2037}
+    plan = d1cmonrig.plan(own)
     assert plan[1141] == ('nested', 1061) and plan[1267] == ('nested', 1067)
-    assert plan[2071] == ('alias', 1071) and plan[2077] == ('alias', 1077)       # D5 normal attack = D1C attack
-    assert plan[4001] == ('alias', 1601) and plan[4021] == ('alias', 1601)
-    assert plan[3071] == ('held', 1) and plan[3077] == ('held', 7)
+    # the ids NIS renumbered between the two games (docs/IMPORT_GATES.md)
+    for d5, d1c in ((2071, 1501), (1091, 1071), (3071, 2031), (4001, 2001), (4011, 2011), (4021, 2021)):
+        assert plan[d5] == ('alias', d1c) and plan[d5 + 6] == ('alias', d1c + 6)
     assert 1061 not in plan and 0 not in plan
-    assert set(plan) | {0, 1, 7, 1061, 1067, 1071, 1077, 1601, 1607} >= set(d1cmonrig.requested())
+    assert set(plan) | own >= set(d1cmonrig.requested())
     assert set(requiredmotions.required(1)) <= set(d1cmonrig.requested())
+
+
+def test_plan_never_shows_another_job_for_a_missing_motion():
+    plan = d1cmonrig.plan({0, 1, 7, 1061, 1067, 1071, 1077, 1601, 1607})        # no attack, no skill poses
+    assert plan[2071] == ('held', 1) and plan[2077] == ('held', 7)              # not the cast 1071
+    assert plan[3071] == plan[4001] == plan[4021] == ('held', 1)
+
+
+def test_thursday_attacks_with_his_own_motion():
+    own = {1, 7, 1501, 1507, 2031, 2037}
+    assert d1cmonrig.plan(own, character=2200)[2071] == ('alias', 2031)
+    assert d1cmonrig.plan(own, character=2200)[2077] == ('alias', 2037)
+    assert d1cmonrig.plan(own, character=2400)[2071] == d1cmonrig.plan(own)[2071] == ('alias', 1501)
+
+
+def test_a_number_clash_is_replaced_only_where_decided():
+    own = {1, 7, 1071, 1077, 1091, 1097, 1111, 1117, 3071, 3077}
+    prism = d1cmonrig.plan(own, character=2611)
+    assert prism[1091] == ('replaced', 1071) and prism[1097] == ('replaced', 1077)
+    assert 1111 not in prism and 3071 not in prism
+    for kept in (None, 2420, 2901, 2905, 3130, 3140):
+        assert not {1091, 1111, 3071} & set(d1cmonrig.plan(own, character=kept))
+
+
+def test_a_replaced_motion_is_labelled_and_drawn():
+    body = _body(own=(1, 7, 11, 17, 1001, 1007, 1061, 1067, 1071, 1077, 1091, 1097, 1501, 1507))
+    src = {x.id: x.root for x in body.blocks[0].animations}
+    rep = {}
+    b = d1cmonrig.build_bank(body, 2750, _stub_block(), report=rep, character=2611).blocks[0]
+    root = {x.id: x.root for x in b.animations}
+    assert root[1091] == src[1071] and root[1111] == src[1091]                  # 1111 still means the body's 1091
+    assert rep['origin']['1091'] == 'replaced by 1071' and rep['replaced'] == {'1091': 1071, '1097': 1077}
+    assert len({x.id for x in b.animations}) == len(b.animations)
+    rep = {}
+    b = d1cmonrig.build_bank(body, 2750, _stub_block(), report=rep).blocks[0]
+    assert {x.id: x.root for x in b.animations}[1091] == src[1091] and not rep['replaced']
+
+
+def _own_picture(f, aid, t=0):
+    its = anm.evaluate(f, ('id', aid), t, nested=True, game=True)
+    return [(i.cell.x, i.cell.y, i.cell.w, i.cell.h) for i in its]
+
+
+def test_prism_crouch_is_one_still_of_the_take_off_not_the_attack():
+    body = _body(own=(1, 7, 11, 17, 1001, 1007, 1061, 1067, 1071, 1077, 1501, 1507))
+    b = body.blocks[0]
+    for aid in (1031, 1037):
+        _anim(b, aid, [(0, 1), (2, 2), (6, 1)])
+    body = anm.parse(body.to_bytes())
+    rep = {}
+    a = d1cmonrig.build_bank(body, 2750, _stub_block(), report=rep, character=2613)
+    root = {x.id: x.root for x in a.blocks[0].animations}
+    assert rep['stills'] == {'1121': 1031, '1127': 1037} and rep['origin']['1121'] == 'still of 1031'
+    assert root[1121] not in (root[1501], root[1031])
+    for aid in (1121, 1127):
+        assert [int(t) for t in anm.frame_times(a, ('id', aid))] in ([], [0])
+        assert _own_picture(a, aid) == _own_picture(body, 1031, 2) != _own_picture(body, 1031, 0)
+    assert _own_picture(a, 1031, 0) == _own_picture(body, 1031, 0)               # the motion itself is untouched
+    assert anm.render_root_problems(a.blocks[0]) == []
+    other = d1cmonrig.build_bank(body, 2750, _stub_block(), character=2420).blocks[0]
+    r2 = {x.id: x.root for x in other.animations}
+    assert r2[1121] == r2[1501]
+
+
+def test_last_reaction_page_drop_follows_the_body():
+    rep = {}
+    a = d1cmonrig.build_bank(_body(), 2750, _stub_block(), report=rep)
+    for page, hurt in ((1261, 1061), (1267, 1067)):
+        top, bottom = d1cmonrig._box(a, page)
+        assert abs((top + bottom) / 2 - d1cmonrig.DROP_CENTRE) <= 1
+        t0, b0 = d1cmonrig._box(a, hurt)
+        assert bottom - top == b0 - t0 and rep['drops'][str(page)] == [0, top - t0]
+    assert d1cmonrig._box(a, 1141) == d1cmonrig._box(a, 1061)                    # the other pages keep their own place
+    body = _body()
+    body.blocks[0].id = 2210
+    rep = {}
+    d1cmonrig.build_bank(body, 2750, _stub_block(), report=rep)
+    assert rep['drops'] == {'1261': [-4, 51], '1267': [-5, 47]}                  # NIS's own number for the same art
 
 
 def test_bank_is_the_body_plus_every_requested_id_drawn():
@@ -90,7 +170,7 @@ def test_bank_is_the_body_plus_every_requested_id_drawn():
     src_root = {x.id: x.root for x in body.blocks[0].animations}
     root = {x.id: x.root for x in b.animations}
     assert all(root[i] == src_root[i] for i in src_root)
-    assert root[2071] == root[1071] and root[3071] == root[1]
+    assert root[2071] == root[1501] and root[1091] == root[1071] and root[4001] == root[1]
     assert [t.data for t in a.textures] == [t.data for t in body.textures]
     assert len(a.palettes) == 10 and a.palettes[5].data == body.palettes[0].data
     # D1C-SPR-04: the cell palette index is replaced by the unit's palette byte in D1C -> zeroed
@@ -98,8 +178,8 @@ def test_bank_is_the_body_plus_every_requested_id_drawn():
     # every requested id draws (the pages through the nested 1061/1067), the game draws what the kit draws
     assert [i for i in d1cmonrig.requested() if i and not d1cmonrig.draws(a, i)] == []
     assert anm.render_root_problems(b) == []
-    assert rep['origin']['1141'] == 'nested 1061' and rep['origin']['2077'] == 'alias of 1077'
-    assert rep['origin']['3071'] == 'held 1' and rep['origin']['1071'] == 'source'
+    assert rep['origin']['1141'] == 'nested 1061' and rep['origin']['2077'] == 'alias of 1507'
+    assert rep['origin']['4001'] == 'held 1' and rep['origin']['1071'] == 'source'
 
 
 def test_an_empty_requested_own_motion_is_filled_and_labelled():
@@ -190,7 +270,8 @@ def test_option_on_ships_the_body_labels_and_declares_the_shape(importer, tmp_pa
     si = json.loads((mod / 'mod.json').read_text())['source_import']
     mo = si['motion_origin']
     assert mo['source_motions'] == len(body.blocks[0].animations)
-    assert mo['alias']['2071'] == 1071 and mo['nested']['1141'] == 1061 and mo['held']['3071'] == 1
+    assert mo['alias']['2071'] == 1501 and mo['nested']['1141'] == 1061 and mo['held']['4001'] == 1
+    assert mo['replaced'] == {}
     shape = si['shape_changes']['Anime/ANM_HI_JP.dat/anm02750.lzs']
     assert shape['textures'] == 1 and shape['palettes'] == 10 and shape['pages'] == [[256, 256]]
     assert set(importcore.declared_shapes(mod)) == {'Anime/ANM_HI_JP.dat/anm02750.lzs',
@@ -211,6 +292,71 @@ def test_audit_gates_monster_packs(importer, tmp_path):
     assert imp._monster_rig(rig, dict(character_id=2180, body=2180, physical=2750), 'on')['built']
     pack = audit.d1c_packs(rig.parent)[0]
     assert pack['rig'] and audit.gate(pack, audit.audit_pack(audit.Source(), pack))[0]
+
+
+def test_a_replaced_motion_passes_the_audit_only_when_it_is_the_named_one(importer, tmp_path, monkeypatch):
+    from d5lib.importers import _d1c_source
+    imp, _ = importer
+    body = _body(own=(1, 7, 11, 17, 1001, 1007, 1061, 1067, 1071, 1077, 1091, 1097, 1501, 1507))
+    # make the body's 1091 look different from its 1071, else the audit could not tell them apart
+    b = body.blocks[0]
+    roots = {a.id: a.root for a in b.animations}
+    for aid in (1091, 1097):
+        n = b.nodes[roots[aid] + 2]
+        for k in range(n.first_key, n.first_key + n.num_keys):
+            b.keys[k] = anm.Key(b.keys[k].time, 0, 3, 0, 0, 0)
+    b.cells.append(_cell(0, 64, 64, 64, 16))
+    body = anm.parse(body.to_bytes())
+    monkeypatch.setattr(_d1c_source, 'body_bytes', lambda _: body.to_bytes())
+    mod = _pack(tmp_path, _flat(), cid=2611, body=2610, sprite=563)
+    r = imp._monster_rig(mod, dict(character_id=2611, body=2610, physical=563), 'on')
+    assert r['built'], r
+    mj = mod / 'mod.json'
+    doc = json.loads(mj.read_text())
+    assert doc['source_import']['motion_origin']['replaced'] == {'1091': 1071, '1097': 1077}
+    import d1c_motion_audit as audit
+    ok = lambda: audit.gate(next(p for p in audit.d1c_packs(mod.parent) if p['folder'] == mod.name))  # noqa: E731
+    assert ok()[0], ok()
+    doc['source_import']['motion_origin']['replaced'] = {}                      # unlabelled: the audit must object
+    mj.write_text(json.dumps(doc))
+    assert not ok()[0]
+
+
+def test_a_unique_monster_gets_its_donors_attack_script(importer, tmp_path, monkeypatch):
+    from d5lib.importers import _drpg_monsters
+    imp, _ = importer
+    mod = _pack(tmp_path, _flat())
+    calls = []
+    monkeypatch.setattr(_drpg_monsters, 'attack_scripts', lambda fs, m, sprite, template:
+                        calls.append((sprite, template)) or [p + sprite for p in (12010000, 12110000, 12210000)])
+    meta = dict(kind='unique', body_kind='monster', identity=10020, physical=859, donor=2180)
+    assert '12010859' in imp._attack_scripts(mod, meta) and calls == [(859, 2180)]
+    si = json.loads((mod / 'mod.json').read_text())['source_import']
+    assert si['normal_attack'] == dict(events=[12010859, 12110859, 12210859], donor=2180)
+    for other in (dict(meta, kind='class'), dict(meta, body_kind='humanoid'), dict(meta, identity=931)):
+        imp._attack_scripts(mod, other)
+    assert len(calls) == 1                         # a class, a humanoid and an id up to 2000 get none
+
+
+def test_a_sprite_number_the_clean_game_already_has_an_attack_for_gets_all_three_events():
+    """563 (Prism Red's sprite) carries an unused clean event, its two skip events with the donor's very text."""
+    from d5lib import newclasses, scriptpatch
+    from d5lib.importers import _drpg_monsters
+    head, skip = 'event {}\n    call_event 15120300\n    wait_children\n', 'event {}\n    call_event 11120000, 0, 0, 0, 0\n'
+    clean = script.ScriptFile()
+    for number, text in ((12012100, head), (12110000 + 2100, skip), (12210000 + 2100, skip),
+                         (12010563, head.replace('15120300', '15120999')), (12110563, skip), (12210563, skip)):
+        clean.events.append(scriptpatch.parse_event_text(text.format(number)))
+    raw, saved = clean.to_bytes(), {}
+    fs = SimpleNamespace(read=lambda path: raw)
+    mod = SimpleNamespace(load_patch=lambda *a: None, save_patch=lambda kind, name, doc: saved.update(doc))
+    for sprite in (563, 859):                       # taken in the clean game / free
+        saved.clear()
+        ids = _drpg_monsters.attack_scripts(fs, mod, sprite, 2100)
+        assert ids == [p + sprite for p in newclasses.MONSTER_SCRIPTS] and sorted(map(int, saved['events'])) == ids
+        assert '15120300' in saved['events'][str(12010000 + sprite)]
+    with pytest.raises(ValueError, match='lacks normal'):
+        _drpg_monsters.attack_scripts(fs, mod, 859, 2110)
 
 
 def test_option_is_recorded():

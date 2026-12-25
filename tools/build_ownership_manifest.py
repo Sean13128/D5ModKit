@@ -479,7 +479,12 @@ def build():
                  "kit: converted Overlord character evility rows (Stella/Rutile/Majin), allocated first-free and "
                  "recorded per character in d5lib/importers/overlord-leases.json (OLCONV2)",
                  "[code] d5lib/importers/overlord-leases.json; d5lib/learned.py"),
-            band(29100, 65535, "unallocated", "unallocated", "no owner recorded", ""),
+            # D7BACK1 (2026-12-17): Disgaea 7 kits on imported characters; innate only (the bitmap is full).
+            band(29100, 29199, "kit", "in_use",
+                 "kit: Disgaea 7 kits backported onto imported characters, id = 29100 + 4 * kit index + slot, "
+                 "innate only (D7BACK1)",
+                 "[code] d5lib/importers/d7-kits.json; d5lib/importers/d7kits.py"),
+            band(29200, 65535, "unallocated", "unallocated", "no owner recorded", ""),
         ],
         "rules": {
             "band_name": "Overlord's 6307-6314 is the low evility band (a second config file); both "

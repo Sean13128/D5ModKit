@@ -21,6 +21,7 @@ StringListDataBase the menu strings, the resident sprite pack the faces (d5lib.f
 import json
 import os
 import pickle
+from collections import namedtuple
 
 from . import anm, database, dbpatch, exemap, exepatch, sprites
 from .gamefs import EXE_FILE
@@ -246,6 +247,198 @@ def _clean_groups(groups):
         if v:
             out[name] = v
     return out
+
+
+# OUTFITSRCDEL2: an outfit stores plain ids in `own_fields` (evilities, learned skills, Overload) and `own_voice`
+# (the added char.dat row's voice_id).  Deleting the mod that DEFINES one of those ids leaves the outfit row with a
+# dangling id: the build used to install it silently (the game then shows nothing / falls back).  These helpers find
+# the outfits another mod's deletion would hurt (Home > Delete asks first) and what the install build reports.
+Ref = namedtuple("Ref", "slot outfit kind id")
+Finding = namedtuple("Finding", "mod_id mod_name slot outfit kind id defined_by")
+KIND_LABEL = {"evility": ("evility", "evilities"), "skill": ("skill", "skills"),
+              "overload": ("overload", "overloads"), "voice": ("voice", "voices")}
+_REF_GROUP = {"evility": "evilities", "skill": "skills", "overload": "overload"}
+
+
+class OutfitDependencyError(RuntimeError):
+    """Deleting a mod would leave outfits in other mods with ids only that mod defines (deletion_findings)."""
+
+    def __init__(self, findings):
+        self.findings = list(findings)
+        super().__init__("Deleting this mod would leave outfits in other mods with missing values:\n"
+                         + describe_findings(self.findings))
+
+
+def _patch(mod, handler, name):
+    try:
+        d = mod.load_patch(handler, name)
+    except (OSError, ValueError):
+        return {}
+    return d if isinstance(d, dict) else {}
+
+
+def _db_patch(mod, table):
+    """the mod's database patch for `table` (patches/db/<table>.json, by file name, as the kit writes them)"""
+    try:
+        names = mod.list_patches("db")
+    except OSError:
+        return {}
+    want = table.lower() + ".json"
+    for fn in names:
+        if fn.lower() == want:
+            return _patch(mod, "db", fn)
+    return {}
+
+
+def _added_ids(patch):
+    out = set()
+    for r in patch.get("added") or []:
+        if isinstance(r, dict) and r.get("id") is not None:
+            try:
+                out.add(int(r["id"]))
+            except (TypeError, ValueError):
+                pass
+    for ins in patch.get("insert") or []:
+        if not isinstance(ins, dict):
+            continue
+        for r in ins.get("rows") or []:
+            if isinstance(r, dict) and r.get("id") is not None:
+                try:
+                    out.add(int(r["id"]))
+                except (TypeError, ValueError):
+                    pass
+    return out
+
+
+def defined_ids(mod):
+    """{kind: {ids}} the mod DEFINES (adds rows / entries for): evilities (Skill.dat added rows and evilities.json
+    behaviours), skills (magic.dat added rows), voices (voices.json), Overloads (overloads.json)."""
+    def ints(d):
+        return {int(k) for k in (d or {}) if str(k).lstrip("-").isdigit()}
+    ev = _added_ids(_db_patch(mod, "Skill.dat"))
+    ev |= ints(_patch(mod, "evilities", "evilities.json").get("evilities"))
+    sk = _added_ids(_db_patch(mod, "magic.dat"))
+    vo = ints(_patch(mod, "voices", "voices.json").get("voices"))
+    ov = ints(_patch(mod, "overloads", "overloads.json").get("overloads"))
+    return {"evility": ev, "skill": sk, "voice": vo, "overload": ov}
+
+
+def _own_voice_ref(mod, slot):
+    vid = own_voice_id(mod, slot)
+    if vid is not None:
+        return int(vid)
+    patch = _patch(mod, "db", "char.dat.json")
+    if patch.get("key") == "id":
+        r = (patch.get("rows") or {}).get(str(int(slot)))
+        if isinstance(r, dict) and r.get("voice_id") is not None:
+            try:
+                return int(r["voice_id"])
+            except (TypeError, ValueError):
+                return 0
+    return 0
+
+
+def _own_fields_ids(groups):
+    """[(kind, id)] of one outfit's own_fields groups (ids > 0 only)"""
+    out = []
+    fields_of = {"evility": dbpatch.EVILITIES,
+                 "skill": tuple(f for f in OWN_GROUPS["skills"][1] if f.endswith("_skill")),
+                 "overload": ("overload_id",)}
+    for kind, fields in fields_of.items():
+        vals = (groups or {}).get(_REF_GROUP[kind]) or {}
+        if not isinstance(vals, dict):
+            continue
+        for f in fields:
+            try:
+                v = int(vals.get(f, 0))
+            except (TypeError, ValueError):
+                continue
+            if v > 0:
+                out.append((kind, v))
+    return out
+
+
+def outfit_references(mod):
+    """[Ref] the ids a mod's outfits take from elsewhere: own_fields evilities/skills/Overload and each own_voice
+    outfit's voice id (its added row's voice_id)."""
+    names = load_names(mod)
+    refs = []
+    for slot, groups in load_own_fields(mod).items():
+        for kind, i in _own_fields_ids(groups):
+            refs.append(Ref(int(slot), names.get(int(slot)), kind, i))
+    for slot in load_own_voice(mod):
+        vid = _own_voice_ref(mod, slot)
+        if vid > 0:
+            refs.append(Ref(int(slot), names.get(int(slot)), "voice", vid))
+    return refs
+
+
+def missing_refs(refs, known):
+    """[Ref] whose id is not in `known[kind]` (a set); known[kind] None = that table could not be read: no claim."""
+    return [r for r in refs if known.get(r.kind) is not None and r.id not in known[r.kind]]
+
+
+def deletion_findings(mods, delete_ids):
+    """[Finding] for outfits in mods NOT being deleted whose own ids are defined only by the mods being deleted (no
+    other installed mod defines them).  An outfit and its definer deleted together are safe, and so is an id the
+    outfit's own mod (or any other remaining mod) also defines."""
+    delete_ids = {str(x) for x in delete_ids}
+    mods = list(mods)
+    keep = [m for m in mods if m.id not in delete_ids]
+    gone = [m for m in mods if m.id in delete_ids]
+    if not keep or not gone:
+        return []
+    refs = [(m, outfit_references(m)) for m in keep]
+    if not any(rs for _, rs in refs):
+        return []
+    gone_by_mod = {m.id: defined_ids(m) for m in gone}
+    gone_def, keep_def = {}, {}
+    for defs in gone_by_mod.values():
+        for k, v in defs.items():
+            gone_def.setdefault(k, set()).update(v)
+    for m in keep:
+        for k, v in defined_ids(m).items():
+            keep_def.setdefault(k, set()).update(v)
+    out = []
+    for m, rs in refs:
+        for r in rs:
+            if r.id in gone_def.get(r.kind, ()) and r.id not in keep_def.get(r.kind, ()):
+                definers = tuple(sorted(x.name for x in gone if r.id in gone_by_mod[x.id].get(r.kind, ())))
+                out.append(Finding(m.id, m.name, r.slot, r.outfit, r.kind, r.id, definers))
+    out.sort(key=lambda f: (f.mod_name.lower(), f.slot, f.kind, f.id))
+    return out
+
+
+def _outfit_label(slot, outfit):
+    return f"outfit '{outfit}' (slot {slot})" if outfit else f"outfit slot {slot}"
+
+
+def describe_findings(findings, limit=20):
+    """One readable line per outfit: its ids and the deleted mod(s) that defined them."""
+    groups, order = {}, []
+    for f in findings:
+        key = (f.mod_name, f.slot, f.outfit)
+        if key not in groups:
+            groups[key] = {"ids": {}, "by": []}
+            order.append(key)
+        groups[key]["ids"].setdefault(f.kind, set()).add(f.id)
+        for n in f.defined_by:
+            if n not in groups[key]["by"]:
+                groups[key]["by"].append(n)
+    lines = []
+    for mod_name, slot, outfit in order[:limit]:
+        g = groups[(mod_name, slot, outfit)]
+        parts = []
+        for kind in ("evility", "skill", "overload", "voice"):
+            ids = sorted(g["ids"].get(kind, ()))
+            if ids:
+                one, many = KIND_LABEL[kind]
+                parts.append(f"{one if len(ids) == 1 else many} {', '.join(str(i) for i in ids)}")
+        by = ", ".join(f"'{n}'" for n in g["by"]) if g["by"] else "the deleted mod"
+        lines.append(f"  • {mod_name} — {_outfit_label(slot, outfit)}: {'; '.join(parts)} (only defined by {by})")
+    if len(order) > limit:
+        lines.append(f"  … and {len(order) - limit} more outfit(s)")
+    return "\n".join(lines)
 
 
 def set_own_fields(mod, slot, groups):
@@ -586,14 +779,73 @@ def _handler(ctx, mod, patch_dir):
     events = getattr(ctx, "_outfit_events", set())
     events.update((slot, e, n) for slot, v in eventpose.load(mod).items() for e, n in v.items())
     ctx._outfit_events = events
+    if _data(mod).get("own_fields") or _data(mod).get("own_voice"):
+        refmods = getattr(ctx, "_outfit_ref_mods", [])
+        if mod not in refmods:
+            refmods.append(mod)
+        ctx._outfit_ref_mods = refmods
     if load(mod):
         _sync_outfit_copies(ctx, mod)
+
+
+SKILL = "Database/Database_0.dat/Skill.dat"
+OVERLOAD = "Database/Database_0.dat/OverlordSkill.dat"
+_KIND_NAME = {"evility": "evility", "skill": "skill", "overload": "Overload", "voice": "voice"}
+
+
+def _final_table_ids(ctx, vpath, table):
+    try:
+        return {int(r["id"]) for r in database.load_table(table, ctx.get(vpath)).rows}
+    except Exception:
+        return None
+
+
+def _final_voice_ids(ctx):
+    from . import voices as voicelib
+    try:
+        lines = voicelib.read_table(ctx.get(voicelib.TABLES["EN"]))
+    except Exception:
+        return None
+    return {voicelib.split_set(l.group)[1] for l in lines}
+
+
+def missing_own_refs(mods, known):
+    """[(mod, Ref)] for every own_fields/own_voice id `mods` use that `known` (kind -> final ids, None = unread)
+    lacks."""
+    out = []
+    for mod in mods:
+        for r in outfit_references(mod):
+            ids = known.get(r.kind)
+            if ids is not None and r.id not in ids:
+                out.append((mod, r))
+    return out
+
+
+def _warn_missing_own_refs(ctx):
+    """OUTFITSRCDEL2: name every outfit and the id it uses that no enabled mod or the game defines any more (the
+    mod that defined it was deleted or switched off) instead of installing the dangling id silently."""
+    mods = list(dict.fromkeys(getattr(ctx, "_outfit_ref_mods", ())))
+    if not mods:
+        return []
+    known = {"evility": _final_table_ids(ctx, SKILL, "Skill.dat"),
+             "skill": _final_table_ids(ctx, MAGIC, "magic.dat"),
+             "overload": _final_table_ids(ctx, OVERLOAD, "OverlordSkill.dat"),
+             "voice": _final_voice_ids(ctx)}
+    missing = missing_own_refs(mods, known)
+    for mod, r in missing:
+        ctx.log(f"  warning: {_outfit_label(r.slot, r.outfit)} of mod '{mod.name}' uses "
+                f"{_KIND_NAME[r.kind]} {r.id}, which no enabled mod or the game defines (the mod that defined "
+                "it was deleted or is switched off)")
+    if missing:
+        ctx.outfit_missing_refs = list(missing)
+    return missing
 
 
 def _finalize(ctx):
     """After every mod: the menu strings, colour ids, faces and the exe code for all collected outfits, and the
     own colour ids, faces and list icons of new unique characters (d5lib.newchars)."""
     from . import facepatch, newchars
+    _warn_missing_own_refs(ctx)
     pairs = getattr(ctx, "_outfit_pairs", [])
     outfit_ids = {int(b) for _, b in pairs}
     hidden = getattr(ctx, "_outfit_hidden", set()) & outfit_ids
@@ -1339,7 +1591,7 @@ def create_outfit(fs, mod, base_id, sheet_sequences=None, log=print, name=None):
 
 
 def create_drpg_outfit(fs, mod, base_id, uid, name, log=print, roots=None, hybrid=None, template=None,
-                       slot=None, colour=None, body=None, body_template=None):
+                       slot=None, colour=None, body=None, body_template=None, humanoid_timeline=False):
     """Outfit of unique character `base_id` from Disgaea RPG unit `uid`: the character's complete animation set
     (shared motions + its own idle and skill poses) drawn with the unit's drawings by the exact pose map
     (drpgmap.build, specials=True; the character's own poses must have been learned from its DRPG twin first:
@@ -1357,7 +1609,10 @@ def create_drpg_outfit(fs, mod, base_id, uid, name, log=print, roots=None, hybri
     unit's own monster set on `body_template` (a 2000..2999 vanilla monster sprite: its motion set and companion),
     body='humanoid' patches the row humanoid on `body_template` (a humanoid sprite) and keeps the Kit's own-animation
     path.  The kind is recorded in outfits.json (`bodies`) so the finalize step copies the monster normal-attack
-    events from the right donor and never lists a monster body as a humanoid sprite.
+    events from the right donor and never lists a monster body as a humanoid sprite.  RPGCOSTUME1: body='monster'
+    also for a MONSTER look of a monster-type character (not a kind change): the look then gets its own monster set
+    on `body_template` (drpgmap.build with the monster timeline) instead of the hybridanim.compose path, which
+    retimed its drawings to the template's motions; its bank plays the source timeline like the base look.
     template: the vanilla character sprite whose animation set the sprite gets (default: the character's own; a
     character a mod adds has its sprite only in the mod -- create_drpg_character passes its template).
     Returns dict(slot, sprite, report)."""
@@ -1372,16 +1627,21 @@ def create_drpg_outfit(fs, mod, base_id, uid, name, log=print, roots=None, hybri
             raise ValueError(f"declared class id {dslot} is already an outfit of this mod")
     if base_id in outfit_slots(mod):
         base_id = base_of(mod, base_id) or base_id
+    if is_generic(base_id) and slot is None:
+        return create_drpg_class_outfit(fs, mod, base_id, uid, name, template, log=log, roots=roots)
     van, ed = _char_tables(fs, mod)
     base_row = next((r for r in ed.rows if r["id"] == base_id), None)
     if base_row is None or base_id >= 1000:
         raise ValueError(f"unique character id {base_id} not found")
     base_sprite = int(template) if template else base_row["sprite_id"]
     monster = int(base_row["body_type"]) == 1
-    # a look that changes body kind: the LOOK's kind decides the row and the art set, not the character's
-    mixed = body in ("monster", "humanoid") and (body == "monster") != monster
-    look_monster = (body == "monster") if mixed else monster
-    if monster and not hybrid and not mixed:
+    # a look that changes body kind: the LOOK's kind decides the row and the art set, not the character's.
+    # RPGCOSTUME1: body='monster' always builds the look's own monster set (a monster costume of a monster character too).
+    kind_given = body in ("monster", "humanoid")
+    mixed = kind_given and (body == "monster") != monster
+    own_monster = body == "monster"
+    look_monster = own_monster if kind_given else monster
+    if monster and not hybrid and not mixed and not own_monster:
         raise ValueError(f"{base_row['name_EN']} is a monster-type unit: a humanoid DRPG unit needs hybrid=... "
                          f"(d5lib.hybridanim)")
     if not monster and not mixed and not os.path.exists(drpgmap.own_map_path(base_sprite)):
@@ -1435,7 +1695,7 @@ def create_drpg_outfit(fs, mod, base_id, uid, name, log=print, roots=None, hybri
     log(f"outfit '{name}': slot {slot} (copy of {base_row['name_EN']}), DRPG unit {uid} -> sprite anm{N:05d}"
         + (f", declared colour {N} (one look)" if declared else "")
         + (f", {body or ('monster' if monster else 'humanoid')} body set on sprite {bodies[slot]}" if mixed else ""))
-    if monster and not mixed:
+    if monster and not mixed and not own_monster:
         try:
             _create_hybrid_files(fs, mod, base_row, slot, N, uid, hybrid, log, roots, slot_files=not declared)
         except BaseException:
@@ -1445,12 +1705,13 @@ def create_drpg_outfit(fs, mod, base_id, uid, name, log=print, roots=None, hybri
                 pass
             raise
         return {"slot": slot, "sprite": N, "report": _create_hybrid_files.report}
-    ref_sprite = int(body_template) if mixed and body_template else int(base_sprite)   # the look's own body/motion set
+    ref_sprite = int(body_template) if body and body_template else int(base_sprite)   # the look's own body/motion set
     try:
         motion = sprites.motion_block(fs, 1, log)
         base = anm.parse(fs.read(sprites.sprite_vpath(fs, ref_sprite, "EN")))
         known = int(uid) in drpgmap.load_hands()
-        out, rep = drpgmap.build(fs, uid, ref_sprite, N, log=log, roots=roots, auto_hands=not known, specials=True)
+        out, rep = drpgmap.build(fs, uid, ref_sprite, N, log=log, roots=roots, auto_hands=not known, specials=True,
+                                timeline=drpgmap.load_timeline(uid) if humanoid_timeline else None)   # DRPGHUM2
         save_source(mod, N, out)
         _save_parts(mod, N, colorvariants.repartition(out, base, fs=fs))
         mod.write_file(f"Anime/ANM_HI_JP.dat/anm{N:05d}.lzs", out.to_bytes())
@@ -1511,6 +1772,17 @@ def needs_template(fs, mod, base_id):
     return vrow is None or int(vrow["sprite_id"]) != int(row["sprite_id"])
 
 
+def class_needs_template(fs, mod, base_id):
+    """True when `base_id` is a character row at class id 1000 or more (a generic class, or a unique an importer
+    leased a class id: D4 Ash 18160) that a DRPG outfit can be made for: humanoid, and not one of the game's learned
+    characters.  Its outfit needs a 'Moves like' template (create_drpg_outfit(template=...)): ASHDRPG1"""
+    if int(base_id) < 1000:
+        return False
+    _, ed = _char_tables(fs, mod)
+    row = next((r for r in ed.rows if r["id"] == int(base_id)), None)
+    return row is not None and int(row["body_type"]) != 1
+
+
 def guess_template(fs, mod, base_id, candidates):
     """the 'Moves like' character a mod-added character was most likely made with: create_drpg_character copies the
     template's body fields (HUMANOID_FIELDS but the Overload) and weapon masteries, so the candidate (game character
@@ -1532,7 +1804,7 @@ def guess_template(fs, mod, base_id, candidates):
 
 
 def create_drpg_character(fs, mod, source_id, template, uid, name, title=None, skills=None, desc=(), quest=None,
-                          log=print, roots=None, stats_from=None, overload=None):
+                          log=print, roots=None, stats_from=None, overload=None, humanoid_timeline=False, source_true=False):
     """A new recruitable unique character (an id below 1000 from slots.unique_pool) drawn from Disgaea RPG unit `uid`:
     a copy of character `source_id`'s row (stats, aptitudes, evilities ...) made a HUMANOID unit (body type, size and
     height of `template`), with the complete animation set of vanilla character sprite `template` drawn by the
@@ -1542,6 +1814,10 @@ def create_drpg_character(fs, mod, source_id, template, uid, name, title=None, s
     skills: [(skill id, level)] replacing the learnset (None: keep the source's).
     stats_from: character whose base stats and aptitudes the new one gets (an NPC source is too weak to play).
     overload: Overload id of a mapped source special; None/0 = none (never the donor's, OUTFITOVL2).
+    humanoid_timeline: the walk, cast and weapon attacks play the unit's own source clips (drpgmap.load_timeline, TECDRPG1:
+    tools/drpg_humanoid_timeline.py writes the file of a unit that has none yet).
+    source_true (TECDRPG3, with humanoid_timeline): drpgmap.build(source_true=True): the jump on the source arc, stand / hurt
+    placed per look, resampled cells, the source idle clock on the source ground point.
     Returns dict(id, sprite, quest, report)."""
     from . import colorvariants, drpg, drpgmap, newchars, ownanim, slots
     van, ed = _char_tables(fs, mod)
@@ -1630,9 +1906,21 @@ def create_drpg_character(fs, mod, source_id, template, uid, name, title=None, s
     motion = sprites.motion_block(fs, 1, log)
     base = anm.parse(fs.read(sprites.sprite_vpath(fs, tsprite, "EN")))
     known = int(uid) in drpgmap.load_hands()
-    out, rep = drpgmap.build(fs, uid, tsprite, N, log=log, roots=roots, auto_hands=not known, specials=True)
-    save_source(mod, N, out)
+    out, rep = drpgmap.build(fs, uid, tsprite, N, log=log, roots=roots, auto_hands=not known, specials=True,
+                             timeline=drpgmap.load_timeline(uid) if humanoid_timeline else None,
+                             source_true=bool(source_true and humanoid_timeline))
+    tl = (drpgmap.load_timeline(uid) or {}) if source_true and humanoid_timeline else {}
+    hands = tl.get("hand_from_body")
+    if hands:           # TECDRPG8: the hand pieces take the body's own pixels (after the colour split: nothing else changes)
+        from . import outfit_timeline
+        full = pickle.loads(pickle.dumps(out))
+        outfit_timeline.hand_from_body(full, hands, tl.get("hand_outline"))
+        save_source(mod, N, full)
+    else:
+        save_source(mod, N, out)
     _save_parts(mod, N, colorvariants.repartition(out, base, fs=fs))
+    if hands:
+        outfit_timeline.hand_from_body(out, hands, tl.get("hand_outline"))
     mod.write_file(f"Anime/ANM_HI_JP.dat/anm{N:05d}.lzs", out.to_bytes())
     mod.write_file(f"Anime/ANM_HI_JP.dat/anm{N + 1:05d}.lzs", ownanim.with_id(out, N + 1).to_bytes())
     save(mod, load(mod), set(load_own(mod)) | {N, N + 1})          # own animation set: the exe's layer hook
@@ -1749,8 +2037,14 @@ def _create_hybrid_files(fs, mod, base_row, slot, N, uid, hybrid, log, roots=Non
         known = int(uid) in drpgmap.load_hands()
         hum, rep = drpgmap.build(fs, uid, hybrid["template"], N, log=log, roots=roots, auto_hands=not known,
                                  specials=True)
-        out = hybridanim.compose(tmpl, hum, N, hybrid.get("sources"), hybrid.get("keep", ()), log)
-        rep = dict(rep, animations=hybridanim.compose.report)
+        if hybrid.get("monster_look"):
+            # DRPGHUM2: a monster costume of a monster character (Colossal Prinny Red): `hum` is already the monster pipeline's
+            # bank on the template's animation set (the character's own look takes this route unchanged).  compose would
+            # re-time every motion onto the template's control keys and drop the source-clip timeline (97 ticks -> 186).
+            out = hum
+        else:
+            out = hybridanim.compose(tmpl, hum, N, hybrid.get("sources"), hybrid.get("keep", ()), log)
+            rep = dict(rep, animations=hybridanim.compose.report)
     save_source(mod, N, out)
     _save_parts(mod, N, colorvariants.repartition(out, tmpl, fs=fs))
     mod.write_file(f"Anime/ANM_HI_JP.dat/anm{N:05d}.lzs", out.to_bytes())
@@ -2019,11 +2313,51 @@ def set_cutin(fs, mod, slot, image, drpg=False, portrait=None, framing=None):
     from . import portraitfix
     portraitfix.remember_source(mod, target, image, fit=("frame" if framing is not None else "cover") if drpg or framing is not None
                                 else "stretch", framing=framing)
-    if N and target != N + 10000:              # the copy the game loads by sprite number
-        for b in a.blocks:
-            if b.id == target:
-                b.id = N + 10000
-        mod.write_file(f"Anime/ANM_HI_JP.dat/anm{N + 10000:05d}.lzs", a.to_bytes())
+    if N and target != N + 10000:              # the copy the game loads by sprite number (the Status screen draws it)
+        sync_cutin(mod, target, N + 10000)
+        portraitfix.remember_source(mod, N + 10000, image, fit=("frame" if framing is not None else "cover") if drpg or framing is not None
+                                    else "stretch", framing=framing)
+
+
+def sync_cutin(mod, src, dst):
+    """copy the mod's portrait file anm`src` to anm`dst` (block id renamed)"""
+    a = anm.load(mod.read_file(f"Anime/ANM_HI_JP.dat/anm{src:05d}.lzs"))
+    for b in a.blocks:
+        if b.id == src:
+            b.id = dst
+    mod.write_file(f"Anime/ANM_HI_JP.dat/anm{dst:05d}.lzs", a.to_bytes())
+
+
+def drawn_cutin_id(fs, mod, slot):
+    """the portrait anm the Status screen draws for outfit `slot`: its sprite number + 10000 (slot + 10000 when the
+    sprite is unknown)"""
+    N = outfit_sprite(fs, mod, slot)
+    return (N if N else slot) + 10000
+
+
+def cutin_fix_target(fs, mod, slot):
+    """(anm to open in the background fixer, anm that must receive the result too or None, anm whose remembered
+    state the fixer reads when the drawn block has none of its own or None) for outfit `slot`: the drawn block
+    (sprite + 10000), else the slot block when that is all the mod has (None when it has neither).  Reads only:
+    nothing is written until the fixer saves."""
+    from . import portraitfix
+    drawn, own = drawn_cutin_id(fs, mod, slot), slot + 10000
+    has = lambda n: mod.has_file(f"Anime/ANM_HI_JP.dat/anm{n:05d}.lzs")
+    if has(drawn):
+        other = own if drawn != own and has(own) else None
+        legacy = other if other is not None and portraitfix.state_anm(mod, drawn, other) != drawn else None
+        return drawn, other, legacy
+    if has(own):
+        return own, (drawn if drawn != own else None), None
+    return None, None, None
+
+
+def finish_cutin_fix(mod, drawn, other):
+    """after the fixer saved anm`drawn`: the other copy gets the picture and the remembered state too"""
+    if other is not None:
+        from . import portraitfix
+        sync_cutin(mod, drawn, other)
+        portraitfix.inherit_state(mod, other, drawn, force=True)
 
 
 def regenerate_presets(fs, mod, slot, log=print):
@@ -2037,10 +2371,11 @@ def regenerate_presets(fs, mod, slot, log=print):
     a = anm.load(mod.read_file(vp))
     info = _load_parts(mod, N)
     if info and all(0 < int(k) < 256 for k in info.get("entries", {})):
-        colorvariants.derive_parts(a, base, info, fs=fs, log=log)    # parts known: follow the current colours
+        # parts known: follow the current colours; strict: on an error the presets the outfit has stay
+        colorvariants.derive_parts(a, base, info, fs=fs, log=log, strict=True)
         _save_parts(mod, N, info)                                     # (her skin may have been split off)
     else:
-        _save_parts(mod, N, colorvariants.repartition(a, base, fs=fs))
+        _save_parts(mod, N, colorvariants.repartition(a, base, fs=fs, strict=True))
     mod.write_file(vp, a.to_bytes())
     if N in load_own(mod):
         mod.write_file(f"Anime/ANM_HI_JP.dat/anm{N + 1:05d}.lzs", ownanim.with_id(a, N + 1).to_bytes())
@@ -2711,6 +3046,90 @@ def _free_generic_family(fs, mod, chars, jobs):
             return n
         n += 10
     raise RuntimeError("no free sprite number for a generic outfit")
+
+
+def create_drpg_class_outfit(fs, mod, base_id, uid, name, template, log=print, roots=None):
+    """Disgaea RPG outfit of a character row at class id 1000 or more (a generic class family, or a unique an importer
+    gave a class id such as D4 Ash 18160): the family is copied like create_generic_outfit (new family id T = sprite
+    number N, one row per rank), and the sprite is the unit's drawings on the animation set of `template`, the game
+    character whose learned poses it moves like (the same 'Moves like' as a character a mod adds).  The rows get the
+    template's body fields (not its Overload or masteries) so the body fits the animations.  -> dict(slot, sprite, report)"""
+    from . import colorvariants, drpg, drpgmap, ownanim
+    if not template:
+        raise ValueError(f"class {base_id} has no poses of its own that the kit has learned: choose which game "
+                         f"character it moves like (template=...)")
+    template = int(template)
+    if not os.path.exists(drpgmap.own_map_path(template)):
+        raise ValueError(f"character {template}'s poses are not mapped yet (drpgmap.learn_unique)")
+    F = generic_family(base_id)
+    van, ed = _char_tables(fs, mod)
+    rows = {r["id"]: r for r in ed.rows}
+    tiers = generic_tiers(rows, F)
+    if not tiers or F not in rows:
+        raise ValueError(f"class {base_id} not found")
+    if any(int(rows[F + k]["body_type"]) == 1 for k in tiers):
+        raise ValueError(f"{rows[F]['name_EN']} is a monster-type unit: a humanoid DRPG unit needs hybrid=... "
+                         f"(d5lib.hybridanim)")
+    trow = next((r for r in van.rows if r["id"] == template), None)
+    if trow is None:
+        raise ValueError(f"template character {template} not found")
+    drpg.unit_sheets(uid, roots)
+    jvan, jed = _jobrank_tables(fs, mod)
+    T = N = _free_generic_family(fs, mod, ed, jed)
+    for k in tiers:
+        r = rows[F + k].copy()
+        r.set("id", T + k)
+        r.set("sprite_id", N)
+        r.set("color_id", T + k)
+        for f in HUMANOID_FIELDS:
+            if f != "overload_id":
+                r.set(f, trow[f])
+        ed.rows.append(r)
+    mod.save_patch("db", "char.dat.json", dbpatch.diff_table(van, ed))
+    jrows = {r["id"]: r for r in jed.rows}
+    for k in tiers:
+        if F + k in jrows:
+            r = jrows[F + k].copy()
+            r.set("id", T + k)
+            nxt = jrows[F + k]["next_id"]
+            if nxt and generic_family(nxt) == F:
+                r.set("next_id", T + nxt - F)
+            jed.rows.append(r)
+    mod.save_patch("db", "JobRank.dat.json", dbpatch.diff_table(jvan, jed))
+    names = load_names(mod)
+    names[T] = name
+    save(mod, load(mod) + [[F, T]], names=names)
+    log(f"outfit family {T}-{T + max(tiers)} (copy of {rows[F]['name_EN']}), DRPG unit {uid} on the poses of "
+        f"character {template} -> sprite anm{N:05d}")
+    try:
+        motion = sprites.motion_block(fs, 1, log)
+        base = anm.parse(fs.read(sprites.sprite_vpath(fs, template, "EN")))
+        known = int(uid) in drpgmap.load_hands()
+        out, rep = drpgmap.build(fs, uid, template, N, log=log, roots=roots, auto_hands=not known, specials=True)
+        save_source(mod, N, out)
+        _save_parts(mod, N, colorvariants.repartition(out, base, fs=fs))
+        mod.write_file(f"Anime/ANM_HI_JP.dat/anm{N:05d}.lzs", out.to_bytes())
+        mod.write_file(f"Anime/ANM_HI_JP.dat/anm{N + 1:05d}.lzs", ownanim.with_id(out, N + 1).to_bytes())
+        save(mod, load(mod), set(load_own(mod)) | {N, N + 1})
+        icon = _resident_icon(fs, template + 2)
+        if icon is not None:
+            icon = repaint_stand_icon(pickle.loads(pickle.dumps(icon)), base, motion, out)
+            icon.blocks[0].id = N + 2
+            mod.write_file(f"Anime/ANM_HI_JP.dat/anm{N + 2:05d}.lzs", icon.to_bytes())
+        for k in tiers:                                 # each rank's portrait (colour id + 10000)
+            _clone(fs, mod, template + 10000, N + 10000 + k)
+        ex = drpg.unit_extras(uid, roots)
+        if "icon" in ex:
+            set_face(mod, T, ex["icon"], True)          # DRPG faces look right, the game's look left
+        if "cutin" in ex:
+            set_cutin(fs, mod, T, ex["cutin"], drpg=True)
+    except BaseException:
+        try:
+            remove_outfit(fs, mod, T)
+        except Exception:
+            pass
+        raise
+    return {"slot": T, "sprite": N, "report": rep}
 
 
 def create_generic_outfit(fs, mod, base_id, sheet_sequences=None, log=print, name=None):

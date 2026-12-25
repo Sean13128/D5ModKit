@@ -56,3 +56,27 @@ are verified against their hashes; a build that asks for the option without the 
 
     python tools/drpg_text_stage.py --src <staged mods> --out <new mods> --prepared <prepared> --fit --wiki-en <descriptions.json>
     python tools/drpg_text_audit.py --mods <mods> --prepared <prepared> --charset <set> --fit --wiki-en <descriptions.json> --gate
+
+## Description source (DRPGDESC1, option `drpg_desc_source`)
+
+The game holds two Japanese texts per character, shown on different screens (decompiled `libil2cpp`, `Tools/source_readers/drpg/il2cpp.py`):
+
+| text | where | shown by | key |
+|---|---|---|---|
+| `masters/character.description` (`MasterCharacterData` +0x128) | the character profile screen, with the name and the voice actor | `CharacterProfileController.Setup` | the character id |
+| `masters/characterintroduction.description` (`MasterCharacterIntroductionData` +0x28) | the introduction card in a story scene | `StoryEngine.SetIntroduction`, row picked by the story line's `m_character_introduction_id` | the card `id`; `img_id` is the picture, and 9xxxx values are story-only images, not look ids |
+
+The two are different texts for 119 of the 122 characters that have both (profile: 2 to 3 lines, 52 to 67 characters, fits the three D5 lines whole; card: up to 216 characters, cut in 101 of 122). The community wiki's Bios table (the English
+in `drpg-wiki-en.json`) translates the profile text, not the card (sentence counts agree for 116 of 117).
+
+| `drpg_desc_source` (CLI `--drpg-desc-source`) | Japanese description |
+|---|---|
+| absent / `introduction` | DRPGTEXT1: the card whose `img_id` is the character id; 24 packs get the gap line |
+| `fill` | that card where there is one; otherwise `character.description`; otherwise a card with the character's exact name (Dark Lord Valvolga: cards 1121 / 1198 under img 90029) |
+| `profile` | `character.description`; where it is empty the card by `img_id`, then by exact name |
+
+English follows the existing policy: community wiki text where the wiki has the character (`drpg_wiki_en`), otherwise a provisional translation, now also in `drpg-descriptions-profile.json` (28 entries, keyed by base id and the SHA-256 of the byte-fitted Japanese lines; only characters the wiki does not cover). A text with neither is refused (`KeyError`), never filled in. FR / CHN / KOR keep the EN fallback. `mod.json` `text_labels.desc_source_row` names the table and row. `≪ ≫` (profile texts) are replaced by `『 』` like the other glyphs D5 lacks.
+60019 (Colossal Prinny Blue) has no description in any table (only boss-stage notes name it): it keeps the gap line.
+
+Gate: `tools/drpg_text_audit.py --source-gate` (implied by `--desc-source fill|profile`) calls `_drpg_langtext.description_problems`, independent of the option that built the pack: it fails a pack that ships the gap line while the source holds a text of the character's own, a pack whose Japanese lines are not the start of any of the character's own source texts (another character's or an invented text), and a pack that ships a description when the source has none.
+`tools/drpg_text_stage.py --desc-source` restages text only.

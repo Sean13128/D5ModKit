@@ -1,7 +1,7 @@
 """The stage in 3D, as the battle shows it: the map's terrain with its textures, every unit standing on its panel as
 its own sprite (idling), Geo Panels on the ground, the base panel -- seen through the game's battle camera (same
 angle and lens), which the mouse moves like the skill editor's free camera: middle button or Alt+drag turns it,
-Shift+middle or the right button pans, the wheel zooms, F fits the map, 1 is the battle view, 7 the top view.
+Shift+middle or the right button pans, the wheel or + / - zooms, arrow keys turn the camera, F fits the map, 1 is the battle view, 7 the top view.
 
 It edits nothing itself: it reads the Stages page's MapCanvas (the map package, the visit shown, the selection) and
 raises the same signals a click on the top-down map does (cell_clicked / cell_dragged), plus unit_clicked when the
@@ -49,6 +49,10 @@ def facing_dir(deg):
     """.chr facing (0 = +y of the grid, 90 = +x) -> the actor's (x, z) direction"""
     a = math.radians(float(deg or 0))
     return (math.sin(a), math.cos(a))
+
+
+# arrow keys turn the camera by the same amount as a 25-pixel mouse drag (for people without a working middle button)
+KEY_TURN = {Qt.Key.Key_Left: (-25, 0), Qt.Key.Key_Right: (25, 0), Qt.Key.Key_Up: (0, -25), Qt.Key.Key_Down: (0, 25)}
 
 
 class _Setup:
@@ -210,7 +214,7 @@ class Stage3DView(QOpenGLWidget):
         self.setMouseTracking(True)
         self.setMinimumSize(320, 220)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
-        self.setToolTip("Middle button / Alt+drag: turn the camera · Shift+middle or right drag: pan · wheel: zoom · "
+        self.setToolTip("Middle button / Alt+drag: turn the camera · Shift+middle or right drag: pan · wheel or + / -: zoom · arrow keys: turn the camera · "
                         "F: fit the map · 1: the battle's view · 7: from above · N: names on / off")
 
     # ---------------------------------------------------------------- data
@@ -789,6 +793,12 @@ class Stage3DView(QOpenGLWidget):
             self.view_preset("top")
         elif k == Qt.Key.Key_3:
             self.view_preset("low")
+        elif k in (Qt.Key.Key_Plus, Qt.Key.Key_Equal):
+            self.zoom(1 / 1.15)
+        elif k in (Qt.Key.Key_Minus, Qt.Key.Key_Underscore):
+            self.zoom(1.15)
+        elif k in KEY_TURN:
+            self.orbit(*KEY_TURN[k])
         elif k == Qt.Key.Key_N:
             self.show_names = not self.show_names
             self.update()

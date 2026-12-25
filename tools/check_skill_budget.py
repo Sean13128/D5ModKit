@@ -13,8 +13,8 @@ Merges the clean game's Skill.dat with every `<mod>/patches/db/Skill.dat.json` `
 folders (a later folder of the same name replaces an earlier one, so "installed mods, then a build" measures
 the table after that build is installed) and applies d5lib.learned.budget.  Exit 1 when a LEARNABLE row would
 land past the 1,000-position learned bitmap, when the shop array would overflow, or on an id a unit record
-cannot hold; a warning at 95 % of the bitmap.  SKILLTRAINERCRASH1: also exit 1 on every row learned.mastery_faults
-finds (the Skill Shop crash at 0x1407CDA94).  The installer repairs kind-1 rows of that list itself and refuses kind 0.
+cannot hold; a warning at 95 % of the bitmap.  SKILLTRAINERCRASH1: also exit 1 on every kind-0 row learned.mastery_faults
+finds (the Skill Shop crash at 0x1407CDA94); kind-1 rows only warn, because the installer repairs them (SKILLBUDGET1).
 """
 import json
 import sys
@@ -81,7 +81,14 @@ def main(argv):
         f = d / "patches/db/Skill.dat.json"
         if f.is_file():
             owner.update({int(r["id"]): d.name for r in json.loads(f.read_text()).get("added") or []})
-    b["errors"] += [f"evility {i} ({owner.get(i, 'vanilla')}): kind {k}, source 3, no JobRank row {key}" for i, k, key in faults]
+    # SKILLBUDGET1: match the installer (learned._guard_mastery): a kind-1 row is repaired at install into the
+    # character's own evility (source 4, no price), so it is reported, not refused; a kind-0 row has no safe reading.
+    for i, k, key in faults:
+        line = f"evility {i} ({owner.get(i, 'vanilla')}): kind {k}, source 3, no JobRank row {key}"
+        if k == 1:
+            print("WARN " + line + " (the installer makes it the character's own evility, source 4)")
+        else:
+            b["errors"].append(line)
     for e in b["errors"]:
         print("FAIL " + e)
     return 1 if b["errors"] else 0

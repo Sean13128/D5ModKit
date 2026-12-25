@@ -117,3 +117,10 @@ python tools/grips.py clear Class_Onmyo_Monk 1270 [6001]
 `drpgmap.build` puts the idle weapon on the unit's hand from `d5lib/data/drpg_hands.json`: one grip point per DRPG
 wait frame, for front and back. A unit without an entry gets automatic hand detection, which is often a few pixels
 off. The build log says so; fix the grip on this page, then Save and Install.
+
+## Comparing a pack's mounts with the source game
+
+`tools/mount_audit.py` (docs/MOUNT_AUDIT.md) compares every mount node of a built D4, DD2 or D1C pack with the source
+game, motion by motion and key by key (position, rotation, mirror, shown / hidden, model-motion param), and where the
+weapon picture lands per type.  The key's param names a motion of the weapon model's file, not of the character's
+bank; a mount's 0x100 key shows the weapon and is not an attachment spawn.

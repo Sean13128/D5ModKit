@@ -62,6 +62,14 @@ VOICE_ROLES = {
 }
 VOICE_ID = 9000
 
+# SRCVOICE-D4PRISM1 (D4-VOI-01, D4-SOURCE-FORMAT 3.1): the Prism Ranger family picks its voice group by RANK, not by
+# the unit's personality: group = base 1220 + (char id - 1220), six groups 1220..1225.  D5 has three personalities
+# (0-2) per voice id and cannot address 3-5, so each rank row gets its own custom voice holding that rank's group
+# (every personality speaks it).  Rank 0 keeps the class lease (9021); ranks 1-5 take 9200-9204 (free in every
+# installed pack; recorded in d4-rank-voices.json and claimed through importcore.lease_claims).
+RANK_VOICE_CLASSES = {int(b): {int(r): int(v) for r, v in e["ranks"].items()}
+                      for b, e in json.loads((Path(__file__).parent / "d4-rank-voices.json").read_text(encoding="utf-8"))["classes"].items()}
+
 # D4GAP1: the checkpoint's sprite lease for 2190 Rifle Demon (2620) is on vanilla ground: the game's own archive
 # has anm02622 (used_ids gate: "vanilla: anm 2622").  Moved to the first monster family free against vanilla, every
 # lease, the live kit, the holding folder and today's builds (tools/d4gap1_leases.py; free: 2840-2890).
@@ -791,6 +799,15 @@ class Importer:
             notes.append(self._reviewed_evilities(entry, built, pool))
         except Exception as exc:                                # noqa: BLE001
             result.error = f"reviewed evilities failed: {type(exc).__name__}: {exc}"
+        try:                                                    # D7BACK1: the official Disgaea 7 kit (d7-kits.json)
+            from . import d7kits
+            if d7kits.kit_for(built) and d7kits.apply(built, self._fs(ctx)):
+                ok, why = d7kits.gate(built, self._fs(ctx))
+                notes.append("Disgaea 7 kit: " + why)
+                if not ok:
+                    result.error = "D7 kit gate failed: " + why
+        except Exception as exc:                                # noqa: BLE001
+            result.error = f"D7 kit failed: {type(exc).__name__}: {exc}"
         keep_donor = donor_tracks(data, sid)
         if lease.get("share_art_with"):
             notes.append("shared art: no bank, face, icon or portrait written (owned by "
@@ -1163,15 +1180,26 @@ class Importer:
         event_map = {str(k): v for k, v in VOICE_ROLES.items()}
         obj = modsys.Mod(str(mod))
         voice_id = self._voice_id(source_id, class_, lease)
-        for lang in ("EN", "JP"):
-            d4voices.import_d4_voice(obj, data, voice_id=voice_id, groups=groups,
-                                     event_map=event_map, source_language=lang,
-                                     destination_language=lang)
+        rank_ids = RANK_VOICE_CLASSES.get(int(base)) if class_ and int(source_id) == int(base) else None
+        if rank_ids:
+            # one voice per rank: tier t speaks group base + t (every personality)
+            per_rank = {0: voice_id, **rank_ids}
+            for tier, vid in per_rank.items():
+                for lang in ("EN", "JP"):
+                    d4voices.import_d4_voice(obj, data, voice_id=vid, groups=[base + tier],
+                                             event_map=event_map, source_language=lang,
+                                             destination_language=lang, all_personalities=True)
+        else:
+            per_rank = None
+            for lang in ("EN", "JP"):
+                d4voices.import_d4_voice(obj, data, voice_id=voice_id, groups=groups,
+                                         event_map=event_map, source_language=lang,
+                                         destination_language=lang)
         path = mod / "patches/db/char.dat.json"
         if path.is_file():
             doc = json.loads(path.read_text())
             for r in doc.get("added", []):
-                r["voice_id"] = voice_id
+                r["voice_id"] = per_rank.get(int(r.get("tier", 0)), voice_id) if per_rank else voice_id
             for r in (doc.get("rows") or {}).values():
                 r["voice_id"] = VOICE_ID
             path.write_text(json.dumps(doc, indent=1, ensure_ascii=False) + "\n")

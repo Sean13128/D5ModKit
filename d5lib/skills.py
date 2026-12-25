@@ -27,6 +27,7 @@ import os
 import re
 import threading
 import time
+import weakref
 
 from . import database, nested, obf, script, ykcmp
 from .modsys import register_patch_handler
@@ -436,8 +437,19 @@ def used_ids(mod):
     return ev, fx
 
 
-_cache = {}
-_cache_lock = threading.Lock()
+_cache = weakref.WeakKeyDictionary()     # GameFS -> Scripts; the entry goes when its GameFS does (TESTMEM1: keyed on
+_cache_ids = {}                          # id(fs), it kept every GameFS's 330 MB for good, and a new GameFS at a freed
+_cache_lock = threading.Lock()           # one's address would have been given the old one's scripts)
+
+
+def _cache_slot(fs):
+    """(mapping, key) holding `fs`'s scripts: by weak reference; by id for an object that cannot take one"""
+    try:
+        weakref.ref(fs)
+        hash(fs)
+        return _cache, fs
+    except TypeError:
+        return _cache_ids, id(fs)
 
 
 def vanilla_scripts(fs, background=False):
@@ -446,23 +458,24 @@ def vanilla_scripts(fs, background=False):
     event list).  The collector is off while they are made (its passes nearly doubled the time) and they are
     frozen out of its later passes: each full pass over them took ~0.4 s, a stutter anywhere in the kit.
     background: a worker thread's load -- the GUI thread gets the interpreter every 256 events."""
-    k = id(fs)
+    cache, k = _cache_slot(fs)
     with _cache_lock:                    # a second caller waits for the first load instead of parsing again
-        if k not in _cache:
+        if k not in cache:
             import gc
             was = gc.isenabled()
             gc.disable()
             try:
-                _cache[k] = Scripts.load(fs, (lambda: time.sleep(0.001)) if background else None)
+                cache[k] = Scripts.load(fs, (lambda: time.sleep(0.001)) if background else None)
             finally:
                 gc.freeze()
                 if was:
                     gc.enable()
-        return _cache[k]
+        return cache[k]
 
 
 def vanilla_scripts_ready(fs):
-    return id(fs) in _cache
+    cache, k = _cache_slot(fs)
+    return k in cache
 
 
 def inherit(fs, mod, skill_id, copy_of):

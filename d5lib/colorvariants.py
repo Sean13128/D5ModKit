@@ -493,11 +493,85 @@ def _consistent(labels, ind, texs, log=None):
     return out
 
 
-def repartition(sprite, base_sprite, colors=255, log=None, fs=None):
+REFINE_ITERS = 30
+
+
+def _spare_row(pairs, pal, new_index, new_pal, order):
+    """TECDRPG6: the label that loses most colour to its 16-shade row gets one empty palette row (same palette, 1-15): its worst
+    drawn shades (pixels x distance to the nearest kept one) come back as entries of their own.  -> number of shades added"""
+    used = {n // BLOCK for n in new_index.values()}
+    free = [r for r in range(1, BLOCK) if r not in used]
+    if not free:
+        return 0
+    lost = {}
+    for q, n in new_index.items():
+        e = float(((pal[q % 256, :3].astype(float) - new_pal[n, :3]) ** 2).sum())
+        lost[q // 256] = lost.get(q // 256, 0.0) + pairs[q] * e
+    label = max(sorted(lost), key=lambda g: lost[g])
+    qs = sorted(q for q in new_index if q // 256 == label)
+    rgb = pal[[q % 256 for q in qs], :3].astype(float)
+    w = np.array([pairs[q] for q in qs], float)
+    d = np.array([((c - new_pal[new_index[q], :3]) ** 2).sum() for c, q in zip(rgb, qs)])
+    added = 0
+    while added < BLOCK and (w * d).max() > 0:
+        j = int(np.argmax(w * d))
+        n = BLOCK * free[0] + added
+        new_index[qs[j]] = n
+        new_pal[n] = pal[qs[j] % 256]
+        order.append(qs[j])
+        d = np.minimum(d, ((rgb - rgb[j]) ** 2).sum(1))
+        added += 1
+    return added
+
+
+def _refine_rows(pairs, pal, new_index, new_pal, fixed):
+    """TECDRPG6: better shades within the palette rows _block_layout chose (same rows, same entries, same palette size): a part with
+    more shades than its row holds keeps 16 of its own shades, and every other shade is drawn as the nearest kept one.  Here the
+    kept shades move to the pixel-weighted mean of what they draw and each shade goes to the nearest entry of its OWN label
+    (alternating, k-means), so a pixel never changes part; a label with no entry of its own in the row stays where it was merged.
+    fixed: indices whose colour must stay (the parts' core shades, which the presets are derived from).
+    pairs: {label * 256 + colour: pixels} before any merge.  new_index / new_pal are updated in place."""
+    own = {}                                        # label -> entries that are that label's own (its row, and a spare one)
+    for q, n in new_index.items():
+        if tuple(new_pal[n]) == tuple(pal[q % 256]) and q in pairs:
+            own.setdefault(q // 256, set()).add(n)
+    seen = {}
+    for key in own:
+        for n in own[key]:
+            seen.setdefault(n, set()).add(key)
+    for label, ns in own.items():
+        ns = sorted(n for n in ns if len(seen[n]) == 1)
+        qs = [q for q, n in new_index.items() if q // 256 == label and n in set(ns)]
+        if len(ns) < 2 or len(qs) <= len(ns):
+            continue
+        rgb = pal[[q % 256 for q in qs], :3].astype(np.float64)
+        w = np.array([pairs[q] for q in qs], np.float64)
+        cen = new_pal[ns, :3].astype(np.float64)
+        hold = np.array([n in fixed for n in ns])
+        best = None
+        for _ in range(REFINE_ITERS):
+            d = ((rgb[:, None] - cen[None]) ** 2).sum(-1)
+            a = d.argmin(1)
+            cost = float((w * d[np.arange(len(qs)), a]).sum())
+            if best is not None and cost >= best[0] - 1e-6:
+                break
+            best = (cost, a, cen.copy())
+            for j in range(len(ns)):
+                m = a == j
+                if m.any() and not hold[j]:
+                    cen[j] = np.round((rgb[m] * w[m, None]).sum(0) / w[m].sum())
+        for q, j in zip(qs, best[1]):
+            new_index[q] = ns[int(j)]
+        new_pal[ns, :3] = np.clip(best[2], 0, 255).astype(np.uint8)
+
+
+def repartition(sprite, base_sprite, colors=255, log=None, fs=None, refine=False, strict=False):
     """Re-encode an indexed sprite so every part (hair, hoodie, skin ...) has its own palette colours
     (an index is never shared by two parts, so presets can't bleed into a neighbouring part) and
     derive the colour presets per part.  Rewrites textures + all palettes of `sprite`.
-    -> part info (json-able; keep it to re-derive the presets later with derive_parts)."""
+    -> part info (json-able; keep it to re-derive the presets later with derive_parts).
+    refine (TECDRPG6): the part that loses most to its 16 shades takes a spare palette row (_spare_row) and the kept shades
+    move onto what they draw (_refine_rows); off by default."""
     _dedupe(sprite)
     pal, lut, texs, ind, labels, pre_core, blends, _ = part_labels(sprite, base_sprite, log)
     labels = _mark_features(labels, ind, texs, log, skip=set(blends))
@@ -520,6 +594,7 @@ def repartition(sprite, base_sprite, colors=255, log=None, fs=None):
         for kk, cc in zip(u.tolist(), c.tolist()):
             pairs[kk] = pairs.get(kk, 0) + cc
     keep = {g * 256 + oi for g, oi in core_oi.items()}
+    before = dict(pairs)
     remap = _merge_pairs(pairs, pal, colors, keep=keep)
     if remap and log:
         log(f"  {len(remap)} rare shades merged into their nearest shade (palette limit)")
@@ -535,6 +610,11 @@ def repartition(sprite, base_sprite, colors=255, log=None, fs=None):
     new_pal = np.zeros((256, 4), np.uint8)
     for q in order:
         new_pal[new_index[q]] = pal[q % 256]
+    if refine:
+        n = _spare_row(before, pal, new_index, new_pal, order)
+        if log:
+            log(f"  refine: {n} shades in a spare row")
+        _refine_rows(before, pal, new_index, new_pal, {new_index[q] for q in keep})
     # a detail follows the original character's same colour only when she really has that colour
     b0 = anm.get_palette(base_sprite, 0)
     b_lab = _lab(b0[np.nonzero((_used_indices(base_sprite) > 0) & (b0[:, 3] > 0))[0], :3])
@@ -558,7 +638,7 @@ def repartition(sprite, base_sprite, colors=255, log=None, fs=None):
         sprite.textures[i].data = new.tobytes()
     anm.set_palette(sprite, 0, new_pal)
     info = {"entries": entries}
-    derive_parts(sprite, base_sprite, info, fs=fs, log=log)
+    derive_parts(sprite, base_sprite, info, fs=fs, log=log, strict=strict)
     return info
 
 
@@ -672,30 +752,54 @@ def _merge_pairs(pairs, pal, colors, keep=()):
     return remap
 
 
-def derive_parts(sprite, base_sprite, info, fs=None, log=None):
+class PresetError(RuntimeError):
+    """the colour presets (variants 1..) of a sprite could not be made the way the kit makes them"""
+
+
+# What happens when the part-following presets fail (derive_parts with the game files at hand).  None: PresetError, so
+# builds and stage tools stop instead of shipping presets of the old hue matching (TECDRPG7: 24 outfit looks were staged
+# with blue-for-pink presets and green skin that way).  The kit's window sets a callable(message): the user keeps the work
+# (a new look takes minutes) with the hue-matched presets, sees the message, and the part info says so ("preset_fallback").
+on_preset_error = None
+
+
+def _preset_failed(sprite, step, exc, info, log, strict=False):
+    blocks = getattr(sprite, "blocks", None)
+    name = f"anm{blocks[0].id:05d}" if blocks else "sprite"
+    msg = f"{name}: {step} failed ({type(exc).__name__}: {exc})"
+    if strict or on_preset_error is None:
+        raise PresetError(msg + "; extra colours 1-4 were not made") from exc
+    info["preset_fallback"] = msg
+    if log:
+        log(f"  WARNING {msg}; extra colours 1-4 come from plain hue matching and can be wrong")
+    on_preset_error(msg)
+
+
+def derive_parts(sprite, base_sprite, info, fs=None, log=None, strict=False):
     """Colour presets 1.. of a repartitioned sprite from its part info (see repartition), following the
     CURRENT first palette (so recolouring a part in the editor and re-deriving keeps the new colours).
     fs (the game files, for the shared motions): every colour follows the part of the character it lies over in the
-    same poses (d5lib.recolor) -- the method used whenever the game files are at hand; without them, the old
+    same poses (d5lib.recolor) -- the method used whenever the game files are at hand; an error there is a PresetError
+    (see on_preset_error; strict: always, for a sprite that has presets to keep); without the game files, the old
     hue-matching one below."""
     if fs is not None:
         from . import recolor, sprites as _sprites
+        info.pop("preset_fallback", None)
         if not info.get("painted") and not info.get("skin_checked"):
             # her skin apart from the shades it shares (once: the sprite and its part info are updated)
             try:
                 recolor.refine_skin(sprite, base_sprite, info, fs, log=log)
                 info["skin_checked"] = True
             except Exception as e:
-                if log:
-                    log(f"  (skin check skipped: {e})")
+                _preset_failed(sprite, "the skin check", e, info, log, strict)
         try:
             pals, _ = recolor.derive(_sprites.preview_file(fs, sprite), _sprites.preview_file(fs, base_sprite),
                                      info=info, log=log)
             apply_to_sprite(sprite, pals)
+            _keep_entries(sprite, info)
             return sprite
-        except Exception as e:                           # never lose the variants over it
-            if log:
-                log(f"  (part-following colour variants failed: {e}; hue matching instead)")
+        except Exception as e:
+            _preset_failed(sprite, "the part-following colours", e, info, log, strict)
     pal = anm.get_palette(sprite, 0)
     entries = {int(k): v for k, v in info["entries"].items()}
     anchors = pal[:, :3].copy()
@@ -725,7 +829,116 @@ def derive_parts(sprite, base_sprite, info, fs=None, log=None):
             rgb = colorsys.hls_to_rgb(h, min(1.0, l * lr), min(1.0, sat * sr))
             d[n, :3] = np.clip(np.round(np.array(rgb) * 255), 0, 255)
     apply_to_sprite(sprite, derived)
+    _keep_entries(sprite, info)
     return sprite
+
+
+LIGHT_L, LIGHT_CHROMA, LIGHT_LOSS = 45.0, 25.0, 10.0      # Lab: a near-white shade, and what the split may cost it
+
+
+def light_details(sprite, full, info):
+    """TECDRPG8: near-white details (teeth) that the colour split drew dark get entries of their own in one free palette row, the same
+    in every colour ("keep" in the part info: derive_parts leaves them at colour 0).  `full`: the bank before the split, same pages.
+    The teeth of a dark figure are labelled as a blend of their dark surroundings, and one blend entry stood for all their shades; the darker shades beside them come along, so that the whole
+    patch keeps its colours.
+    No other entry, palette or page changes -> texels restored"""
+    fp, pal = anm.get_palette(full, 0), anm.get_palette(sprite, 0)
+    fl, sl = _lab(fp[:, :3]), _lab(pal[:, :3])
+    light = (fp[:, 3] > 200) & (fl[:, 0] > LIGHT_L) & (np.hypot(fl[:, 1], fl[:, 2]) < LIGHT_CHROMA)
+    off = light[:, None] & (np.linalg.norm(fl[:, None] - sl[None], axis=-1) > LIGHT_LOSS)
+    from scipy import ndimage
+    texs = [i for i, t in enumerate(sprite.textures) if t.indexed]
+    both = {i: (anm.texture_indices(full, i), anm.texture_indices(sprite, i)) for i in texs}
+    hosts = np.zeros(256, bool)                     # the entries that stood for light shades
+    for a, b in both.values():
+        hosts[b[(b > 0) & off[a, b]]] = True
+    take, pairs = {}, np.zeros((256, 256), np.int64)
+    for i, (a, b) in both.items():
+        m = (b > 0) & off[a, b]
+        m |= hosts[b] & (b > 0) & ndimage.binary_dilation(m, np.ones((3, 3), bool), iterations=2)     # their darker neighbours: one patch
+        take[i] = m
+        np.add.at(pairs, (a[m], b[m]), 1)
+    px = pairs.sum(1)
+    shades = np.nonzero(px)[0]
+    entries = info["entries"]
+    used = {int(k) // BLOCK for k in entries}
+    free = [r for r in range(1, BLOCK) if r not in used]
+    if not len(shades) or not free:
+        return 0
+    d, kept = np.full(len(shades), np.inf), []
+    while len(kept) < min(BLOCK, len(shades)):
+        j = int(np.argmax(px[shades] * np.minimum(d, 1e6)))
+        if d[j] == 0:
+            break
+        kept.append(int(shades[j]))
+        d = np.minimum(d, ((fl[shades] - fl[shades[j]]) ** 2).sum(1))
+    slot = {s: BLOCK * free[0] + n for n, s in enumerate(kept)}
+    to = np.zeros(256, np.uint8)
+    for s in shades:
+        to[s] = slot[min(kept, key=lambda k: float(((fl[k] - fl[s]) ** 2).sum()))]
+    for i, (a, b) in both.items():
+        sprite.textures[i].data = np.where(take[i], to[a], b).astype(np.uint8).tobytes()
+    for v in range(len(sprite.palettes)):
+        p = anm.get_palette(sprite, v)
+        for s, n in slot.items():
+            p[n] = fp[s]
+        anm.set_palette(sprite, v, p)
+    text = any(isinstance(k, str) for k in entries)
+    for s, n in slot.items():
+        was = entries.get(int(pairs[s].argmax()), entries.get(str(int(pairs[s].argmax())), {}))
+        entries[str(n) if text else n] = {"part": was.get("part", 0), "core": n, "detail": True, "keep": True}
+    return int(px.sum())
+
+
+def _keep_entries(sprite, info):
+    """entries marked "keep" (light_details) have colour 0 in every preset"""
+    ids = [int(k) for k, e in info["entries"].items() if e.get("keep")]
+    if ids:
+        p0 = anm.get_palette(sprite, 0)
+        for v in range(1, len(sprite.palettes)):
+            p = anm.get_palette(sprite, v)
+            p[ids] = p0[ids]
+            anm.set_palette(sprite, v, p)
+
+
+def skin_details(sprite, base_sprite, info, fs=None, log=None, strict=False):
+    """TECDRPG8: a small patch of skin (an ear, an ankle) that _mark_features filed as a detail changes colour on its own in the
+    presets.  Such a shade joins the entry of the same colour in its own part, when that part holds her skin; the presets are derived
+    again.  The first palette's picture does not change and no entry is added -> [(old entry, entry it joined)]"""
+    entries = info["entries"]
+    get = lambda i: entries.get(str(i), entries.get(i))       # noqa: E731
+    pal = anm.get_palette(sprite, 0)
+    from . import recolor
+    tone = recolor._skin_tone(pal)
+    ids = sorted(int(k) for k in entries)
+    skin_parts = {get(i)["part"] for i in ids if get(i).get("skin")}
+    joined = []
+    for i in ids:
+        e = get(i)
+        if not e.get("detail") or e.get("skin") or not tone[i] or e["part"] not in skin_parts:
+            continue
+        twin = [j for j in ids if j != i and not get(j).get("detail") and get(j)["part"] == e["part"]
+                and np.array_equal(pal[j], pal[i])]
+        if twin:
+            joined.append((i, twin[0]))
+    if not joined:
+        return joined
+    lut = np.arange(256, dtype=np.uint8)
+    for i, j in joined:
+        lut[i] = j
+    for n, t in enumerate(sprite.textures):
+        if t.indexed:
+            t.data = lut[anm.texture_indices(sprite, n)].tobytes()
+    for v in range(len(sprite.palettes)):
+        p = anm.get_palette(sprite, v)
+        for i, _j in joined:
+            p[i] = 0
+        anm.set_palette(sprite, v, p)
+    for i, _j in joined:
+        entries.pop(str(i), None)
+        entries.pop(i, None)
+    derive_parts(sprite, base_sprite, info, fs=fs, log=log, strict=strict)
+    return joined
 
 
 def repartition_rows(sprite, base_sprite, rows, log=None, fs=None):

@@ -1,5 +1,5 @@
 {
- "_about": "read from the source clips of DRPG look 20117 (tools/drpg_monster_timeline.py, DRPGMONTL1): [tick, sheet, region number, sprite name]; a null region = a sprite that ties to no atlas piece (the build holds the previous drawing)",
+ "_about": "read from the source clips of DRPG look 20117 (tools/drpg_monster_timeline.py, DRPGMONTL1): [tick, sheet, region number, sprite name, (other piece region numbers of the sprite)]; a null region = a sprite that ties to no atlas piece (the build holds the previous drawing)",
  "clips": {
   "front_walk": {
    "stop": 0.5167,
@@ -99,19 +99,28 @@
      35,
      "front",
      21037,
-     "attack02"
+     "attack02",
+     [
+      18043
+     ]
     ],
     [
      40,
      "front",
      35037,
-     "attack03"
+     "attack03",
+     [
+      32043
+     ]
     ],
     [
      45,
      "front",
      50037,
-     "attack04"
+     "attack04",
+     [
+      46043
+     ]
     ],
     [
      55,
@@ -206,19 +215,43 @@
     [
      0,
      "back",
-     79059,
+     7059,
      "walk01"
     ],
     [
      5,
-     null,
-     null,
+     "back",
+     21059,
      "walk02"
+    ],
+    [
+     10,
+     "back",
+     36059,
+     "walk03"
+    ],
+    [
+     15,
+     "back",
+     50059,
+     "walk04"
+    ],
+    [
+     20,
+     "back",
+     64059,
+     "walk05"
+    ],
+    [
+     25,
+     "back",
+     79059,
+     "walk06"
     ],
     [
      30,
      "back",
-     79059,
+     7059,
      "walk01"
     ]
    ]
@@ -230,50 +263,86 @@
     [
      0,
      "back",
-     36015,
-     "squat"
+     21015,
+     "squat",
+     [
+      23017
+     ]
     ],
     [
      5,
      "back",
-     79059,
+     7059,
      "walk01"
     ],
     [
      10,
-     null,
-     null,
+     "back",
+     21059,
      "walk02"
+    ],
+    [
+     15,
+     "back",
+     36059,
+     "walk03"
+    ],
+    [
+     20,
+     "back",
+     50059,
+     "walk04"
     ],
     [
      25,
      "back",
-     36015,
-     "squat"
+     21015,
+     "squat",
+     [
+      23017
+     ]
     ],
     [
      30,
      "back",
-     36059,
+     7037,
      "attack01"
     ],
     [
      35,
      "back",
-     50037,
-     "attack02"
+     21037,
+     "attack02",
+     [
+      26041
+     ]
     ],
     [
      40,
-     null,
-     null,
-     "attack03"
+     "back",
+     36037,
+     "attack03",
+     [
+      41041
+     ]
+    ],
+    [
+     45,
+     "back",
+     50037,
+     "attack04",
+     [
+      56041
+     ]
     ],
     [
      55,
      "back",
-     36015,
-     "squat"
+     21015,
+     "squat",
+     [
+      23017
+     ]
     ],
     [
      60,
@@ -308,13 +377,16 @@
     [
      5,
      "back",
-     36015,
-     "squat"
+     21015,
+     "squat",
+     [
+      23017
+     ]
     ],
     [
      10,
      "back",
-     64014,
+     36015,
      "magic01"
     ]
    ]
@@ -326,14 +398,17 @@
     [
      0,
      "back",
-     64014,
+     36015,
      "magic01"
     ],
     [
      5,
      "back",
-     36015,
-     "squat"
+     21015,
+     "squat",
+     [
+      23017
+     ]
     ],
     [
      10,
@@ -350,7 +425,7 @@
     [
      0,
      "back",
-     21037,
+     79015,
      "damage"
     ]
    ]

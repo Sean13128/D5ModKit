@@ -1,0 +1,23 @@
+# Focused pytest groups per importer area (SCOPECHECK1).  <group>: <glob> ...
+# Run one group:  cd D5Modkit && .venv-macos/bin/python tools/run_tests.py --group <group>
+#                 (or, in one process:  .venv-macos/bin/python -m pytest tests -q -m <group>)
+# Full suite stays at merge:  .venv-macos/bin/python tools/run_tests.py   (TESTMEM2: a pytest process per 20
+#                 test files, one memory-heavy job at a time; not  python -m pytest tests  in one process)
+# conftest.py reads this file and puts each group on its tests as a pytest marker; a pattern that matches
+# no test file is an error.  The line under each group names the importer sources it covers.
+
+# d5lib/importers/drpg.py, d5lib/importers/_drpg_*.py (_drpg_build, _drpg_monsters, ...), d5lib/drpgmap.py,
+# d5lib/monstermap.py, d5lib/ownanim.py, d5lib/rpgclipmap.py, d5lib/drpg*.py (drpg_art, drpg_leases, ...)
+drpg: tests/test_drpg*.py tests/test_rpg*.py tests/test_ashdrpg1.py tests/test_ownanim*.py tests/test_pt1030_anim_rules.py tests/test_monatk1_attack_track.py tests/test_render_root_gate.py
+
+# d5lib/importers/d4*.py, d5lib/importers/_d4_*.py, d5lib/importers/d4_specials.py, d5lib/d4expansion.py, d5lib/d4unique.py
+d4: tests/test_d4*.py tests/test_ownanim*.py
+
+# d5lib/importers/d1c.py, d5lib/importers/_d1c_*.py, d5lib/d1cart.py, d5lib/d1crig.py, d5lib/importers/d1c_*.py
+d1c: tests/test_d1c*.py tests/test_d1cart.py tests/test_striderlift*.py
+
+# d5lib/importers/dd2.py, d5lib/importers/_dd2_*.py, d5lib/dd2source.py
+dd2: tests/test_dd2*.py
+
+# shared importer/build layer: d5lib/importcore.py, d5lib/sourceimports.py, d5lib/outfits.py, d5lib/newchars.py, d5lib/sourcefolder.py
+importers: tests/test_importcore.py tests/test_sourceimports.py tests/test_sourcefolder.py tests/test_outfits*.py tests/test_outfit*.py

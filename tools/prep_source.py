@@ -339,6 +339,10 @@ def build_plan(args, known):
         note = ("Switch romfs: anmdat.fad holds the HD faces (D1CHDFACE1)" if kind == "switch"
                 else "PS4 dump: the current HD-face reader decodes the Switch layout only (D1CHDFACE1)")
         jobs.append(Job("d1c", "data/SUBDATA.DAT", chosen["path"], note=note))
+        # PREPFR1: the French descriptions (D1CTEXT1) live in SUBDATA_FR.DAT beside the chosen SUBDATA.DAT.  Optional:
+        # without it the importer writes English in the FR slot, so a missing or unverified copy is a warning.
+        jobs.append(Job("d1c", "data/SUBDATA_FR.DAT", chosen["root"] / "data/SUBDATA_FR.DAT", optional=True,
+                        note="French descriptions (D1CTEXT1); not found beside the chosen SUBDATA.DAT"))
         notes["d1c"] = {"chosen": str(chosen["path"]), "checked": len(candidates), "input_kind": kind}
         if kind == "switch" and len(candidates) > 1:
             rejected = [str(c["path"]) for c in candidates if c is not chosen]

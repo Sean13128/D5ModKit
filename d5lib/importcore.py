@@ -488,12 +488,12 @@ RECORDED_OPTIONS = {
            "d4_stub_xform", "d4_death_game_view", "d4_source_tracks", "d4_face_rule",
            "d4_mesh_nodes"),
     "dd2": ("source_voices", "source_specials", "dd2_reviewed_abilities", "dd2_hold_blank", "dd2_source_fields", "dd2_cutin_fit",
-            "dd2_monster_tracks", "dd2_humanoid_tracks"),
-    "drpg": ("source_voices", "source_specials", "no_icon_pin", "drpg_stats", "drpg_fields", "drpg_text", "drpg_text_fit", "drpg_wiki_en", "drpg_name_tag", "drpg_idle", "drpg_idle_shape", "drpg_monster_roles", "drpg_humanoid_timeline", "drpg_monster_timeline"),
+            "dd2_monster_tracks", "dd2_humanoid_tracks", "dd2_source_mounts"),
+    "drpg": ("source_voices", "source_specials", "no_icon_pin", "drpg_stats", "drpg_fields", "drpg_text", "drpg_text_fit", "drpg_wiki_en", "drpg_desc_source", "drpg_name_tag", "drpg_idle", "drpg_idle_shape", "drpg_monster_roles", "drpg_humanoid_timeline", "drpg_monster_timeline", "drpg_source_grips"),
 }
 
 
-VALUE_OPTIONS = ("drpg_stats", "drpg_fields", "drpg_text", "drpg_text_fit", "drpg_wiki_en", "drpg_name_tag", "drpg_idle_shape", "d1c_faces", "d1c_rig", "d1c_monster_rig")      # recorded as given, the others as booleans
+VALUE_OPTIONS = ("drpg_stats", "drpg_fields", "drpg_text", "drpg_text_fit", "drpg_wiki_en", "drpg_desc_source", "drpg_name_tag", "drpg_idle_shape", "d1c_faces", "d1c_rig", "d1c_monster_rig")      # recorded as given, the others as booleans
 
 
 def pin_installed_faces(mod, installed_mod):
@@ -533,7 +533,7 @@ def record_importer_options(mod, game, options):
     for k in VALUE_OPTIONS:
         if rec.get(k) is None:
             rec.pop(k, None)
-    for k in ("drpg_idle", "drpg_monster_roles", "drpg_humanoid_timeline", "drpg_monster_timeline"):      # DRPGFIELDS1: recorded only when on, so the old path's mod.json is unchanged
+    for k in ("drpg_idle", "drpg_monster_roles", "drpg_humanoid_timeline", "drpg_monster_timeline", "drpg_source_grips"):      # DRPGFIELDS1: recorded only when on, so the old path's mod.json is unchanged
         if not rec.get(k):
             rec.pop(k, None)
     rec["entry"] = f"tools/import_game.py {game}"
@@ -1080,6 +1080,9 @@ def lease_claims(manifest=None, *, d1c_leases=True):
             _add(c, "WishDataBase.dat", [e["bill"]])
             _add(c, "voice", [e["voice"]])
             out.append(("overlord-conv", folder, c))
+    rvf = imp / "d4-rank-voices.json"                       # SRCVOICE-D4PRISM1: per-rank voices of rank-keyed D4 classes
+    for e in json.loads(rvf.read_text(encoding="utf-8"))["classes"].values():
+        out.append(("d4-rank-voice", e["mod"], {"voice": set(int(v) for v in e["ranks"].values())}))
     from . import d1cvoice, dd2voice, drpgvoice
     for look, vid in drpgvoice.leases().items():          # VOICE1: recorded Disgaea RPG voice sets (7000-7499)
         out.append(("drpg", f"drpg:{look}", {"voice": {vid}}))
@@ -1346,7 +1349,7 @@ def source_voice_pass(game, mod, source_root, options=None):
 
 # --------------------------------------------------------------------------- run
 def run(game, *, out_dir, only=None, compare=False, jobs=1, source_root=None,
-        game_path=None, state_root=None, keep_builds=False, options=None, log=print):
+        game_path=None, state_root=None, keep_builds=False, options=None, log=print, strict_only=False):
     started = time.time()
     imp = load_importer(game)
     if hasattr(imp, "configure"):                 # SOURCEPREP4-DRPG: the install the roster's text references resolve against
@@ -1359,9 +1362,11 @@ def run(game, *, out_dir, only=None, compare=False, jobs=1, source_root=None,
         absent = sorted(wanted - found)
         if absent:
             log(f"warning: --only named ids not in the roster: {', '.join(absent)}")
+            if strict_only:                       # IMPORTAB1: a lane that asked for N packs must not silently build fewer
+                raise ValueError(f"--only named ids not in the roster: {', '.join(absent)}")
     options = dict(options or {})
     for key in ("d1c_hold_blank", "d1c_source_fields", "d1c_scene_poses", "d4_hold_blank", "dd2_hold_blank", "dd2_source_fields", "dd2_cutin_fit",
-                "dd2_monster_tracks", "dd2_humanoid_tracks",
+                "dd2_monster_tracks", "dd2_humanoid_tracks", "dd2_source_mounts",
                 "d4_stub_xform", "d4_death_game_view", "d4_source_tracks", "d4_face_rule",
                 "d4_mesh_nodes"):
         options.setdefault(key, True)      # the importer defaults hold; record what the build did

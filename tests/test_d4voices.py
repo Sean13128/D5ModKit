@@ -204,6 +204,16 @@ class VoiceImportTests(unittest.TestCase):
             rows=voices.custom_lines(9000,voices.load(mod)['voices']['9000'])
             self.assertEqual([voices.split_set(x.group)[2] for x,_ in rows],[0,1])
 
+    def test_all_personalities_per_rank_voice(self):
+        """SRCVOICE-D4PRISM1: a per-rank voice (one source group) is spoken by every D5 personality."""
+        with tempfile.TemporaryDirectory() as tmp:
+            mod=modsys.Mod(tmp);source=types.SimpleNamespace(lang='EN',voice_lines=lambda g:[c for c in self.clips() if c['group']==101])
+            d4voices.import_d4_voice(mod,source,voice_id=9200,groups=[101],event_map=d4voices.basic_event_map(),all_personalities=True)
+            voice=voices.load(mod)['voices']['9200']
+            self.assertTrue(voice['lines'] and all('personality' not in x for x in voice['lines']))
+            sets={voices.split_set(x.group)[2] for x,_ in voices.custom_lines(9200,voice)}
+            self.assertEqual(sets,{0,1,2})
+
     def test_bad_lease_groups_and_gain_refused(self):
         with tempfile.TemporaryDirectory() as tmp:
             mod=modsys.Mod(tmp);source=types.SimpleNamespace(voice_lines=lambda g:self.clips())

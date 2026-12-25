@@ -158,6 +158,31 @@ class CreateMixedOutfitTests(TemporaryTree):
             outfits.create_drpg_outfit(self.fs, self.mod, 11, 191, "x", log=lambda *_: None,
                                        slot=30750, colour=16550)
 
+    def test_monster_costume_of_monster_character_gets_its_own_monster_set(self):
+        # RPGCOSTUME1: a monster look of a monster character is not a kind change, but must NOT take the hybrid path
+        # (hybridanim.compose retimed its drawings to the template's motions): its own monster set on 2010, like the base.
+        self.ed = Table([row(21, sprite=21, colour=21, body=1, height=31, height2=48, unk_0CA=201)])
+        self.stack.enter_context(patch.object(outfits, "_char_tables",
+                                              side_effect=lambda fs, mod: (self.vanilla, self.ed)))
+        with patch.object(outfits, "_create_hybrid_files") as hybrid_files:
+            r = outfits.create_drpg_outfit(self.fs, self.mod, 21, 20055, "HGC Asagi", log=lambda *_: None,
+                                           template=40, slot=30820, colour=16650,
+                                           body="monster", body_template=2010)
+        self.assertFalse(hybrid_files.called)                       # hybridanim.compose is not used
+        self.assertEqual((r["slot"], r["sprite"]), (30820, 16650))
+        twin = self.ed.find(30820)
+        self.assertEqual(twin["body_type"], 1)
+        self.assertEqual((twin["height"], twin["height2"], twin["unk_0CA"]), (31, 48, 201))
+        self.assertEqual(outfits.load_bodies(self.mod), {})          # donor stays the character's own sprite
+        self.assertEqual(self.build.call_args[0][2], 2010)          # built on the monster template, with its timeline
+        self.assertEqual(self.written["Anime/ANM_HI_JP.dat/anm16651.lzs"], b"companion")
+        self.assertEqual(self.companion.call_args[0][2:], (2010, 16650))
+        self.assertFalse(self.ownanim.called)
+        self.assertEqual(outfits.load_own(self.mod), [])
+        self.assertEqual(sorted(self.written), ["Anime/ANM_HI_JP.dat/anm16650.lzs",
+                                                "Anime/ANM_HI_JP.dat/anm16651.lzs"])
+        self.assertEqual(self.clones, [(10040, 26650)])
+
 
 class ScriptSpriteTests(unittest.TestCase):
     """_script_sprites: a look with its own body kind reports the body it was built on to the skill scripts."""

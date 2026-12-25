@@ -44,6 +44,15 @@ FALLBACK_LANGS = ('FR', 'CHN', 'KOR')
 NAME_MAX, TITLE_MAX, LINE_MAX = 51, 67, 91          # usable UTF-8 bytes (slot size - 1 for the NUL)
 INTRO = 'masters/characterintroduction.json'
 TABLE = HERE / 'drpg-descriptions.json'
+PROFILE_TABLE = HERE / 'drpg-descriptions-profile.json'    # DRPGDESC1: provisional translations of the texts the new description rule adds
+# DRPGDESC1: which source text fills the description slot (option ``drpg_desc_source``).  The game has two texts per character:
+# ``masters/character.description`` (2 to 3 short lines, shown by CharacterProfileController, the profile screen) and
+# ``masters/characterintroduction`` (story-scene introduction cards, shown by StoryEngine.SetIntroduction, keyed by the card id the
+# story script names, not by character).  Absent / 'introduction' = the DRPGTEXT1 rule (cards by img_id only).
+DESC_OPTION = 'drpg_desc_source'
+DESC_INTRO, DESC_FILL, DESC_PROFILE = 'introduction', 'fill', 'profile'
+DESC_MODES = (DESC_INTRO, DESC_FILL, DESC_PROFILE)
+T_PROFILE, T_CARD_IMG, T_CARD_NAME = 'character.description', 'characterintroduction', 'characterintroduction (by name)'
 GROUP_LABEL = 'Disgaea RPG'                          # drpg_titles.PLACEHOLDER: the title of a character with no source title
 ORIGIN_EN = 'From Disgaea RPG.'
 ORIGIN_JP = '\u30c7\u30a3\u30b9\u30ac\u30a4\u30a2RPG\u3088\u308a'      # "from Disgaea RPG" (authored here; spelled by code point: no Japanese literals in DRPG kit code)
@@ -78,6 +87,17 @@ def enabled(options):
 def fit_enabled(options):
     """DRPGTEXTFIT1: ``drpg_text_fit='width'`` (default off: every old output unchanged)"""
     return (options or {}).get(FIT_OPTION) == FIT_WIDTH
+
+
+def desc_mode(options):
+    """``introduction`` (default, the DRPGTEXT1 rule), ``fill`` (the old rule, and the profile text where it leaves a gap) or ``profile``
+    (``masters/character.description`` first, the card text where that is empty)"""
+    v = (options or {}).get(DESC_OPTION)
+    if v in (None, '', DESC_INTRO):
+        return DESC_INTRO
+    if v not in DESC_MODES:
+        raise ValueError(f'{DESC_OPTION}: {v!r} is not one of {DESC_MODES}')
+    return v
 
 
 def _wiki_of(options):
@@ -141,10 +161,95 @@ def pick_intro(base_id, master_name, rows):
     return ok[0], len(ok) - 1, ''
 
 
+def _real(text):
+    """a profile text, not a placeholder (one repeated kana)"""
+    return len(set(re.sub(r'\s+', '', text or ''))) > 2
+
+
+def _nfkc(s):
+    return unicodedata.normalize('NFKC', s).strip()
+
+
+def pick_text(base_id, master_row, rows, options=None, mode=None):
+    """(row, alternatives, why): the source text of one character's description slot, by the rule of ``mode`` (default: the
+    option).  ``row`` is ``{'id', 'name', 'description', 'table'}`` or None.  ``table`` is T_PROFILE (``masters/character.description``),
+    T_CARD_IMG (a ``characterintroduction`` card whose ``img_id`` is the character id and whose name is related) or T_CARD_NAME (a card
+    under another ``img_id`` whose name equals the character's, NFKC; the story-only image ids 9xxxx).
+
+    * introduction: DRPGTEXT1 (T_CARD_IMG only).
+    * fill: T_CARD_IMG; where there is none, the profile text, then a card by exact name.
+    * profile: the profile text; where that is empty, T_CARD_IMG, then a card by exact name."""
+    mode = mode or desc_mode(options)
+    card, alts, why = pick_intro(base_id, master_row['name'], rows)
+    if card is not None:
+        card = dict(card, table=T_CARD_IMG)
+    prof = None
+    if _real((master_row.get('description') or '').strip()):
+        prof = {'id': int(base_id), 'name': master_row['name'], 'description': master_row['description'].strip(), 'table': T_PROFILE}
+    if mode == DESC_INTRO:
+        return card, alts, why
+    if mode == DESC_FILL and card is not None:
+        return card, alts, ''
+    if prof is not None:
+        return prof, sum(1 for r in rows if int(r['img_id']) == int(base_id)), ''
+    if card is not None:
+        return card, alts, ''
+    named = sorted((r for r in rows if _nfkc(r['name']) == _nfkc(master_row['name']) and _real(r['description'])), key=lambda r: int(r['id']))
+    if named:
+        return dict(named[0], table=T_CARD_NAME), len(named) - 1, ''
+    return None, 0, why + '; no character.description and no card with the character\'s exact name' if why else 'no character.description'
+
+
+def own_texts(base_id, master_row, rows):
+    """[(table, id, text)]: every source text that belongs to this character (the gate's list, independent of the option)"""
+    out = []
+    if _real((master_row.get('description') or '').strip()):
+        out.append((T_PROFILE, int(base_id), master_row['description'].strip()))
+    for r in sorted(rows, key=lambda r: int(r['id'])):
+        if not _real(r['description']):
+            continue
+        if int(r['img_id']) == int(base_id) and related(r['name'], master_row['name']):
+            out.append((T_CARD_IMG, int(r['id']), r['description']))
+        elif _nfkc(r['name']) == _nfkc(master_row['name']):
+            out.append((T_CARD_NAME, int(r['id']), r['description']))
+    return out
+
+
+def flat_text(text):
+    """the Japanese text as the fitter sees it (whitespace out, the unusable glyphs replaced)"""
+    return re.sub(r'\s+', '', text.replace('\n', '')).translate(str.maketrans(SUBST))
+
+
+def description_problems(mod_dir, base_id, master_row, rows):
+    """[problem]: the pack's Japanese description against what the SOURCE holds for the character, whatever importer option built it
+    (DRPGDESC1).  Fails a pack that ships the gap line while the source has a text of the character's own, and a pack whose Japanese
+    lines are not the start of any text of the character's own (another character's text, an invented one)."""
+    if master_row is None:
+        return []
+    own = own_texts(base_id, master_row, rows)
+    _c, help_p, _m = _paths(mod_dir)
+    helps = json.loads(Path(help_p).read_text(encoding='utf-8'))['added']
+    bad = []
+    for r in helps:
+        shipped = ''.join(r[f'line{i}_JP'] for i in (1, 2, 3))
+        gap = ORIGIN_JP in shipped
+        if gap and own:
+            bad.append(f'charhelp {r["id"]}: ships the gap line but the source holds a description for this character: '
+                       + ', '.join(f'{t} {i}' for t, i, _x in own))
+        elif not gap and not own:
+            bad.append(f'charhelp {r["id"]}: ships a description but the source holds none for this character')
+        elif not gap:
+            head = shipped.rstrip('\u2026')
+            if not any(flat_text(t).startswith(head) for _t, _i, t in own):
+                bad.append(f'charhelp {r["id"]}: the Japanese lines are not the start of any source text of this character '
+                           f'({", ".join(f"{t} {i}" for t, i, _x in own)}); possibly another character\'s text')
+    return bad
+
+
 # ------------------------------------------------------------------------------------------------ fitting
 # Characters of the profile text that no D5 Japanese text column uses (measured over the 54 tables of the install: 6,778
 # characters), so the D5 fonts may not draw them: replaced by the nearest character that is used.
-SUBST = {'《': '『', '》': '』', '★': '☆', '♥': '☆', '㎝': 'cm'}
+SUBST = {'《': '『', '》': '』', '★': '☆', '♥': '☆', '㎝': 'cm', '≪': '『', '≫': '』'}      # DRPGDESC1: the profile texts use ≪ ≫ (U+226A/B) instead
 JP_RE = re.compile(r'[\u3040-\u30ff\u4e00-\u9fff]')      # any kana / kanji
 _PIECE = re.compile(r'[^。！？!?、]*[。！？!?、]|[^。！？!?、]+')
 _END = '。！？!?」』'
@@ -370,7 +475,7 @@ def plan(base_id, master_row, intro, title_rec, row_en_name, tag, descriptions=N
     (None = no source title: the group label stays); ``row_en_name`` the English name the pack carries now (tag stripped).
     ``fit`` (DRPGTEXTFIT1): fit the description lines by drawn width instead of bytes (``fit_description``).
     ``wiki`` (DRPGWIKIEN1): a ``_drpg_wikien.Wiki``; its community titles and descriptions replace the provisional English (needs ``fit``)."""
-    descriptions = descriptions or load_descriptions()
+    explicit = descriptions
     en_name = strip_tag(row_en_name, tag)
     jp_name = master_row['name']
     name = {'JP': tagged(jp_name, tag)}
@@ -388,19 +493,34 @@ def plan(base_id, master_row, intro, title_rec, row_en_name, tag, descriptions=N
     subst = ''
     fit_info = None
     if intro is not None:
+        table = intro.get('table') or T_CARD_IMG
+        # DRPGDESC1: a text the DRPGTEXT1 rule did not use has its translation in the profile table; one the wiki covers needs none
+        descriptions = explicit or load_descriptions(TABLE if table == T_CARD_IMG else PROFILE_TABLE)
         jp_lines, cut = fit_jp(intro['description'])
         subst = ''.join(c for c in SUBST if c in intro['description'])
         rec = descriptions['descriptions'].get(str(int(base_id)))
-        if rec is None or rec['jp_sha256'] != jp_key(jp_lines):
+        if rec is not None and rec['jp_sha256'] != jp_key(jp_lines):
+            rec = None
+        wiki_text = wiki.description(base_id)[0] if wiki is not None else None
+        if rec is None and wiki_text is None:
             raise KeyError(f'no English description for base id {base_id} that matches the fitted Japanese lines '
-                           f'(jp_sha256 {jp_key(jp_lines)}); run tools/drpg_text_lines.py and add the translation')
-        en_lines = rec['lines']
+                           f'(jp_sha256 {jp_key(jp_lines)}, source {table}); run tools/drpg_text_lines.py and add the translation')
         kind = 'source'
         if fit:
             from ._drpg_textwidth import load_limits
-            jp_lines, en_fit, fit_info = fit_description(intro['description'], rec['lines'], load_limits()['limits'])
-            cut = fit_info['jp_cut']
+            if rec is not None:
+                jp_lines, en_fit, fit_info = fit_description(intro['description'], rec['lines'], load_limits()['limits'])
+                cut = fit_info['jp_cut']
+            else:       # the community text replaces the English at once (overlay): only the Japanese is fitted here
+                lim = load_limits()['limits']
+                from ._drpg_textwidth import width as _w
+                jp_lines, cut = fit_jp(intro['description'], size=lim['JP'], measure=_w, dangling=True)
+                en_fit = {lang: list(jp_lines) for lang in ('EN',) + FALLBACK_LANGS}      # placeholder, replaced by the wiki overlay
+                fit_info = dict(aligned=True, wiki_only=True, jp_cut=cut, jp_sentences=0, jp_partial=False, en_sentences_kept=0,
+                                en_sentences_translated=0, en_cut_chars=0, en_ends_clean=True)
+        en_lines = rec['lines'] if rec is not None else list(jp_lines)
     else:
+        table = None
         t_jp = title['JP'] if title_kind != 'group' else None
         t_en = title['EN'] if title_kind != 'group' else None
         jp_lines = [x for x in (t_jp, ORIGIN_JP) if x] if t_jp else [ORIGIN_JP]
@@ -423,8 +543,17 @@ def plan(base_id, master_row, intro, title_rec, row_en_name, tag, descriptions=N
         labels['desc_JP'] = LABELS['desc_JP_fit']
         labels['desc_EN'] = LABELS['desc_EN_fit']
         labels['desc_FR_CHN_KOR'] = LABELS['desc_other_fit']
-        labels['desc_fit'] = LABELS['fit'] % ('aligned to the Japanese sentences kept' if fit_info['aligned'] else
+        labels['desc_fit'] = LABELS['fit'] % ('the community text, fitted on its own' if fit_info.get('wiki_only') else
+                                              'aligned to the Japanese sentences kept' if fit_info['aligned'] else
                                               'NOT aligned: the sentence counts differ, so the English was fitted on its own')
+    if intro is not None and table != T_CARD_IMG:      # DRPGDESC1: the label names the table the text came from
+        src_label = ('masters/character.description (the profile-screen text of the character master; CharacterProfileController shows it)'
+                     if table == T_PROFILE else
+                     f"masters/characterintroduction card id {intro['id']} (story-scene introduction card; img_id {intro.get('img_id')} is "
+                     f"not the character id, the card's name equals the character's)")
+        labels['desc_JP'] = labels['desc_JP'].replace('masters/characterintroduction (character profile text)', src_label)
+        if rec is not None:
+            labels['desc_EN'] = labels['desc_EN'].replace('drpg-descriptions.json', 'drpg-descriptions-profile.json')
     if subst:
         labels['desc_glyph_substitution'] = 'source text has characters no D5 Japanese text uses (%s); replaced by %s' % (
             ' '.join(subst), ' '.join(SUBST[c] for c in subst))
@@ -438,6 +567,11 @@ def plan(base_id, master_row, intro, title_rec, row_en_name, tag, descriptions=N
         from . import _drpg_wikien
         from ._drpg_textwidth import load_limits
         _drpg_wikien.overlay(out, base_id, wiki, load_limits()['limits'], fit_en)
+        if out.get('wiki') and intro is not None and intro.get('table') == T_PROFILE:
+            # DRPGDESC1: the wiki's recorded match class was measured against the characterintroduction card; the Japanese slot now
+            # shows masters/character.description, the text the wiki's Bios table is a translation of (sentence counts agree, 116 of 117)
+            out['labels']['desc_EN'] += ('; NOTE (DRPGDESC1): the match class above was judged against the characterintroduction card, '
+                                         'the Japanese slot shows masters/character.description (the profile-screen text)')
     return out
 
 
@@ -472,7 +606,7 @@ def apply(mod_dir, base_id, master, intro_table, options, title_doc=None, descri
         return None
     chars, write_chars = _load(char_p)
     en_now = chars['added'][0]['name_EN']
-    pick, _alts, _why = pick_intro(base_id, row['name'], intro_table)
+    pick, _alts, _why = pick_text(base_id, row, intro_table, options)
     p = plan(base_id, row, pick, drpg_titles.title_of(base_id, title_doc), en_now, tag, descriptions, fit=fit_enabled(options),
              wiki=_wiki_of(options))
     for r in chars['added']:
@@ -490,8 +624,12 @@ def apply(mod_dir, base_id, master, intro_table, options, title_doc=None, descri
     si = meta.setdefault('source_import', {})
     labels = dict(p['labels'])
     if pick is not None:
-        labels['desc_source_row'] = f"masters/characterintroduction id {pick['id']} (img_id {int(base_id)}); " \
-                                    f"{_alts} other card row(s) not used; {p['cut']} source characters not shown"
+        if pick.get('table') == T_PROFILE:
+            labels['desc_source_row'] = f"masters/character.description of id {int(base_id)}; {_alts} introduction card row(s) of the " \
+                                        f"character not used; {p['cut']} source characters not shown"
+        else:
+            labels['desc_source_row'] = f"masters/characterintroduction id {pick['id']} (img_id {pick.get('img_id', int(base_id))}); " \
+                                        f"{_alts} other card row(s) not used; {p['cut']} source characters not shown"
     si['text_labels'] = labels
     si['adaptations'] = [a for a in si.get('adaptations', []) if not a.startswith('text_')] + \
         [f'text_{k}: {v}' for k, v in labels.items()]
@@ -512,7 +650,7 @@ def check(mod_dir, base_id, master, intro_table, options, title_doc=None, descri
         return []
     chars = json.loads(char_p.read_text(encoding='utf-8'))['added']
     helps = json.loads(help_p.read_text(encoding='utf-8'))['added']
-    pick, _a, _w = pick_intro(base_id, row['name'], intro_table)
+    pick, _a, _w = pick_text(base_id, row, intro_table, options)
     fit = fit_enabled(options)
     p = plan(base_id, row, pick, drpg_titles.title_of(base_id, title_doc), strip_tag(chars[0]['name_EN'], tag), tag, descriptions, fit=fit,
              wiki=_wiki_of(options))

@@ -88,9 +88,9 @@ def _drpg_cutins(roots=None):
     return out
 
 
-def source_path(mod, anm_id, roots=None):
+def source_path(mod, anm_id, roots=None, fallback=None):
     """the original picture of portrait anm_id when it is known (remember_source), else None"""
-    info = load_info(mod, anm_id)
+    info = load_info(mod, state_anm(mod, anm_id, fallback))
     s = info.get("source")
     if not s:
         return None
@@ -143,9 +143,21 @@ def load_portrait(mod, anm_id):
     return a, anm.texture_to_image(a, 0).convert("RGBA")
 
 
-def load_framing(mod, anm_id):
+def state_anm(mod, anm_id, fallback=None):
+    """the anm whose remembered state (original picture, fit, framing, background marks) applies to anm_id: anm_id
+    when it has a remembered picture, else `fallback` when that one has (an older save kept all of it on the slot
+    block).  Reads only; nothing is written until the fixer saves."""
+    anm_id = int(anm_id)
+    if fallback is not None and int(fallback) != anm_id:
+        fallback = int(fallback)
+        if not load_info(mod, anm_id).get("source") and load_info(mod, fallback).get("source"):
+            return fallback
+    return anm_id
+
+
+def load_framing(mod, anm_id, fallback=None):
     """the framing the user gave portrait anm_id (the default one when there is none)"""
-    return imgtools.portrait_framing(load_info(mod, anm_id).get("framing"))
+    return imgtools.portrait_framing(load_info(mod, state_anm(mod, anm_id, fallback)).get("framing"))
 
 
 # What the game shows of the 336 x 1080 portrait texture, as fractions (left, top, right, bottom) of it.
@@ -153,11 +165,12 @@ def load_framing(mod, anm_id):
 #   (LIVE1127LOOK-REPORT: FUN_14021BEF0 gives the picture's block, the windows draw it as is; DD2CUTIN1: the game's
 #   own strips fill all 336 x 1080), and the exe scales it by 0.67 (scalepatch).  Disgaea 5 shows no cut-in during
 #   a skill.
-#   status window: the Status screen clips the portrait to a window (docs/OUTFITS.md).  Its size is NOT measured
-#   yet (it lives in the game's UI layout data, not in the code that picks the picture); None = unknown, and the
-#   preview says so instead of drawing a guess.  Fill it in from one in-game capture of a vanilla portrait.
+#   status window: the Status screen clips the portrait to a window (docs/OUTFITS.md).  Measured live in OUTFITPORTLIVE1
+#   (coordinate-chart trial): texture x 4..327, y 12..~1008.  The lower-right corner is rounded below y ~820 and the
+#   Lv / EXP overlay covers y 940..1008 (STATUS_OVERLAY).
 CUTIN_STRIP = (0.0, 0.0, 1.0, 1.0)
-STATUS_WINDOW = None
+STATUS_OVERLAY = (0.012, 0.870, 0.973, 0.933)   # the Lv / EXP strip over the window's bottom (y 940..1008)
+STATUS_WINDOW = (0.012, 0.011, 0.973, 0.933)    # texture x 4..327, y 12..1008 of 336 x 1080
 
 
 def preview_image(src, tex_size=(336, 1080), framing=None, scale=0.5, background=None, legacy=False):
@@ -179,7 +192,10 @@ def preview_image(src, tex_size=(336, 1080), framing=None, scale=0.5, background
     d.rectangle([0, 0, w - 1, h - 1], outline=(255, 230, 0), width=3)                      # the cut-in strip
     if STATUS_WINDOW:
         l, t, r, b = STATUS_WINDOW
-        d.rectangle([l * w, t * h, r * w - 1, b * h - 1], outline=(0, 220, 255), width=3)
+        d.rounded_rectangle([l * w, t * h, r * w - 1, b * h - 1], radius=(b - 820 / 1080) * h, outline=(0, 220, 255),
+                            width=3, corners=(False, False, True, False))       # lower-right corner rounded below y~820
+        ol, ot, orr, ob = STATUS_OVERLAY
+        d.rectangle([ol * w, ot * h, orr * w - 1, ob * h - 1], outline=(0, 220, 255), width=1)   # Lv / EXP covers this
     return out.resize((max(1, round(w * scale)), max(1, round(h * scale))), Image.LANCZOS)
 
 
@@ -197,10 +213,10 @@ def auto_mask(src):
     return np.zeros(src.size[::-1], bool) if m is None else m
 
 
-def current_mask(mod, anm_id, src, portrait=None, fit="cover", framing=None):
+def current_mask(mod, anm_id, src, portrait=None, fit="cover", framing=None, fallback=None):
     """the background of the portrait as it is now, in the source picture's pixels: the user's marks when there are
     any, else read back from the portrait's transparency (the picture was placed by `fit` / `framing`)"""
-    p = mask_path(mod, anm_id)
+    p = mask_path(mod, state_anm(mod, anm_id, fallback))
     if os.path.exists(p):
         m = np.asarray(Image.open(p).convert("L").resize(src.size, Image.NEAREST)) >= 128
         return m
@@ -277,6 +293,28 @@ def save(mod, anm_id, src, mask, source=None, fit="cover", keep_marks=True, fram
         with open(info_path(mod, anm_id), "w", encoding="utf-8") as f:
             json.dump(info, f, indent=1)
     return img
+
+
+def inherit_state(mod, dst, src, force=False):
+    """a portrait saved before the drawn copy kept its own state: when anm `dst` has no remembered picture, give it
+    anm `src`'s (picture, framing, fit, marks); force: even when it has its own.  Returns True when something was copied."""
+    if (load_info(mod, dst).get("source") and not force) or not load_info(mod, src).get("source"):
+        return False
+    import shutil
+    info = dict(load_info(mod, src))
+    name = info["source"]
+    if not name.startswith("drpg:"):
+        new = f"portrait_{int(dst)}.png"
+        try:
+            shutil.copyfile(os.path.join(_dir(mod), name), os.path.join(_dir(mod), new))
+        except OSError:
+            return False
+        info["source"] = new
+    with open(info_path(mod, dst), "w", encoding="utf-8") as f:
+        json.dump(info, f, indent=1)
+    if os.path.exists(mask_path(mod, src)):
+        shutil.copyfile(mask_path(mod, src), mask_path(mod, dst))
+    return True
 
 
 def twins(mod, anm_id, data=None):

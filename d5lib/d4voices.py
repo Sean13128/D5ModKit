@@ -35,11 +35,13 @@ def basic_event_map():
 
 
 def import_d4_voice(mod, source, *, voice_id, groups, event_map, occupied_ids=(), peak_limit=0.85,
-                    source_language=None, destination_language=None):
+                    source_language=None, destination_language=None, all_personalities=False):
     """Simple source PCM conversion into the Kit's existing personality voices.
 
     Event choices are explicit adaptations supplied by the caller. D5 owns the
-    timing and randomizer. Source gain / 100 is baked into PCM and peak-limited;
+    timing and randomizer. ``all_personalities`` (SRCVOICE-D4PRISM1) writes lines with no personality key, so
+    all three D5 personalities speak them: for a per-rank voice, where D4's rank (not the unit's personality)
+    picks the group. Source gain / 100 is baked into PCM and peak-limited;
     RIFF rate drives the Kit's normal resampling to 48 kHz. This is a loudness adaptation, not a native
     playback reconstruction. Every unrouted clip remains in the gap receipt.
     """
@@ -151,6 +153,8 @@ def import_d4_voice(mod, source, *, voice_id, groups, event_map, occupied_ids=()
         path.write_bytes(raw)
         for kind, cats in selected.items():
             line = dict(kind=kind, cats=sorted(cats), personality=item['personality'], volume=voices.DEFAULT_VOLUME)
+            if all_personalities:
+                del line['personality']
             if destination_language is None:
                 line['file'] = filename
             else:

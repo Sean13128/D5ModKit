@@ -1,5 +1,5 @@
 {
- "_about": "read from the source clips of DRPG look 20096 (tools/drpg_monster_timeline.py, DRPGMONTL1): [tick, sheet, region number, sprite name]; a null region = a sprite that ties to no atlas piece (the build holds the previous drawing)",
+ "_about": "read from the source clips of DRPG look 20096 (tools/drpg_monster_timeline.py, DRPGMONTL1): [tick, sheet, region number, sprite name, (other piece region numbers of the sprite)]; a null region = a sprite that ties to no atlas piece (the build holds the previous drawing)",
  "clips": {
   "front_walk": {
    "stop": 0.5167,
@@ -1161,7 +1161,10 @@
      20,
      "back",
      95015,
-     "magic03"
+     "magic03",
+     [
+      96006
+     ]
     ],
     [
      25,
@@ -1209,7 +1212,10 @@
      62,
      "back",
      95015,
-     "magic03"
+     "magic03",
+     [
+      96006
+     ]
     ],
     [
      67,
@@ -1257,7 +1263,10 @@
      104,
      "back",
      95015,
-     "magic03"
+     "magic03",
+     [
+      96006
+     ]
     ],
     [
      109,
@@ -1305,7 +1314,10 @@
      146,
      "back",
      95015,
-     "magic03"
+     "magic03",
+     [
+      96006
+     ]
     ],
     [
      151,
@@ -1353,7 +1365,10 @@
      188,
      "back",
      95015,
-     "magic03"
+     "magic03",
+     [
+      96006
+     ]
     ],
     [
      193,
@@ -1401,7 +1416,10 @@
      230,
      "back",
      95015,
-     "magic03"
+     "magic03",
+     [
+      96006
+     ]
     ],
     [
      235,
@@ -1449,7 +1467,10 @@
      272,
      "back",
      95015,
-     "magic03"
+     "magic03",
+     [
+      96006
+     ]
     ],
     [
      277,
@@ -1497,7 +1518,10 @@
      314,
      "back",
      95015,
-     "magic03"
+     "magic03",
+     [
+      96006
+     ]
     ],
     [
      319,
@@ -1545,7 +1569,10 @@
      356,
      "back",
      95015,
-     "magic03"
+     "magic03",
+     [
+      96006
+     ]
     ],
     [
      361,
@@ -1593,7 +1620,10 @@
      398,
      "back",
      95015,
-     "magic03"
+     "magic03",
+     [
+      96006
+     ]
     ],
     [
      403,
@@ -1641,7 +1671,10 @@
      440,
      "back",
      95015,
-     "magic03"
+     "magic03",
+     [
+      96006
+     ]
     ],
     [
      445,
@@ -1689,7 +1722,10 @@
      482,
      "back",
      95015,
-     "magic03"
+     "magic03",
+     [
+      96006
+     ]
     ],
     [
      487,
@@ -1737,7 +1773,10 @@
      524,
      "back",
      95015,
-     "magic03"
+     "magic03",
+     [
+      96006
+     ]
     ],
     [
      529,
@@ -1785,7 +1824,10 @@
      566,
      "back",
      95015,
-     "magic03"
+     "magic03",
+     [
+      96006
+     ]
     ],
     [
      571,
@@ -1833,7 +1875,10 @@
      608,
      "back",
      95015,
-     "magic03"
+     "magic03",
+     [
+      96006
+     ]
     ],
     [
      613,

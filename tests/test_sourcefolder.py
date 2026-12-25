@@ -89,7 +89,7 @@ class KnownTableTests(unittest.TestCase):
     def test_expected_file_counts(self):
         counts = {g: len(v["files"]) for g, v in self.known["games"].items()}
         self.assertEqual(counts["d4"], 8)
-        self.assertEqual(counts["d1c"], 1)
+        self.assertEqual(counts["d1c"], 2)
         self.assertEqual(counts["d1pc"], 2)
         self.assertEqual(counts["dd2"], 16)
         self.assertEqual(counts["drpg"], 3821)       # +1 masters/characterclassname.json (TEXTHASH-DRPG), +1 masters/characterintroduction.json (DRPGTEXT1)

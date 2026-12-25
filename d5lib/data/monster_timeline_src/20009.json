@@ -1,5 +1,5 @@
 {
- "_about": "read from the source clips of DRPG look 20009 (tools/drpg_monster_timeline.py, DRPGMONTL1): [tick, sheet, region number, sprite name]; a null region = a sprite that ties to no atlas piece (the build holds the previous drawing)",
+ "_about": "read from the source clips of DRPG look 20009 (tools/drpg_monster_timeline.py, DRPGMONTL1): [tick, sheet, region number, sprite name, (other piece region numbers of the sprite)]; a null region = a sprite that ties to no atlas piece (the build holds the previous drawing)",
  "clips": {
   "front_walk": {
    "stop": 0.5167,
@@ -99,37 +99,91 @@
      55,
      "front",
      11035,
-     "attack02"
+     "attack02",
+     [
+      1033,
+      2028,
+      3037,
+      6026,
+      9040,
+      15028,
+      18032
+     ]
     ],
     [
      60,
      "front",
      10056,
-     "attack03"
+     "attack03",
+     [
+      1052,
+      2058,
+      4048,
+      7048,
+      8062,
+      15059,
+      17051,
+      18054
+     ]
     ],
     [
      65,
      "front",
      10077,
-     "attack04"
+     "attack04",
+     [
+      2071,
+      2077,
+      5069,
+      14071,
+      17072,
+      17077
+     ]
     ],
     [
      70,
      "front",
      11035,
-     "attack02"
+     "attack02",
+     [
+      1033,
+      2028,
+      3037,
+      6026,
+      9040,
+      15028,
+      18032
+     ]
     ],
     [
      75,
      "front",
      10056,
-     "attack03"
+     "attack03",
+     [
+      1052,
+      2058,
+      4048,
+      7048,
+      8062,
+      15059,
+      17051,
+      18054
+     ]
     ],
     [
      80,
      "front",
      10077,
-     "attack04"
+     "attack04",
+     [
+      2071,
+      2077,
+      5069,
+      14071,
+      17072,
+      17077
+     ]
     ],
     [
      85,
@@ -189,7 +243,10 @@
      10,
      "front",
      54012,
-     "milk01"
+     "milk01",
+     [
+      49004
+     ]
     ],
     [
      15,
@@ -1161,7 +1218,10 @@
      0,
      "front",
      54012,
-     "milk01"
+     "milk01",
+     [
+      49004
+     ]
     ],
     [
      5,
@@ -1244,7 +1304,7 @@
     [
      0,
      "back",
-     53055,
+     31076,
      "stand"
     ],
     [
@@ -1268,7 +1328,7 @@
     [
      35,
      "back",
-     53055,
+     31076,
      "stand"
     ],
     [
@@ -1280,44 +1340,94 @@
     [
      50,
      "back",
-     12077,
+     12013,
      "attack01"
     ],
     [
      55,
      "back",
-     10098,
-     "attack02"
+     12034,
+     "attack02",
+     [
+      1029,
+      3033,
+      4026,
+      9025,
+      16038,
+      18034
+     ]
     ],
     [
      60,
-     null,
-     null,
-     "attack03"
+     "back",
+     11054,
+     "attack03",
+     [
+      2052,
+      3048,
+      6046,
+      11062,
+      14055,
+      17057,
+      18053
+     ]
     ],
     [
      65,
      "back",
-     31012,
-     "attack04"
+     12077,
+     "attack04",
+     [
+      2072,
+      3076,
+      5078,
+      7068,
+      16080,
+      18076
+     ]
     ],
     [
      70,
      "back",
-     10098,
-     "attack02"
+     12034,
+     "attack02",
+     [
+      1029,
+      3033,
+      4026,
+      9025,
+      16038,
+      18034
+     ]
     ],
     [
      75,
-     null,
-     null,
-     "attack03"
+     "back",
+     11054,
+     "attack03",
+     [
+      2052,
+      3048,
+      6046,
+      11062,
+      14055,
+      17057,
+      18053
+     ]
     ],
     [
      80,
      "back",
-     31012,
-     "attack04"
+     12077,
+     "attack04",
+     [
+      2072,
+      3076,
+      5078,
+      7068,
+      16080,
+      18076
+     ]
     ],
     [
      85,
@@ -1328,7 +1438,7 @@
     [
      90,
      "back",
-     53055,
+     31076,
      "stand"
     ],
     [
@@ -1352,7 +1462,7 @@
     [
      135,
      "back",
-     53055,
+     31076,
      "stand"
     ]
    ]
@@ -1364,7 +1474,7 @@
     [
      0,
      "back",
-     53055,
+     31076,
      "stand"
     ],
     [
@@ -2264,7 +2374,7 @@
     [
      10,
      "back",
-     53055,
+     31076,
      "stand"
     ]
    ]
@@ -2276,7 +2386,7 @@
     [
      0,
      "back",
-     32055,
+     10098,
      "damage"
     ]
    ]

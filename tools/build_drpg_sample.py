@@ -329,7 +329,7 @@ def main():
     offline_guard(out)
     tempfile.tempdir = str(out)
 
-    from d5lib import (drpgsource, modsys, outfits, slots, sprites, evility, ownership, database, gamefs,
+    from d5lib import (colorvariants, drpgsource, modsys, outfits, slots, sprites, evility, ownership, database, gamefs,
                        drpg, modclaims)
     drpg.ROOTS[:] = [str(drpg_root(args.drpg_root))]
     # kit caches stay with this build
@@ -452,6 +452,8 @@ def main():
                 try:
                     r = outfits.create_drpg_outfit(fs, mod, spec["row"], uid, label, template=spec["template"],
                                                    log=lambda s: None)
+                except colorvariants.PresetError:              # wrong extra colours never ship: the build stops
+                    raise
                 except Exception as exc:                       # recorded, not hidden
                     built.append(dict(unit=uid, name=label, error=f"{type(exc).__name__}: {exc}"))
                     continue

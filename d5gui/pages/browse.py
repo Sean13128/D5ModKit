@@ -154,8 +154,11 @@ class BrowsePage(QWidget):
             self._loading = False
             self.index = idx
             n = len(idx["mods"])
-            if idx.get("offline"):
-                self.banner.show_text(f"The mod list couldn't be reached ({idx.get('error', '')[:120]}): showing the "
+            if not n and not idx.get("offline"):
+                self.banner.show_text("The mod list loaded but has no usable mods yet (or this kit can't read its "
+                                      "entries). Try again later.", warn=True)
+            elif idx.get("offline"):
+                self.banner.show_text(f"The mod list couldn't be reached ({idx.get('error', '')[:200]}): showing the "
                                       f"copy from the last time ({n} mods).", warn=True)
             else:
                 self.banner.show_text(f"{n} mod{'s' if n != 1 else ''} on the list. Want yours here? "

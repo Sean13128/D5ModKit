@@ -789,6 +789,14 @@
         },
         {
           "start": 29100,
+          "end": 29199,
+          "owner": "kit",
+          "status": "in_use",
+          "label": "kit: Disgaea 7 kits backported onto imported characters, id = 29100 + 4 * kit index + slot, innate only (D7BACK1)",
+          "evidence": "[code] d5lib/importers/d7-kits.json; d5lib/importers/d7kits.py"
+        },
+        {
+          "start": 29200,
           "end": 65535,
           "owner": "unallocated",
           "status": "unallocated",

@@ -273,14 +273,22 @@ def pairing_from_inputs(uid, fs, sprites_root, unit, source_roles):
     troles = monstermap.twin_roles(fs, MONSTER_TEMPLATE)
     regs = monstermap.regions(uid, roots)
     height = {sh: Image.open(p).size[1] for sh, p in drpg.unit_sheets(uid, roots).items()}
+    info = unit.get("sprite_info") or {}
 
     def names(rk):
         r = regs.get(rk)
         if r is None:
             return ["?"]
         cx, cy = r["org"][0] + r["size"][0] / 2, r["org"][1] + r["size"][1] / 2
-        hit = [k[1] for k, (x, y, w, h) in unit["rects"].items()
-               if k[0] == rk[0] and x <= cx < x + w and height[rk[0]] - y - h <= cy < height[rk[0]] - y]
+        hit = []
+        for k, (x, y, w, h) in unit["rects"].items():
+            meta = info.get(k)
+            if k[0] != rk[0] or (meta is not None and not meta.get("own", True)):
+                continue
+            hh = meta.get("sheet_height") if meta is not None else None
+            hh = hh if hh is not None else height[rk[0]]
+            if x <= cx < x + w and hh - y - h <= cy < hh - y:
+                hit.append(k[1])
         return sorted(hit) or ["?"]
     out = {}
     steps = {}

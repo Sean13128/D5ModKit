@@ -54,7 +54,7 @@ CORNER_W, CORNER_H = 256, 392
 CORNER = CORNER_W
 
 
-def _pack_spread(sizes, pages, page=PAGE, pad=PAD, corner=None, exact=False):
+def _pack_spread(sizes, pages, page=PAGE, pad=PAD, corner=None, exact=False, heights=None):
     """_pack, but the frames are spread over exactly ``pages`` pages (one atlas page each).
 
     A rebuild that must keep the receiver bank's image-header count (the wheel-freeze rule) cannot
@@ -66,45 +66,49 @@ def _pack_spread(sizes, pages, page=PAGE, pad=PAD, corner=None, exact=False):
 
     ``exact`` (DRPGPIC2): the page count is the receiver's and may not shrink, so no "one page fewer" retry: the shelf
     partition at ``pages`` pages, then MaxRects at ``pages`` pages (balanced, then tightest), then the natural result.
+    ``heights`` (RPGCOSTUME1): an owner-declared page shape (PAGE_HEIGHTS, e.g. ASAGI4P's 4th page 1024x512): each
+    page is a rectangle of (page x heights[k]); MaxRects packs over those rectangles only (no shelf guess).
     """
     n = len(sizes)
     if pages is None or pages <= 0 or n == 0:
         return _pack(sizes, page=page, pad=pad, corner=corner)
     order = sorted(range(n), key=lambda i: (-sizes[i][1] * sizes[i][0], -sizes[i][1]))
     corner_index = (corner if isinstance(corner, int) else corner[0]) if corner is not None else None
-    for target in range(pages, 0, -1):
-        if exact and target < pages:
-            break
-        if target > n and corner_index is None:
-            continue                                   # more pages than frames: a blank page anyway
-        bins = [[] for _ in range(target)]
-        area = [0] * target
-        for i in order:
-            if i == corner_index:
-                bins[0].append(i)                      # the banner corner always sits on page 0
-                area[0] += sizes[i][0] * sizes[i][1]
-                continue
-            k = min(range(target), key=lambda j: (area[j], j))
-            bins[k].append(i)
-            area[k] += sizes[i][0] * sizes[i][1]
-        pos = [None] * n
-        ok = True
-        for k, members in enumerate(bins):
-            if not members:
-                continue                               # a blank page of PAD fits anywhere
-            members = sorted(members, key=lambda i: (-sizes[i][1], -sizes[i][0]))
-            corner_k = corner if (k == 0 and corner is not None and corner_index in members) else None
-            sub, count = _pack(sizes, page=page, pad=pad, corner=corner_k, only=members)
-            if count > 1:
-                ok = False
+    if not heights:
+        for target in range(pages, 0, -1):
+            if exact and target < pages:
                 break
-            for i in members:
-                p, x, y = sub[i]
-                pos[i] = (p + k, x, y)
-        if ok:
-            return pos, target
+            if target > n and corner_index is None:
+                continue                                   # more pages than frames: a blank page anyway
+            bins = [[] for _ in range(target)]
+            area = [0] * target
+            for i in order:
+                if i == corner_index:
+                    bins[0].append(i)                      # the banner corner always sits on page 0
+                    area[0] += sizes[i][0] * sizes[i][1]
+                    continue
+                k = min(range(target), key=lambda j: (area[j], j))
+                bins[k].append(i)
+                area[k] += sizes[i][0] * sizes[i][1]
+            pos = [None] * n
+            ok = True
+            for k, members in enumerate(bins):
+                if not members:
+                    continue                               # a blank page of PAD fits anywhere
+                members = sorted(members, key=lambda i: (-sizes[i][1], -sizes[i][0]))
+                corner_k = corner if (k == 0 and corner is not None and corner_index in members) else None
+                sub, count = _pack(sizes, page=page, pad=pad, corner=corner_k, only=members)
+                if count > 1:
+                    ok = False
+                    break
+                for i in members:
+                    p, x, y = sub[i]
+                    pos[i] = (p + k, x, y)
+            if ok:
+                return pos, target
     for balanced in (True, False):
-        packed = _pack_maxrects(sizes, pages, page=page, pad=pad, corner=corner, balanced=balanced)
+        packed = _pack_maxrects(sizes, pages, page=page, pad=pad, corner=corner, balanced=balanced,
+                                heights=heights)
         if packed is not None:
             return packed, pages
     return _pack(sizes, page=page, pad=pad, corner=corner)
@@ -133,27 +137,31 @@ def _split_free(free, x, y, w, h):
     return keep
 
 
-def _pack_maxrects(sizes, pages, page=PAGE, pad=PAD, corner=None, balanced=False):
+def _pack_maxrects(sizes, pages, page=PAGE, pad=PAD, corner=None, balanced=False, heights=None):
     """DRPGPIC2: _pack_spread's last resort when the shelf packer does not fit ``pages`` pages (a bank that must keep the
     receiver's image-header count, the hire-wheel rule, and whose source drawings fill 77% of those pages: shelves
     waste a quarter).  MaxRects (best short side fit) over exactly ``pages`` pages, the corner frame and its reserved
     CORNER_W x CORNER_H block on page 0 as in _pack.  ``balanced``: each frame goes to the least filled page that takes it (every
-    page then carries real art), else to the tightest fit over all pages.  Tries a few frame orders; -> positions or None."""
+    page then carries real art), else to the tightest fit over all pages.  Tries a few frame orders; -> positions or None.
+    ``heights`` (RPGCOSTUME1): per-page heights of an owner-declared shape (each page is page x heights[k])."""
     n = len(sizes)
     ci = (corner if isinstance(corner, int) else corner[0]) if corner is not None else None
     corner_xy = (pad // 2, pad // 2) if corner is None or isinstance(corner, int) else corner[1]
+    ph = [int(h) for h in heights] if heights else [page] * pages
     orders = (lambda i: (-sizes[i][0] * sizes[i][1], -sizes[i][1]),
               lambda i: (-max(sizes[i]), -sizes[i][0] * sizes[i][1]),
               lambda i: (-sizes[i][1], -sizes[i][0]),
               lambda i: (-sizes[i][0], -sizes[i][1]))
     for key in orders:
-        free = [[(0, 0, page, page)] for _ in range(pages)]
+        # a declared page height is the texture's own height: the placed art (with PAD below it) must end inside it
+        lim = [max(16, ph[k] - (pad // 2 if heights else 0)) for k in range(pages)]
+        free = [[(0, 0, page, lim[k])] for k in range(pages)]
         pos = [None] * n
         used = [0] * pages
         if ci is not None:
             w, h = sizes[ci]
             cx, cy = corner_xy
-            if cx + w + pad > page or cy + h + pad > page:
+            if cx + w + pad > page or cy + h + pad > ph[0]:
                 return None
             free[0] = _split_free(free[0], 0, 0, max(CORNER_W, cx + w + pad), max(CORNER_H, cy + h + pad))
             pos[ci] = (0, cx, cy)
@@ -1666,11 +1674,22 @@ def assemble(b, motion_block, base_sprite, frames, matches, sprite_id, variants=
     stand = _stand_frame(b, matches)
     if shape is None and PAGE_BUDGET.get(sprite_id):
         shape, natural_first = (PAGE_BUDGET[sprite_id], 0), True
+    # RPGCOSTUME1: an owner-declared page shape (PAGE_HEIGHTS, ASAGI4P: pages 1024x1024,1024x1024,1024x1024,1024x512)
+    # pins each page's size; frames pack into those rectangles and each texture gets its declared height.
+    declared = PAGE_HEIGHTS.get(sprite_id)
+    heights = [int(h) for _w, h in declared] if (declared and shape and len(declared) == shape[0]) else None
     sizes = [(crops[i][0].shape[1], crops[i][0].shape[0]) for i in used]
     corner = used.index(stand) if stand in used else None
-    pos, npages = _pack(sizes, corner=corner) if (natural_first and shape) else (None, None)
+    pos, npages = _pack(sizes, corner=corner) if (natural_first and shape and not heights) else (None, None)
     if pos is None or npages != shape[0]:
-        pos, npages = _pack_spread(sizes, shape[0] if shape else None, corner=corner, exact=bool(natural_first and shape))
+        if heights:
+            pos, npages = _pack_spread(sizes, shape[0] if shape else None, corner=corner,
+                                       exact=bool(natural_first and shape), heights=heights)
+        else:
+            pos, npages = _pack_spread(sizes, shape[0] if shape else None, corner=corner,
+                                       exact=bool(natural_first and shape))
+    if heights and npages != len(heights):
+        heights = None
     pages = [np.zeros((PAGE, PAGE), np.uint8) for _ in range(npages)]
     height = [0] * npages
     tmpl = next((c for c in motion_block.cells if c.w), anm.Cell(0, 0, 0, 0, 0, 0, 0, 0, 0))
@@ -1782,7 +1801,12 @@ def assemble(b, motion_block, base_sprite, frames, matches, sprite_id, variants=
     b.tex_base = b.pal_base = 0
     textures = []
     for p in range(npages):
-        hh = min(PAGE, max(16, 1 << (height[p] - 1).bit_length()))
+        if heights:
+            hh = heights[p]
+            if height[p] > hh or hh > PAGE:
+                raise ValueError(f"bank {sprite_id}: page {p} needs height {height[p]}, declared {hh}")
+        else:
+            hh = min(PAGE, max(16, 1 << (height[p] - 1).bit_length()))
         textures.append(anm.Image8(bytes([anm.FMT_INDEXED8, 1, 1, 1]), PAGE, hh, 1, pages[p][:hh].tobytes()))
     b.texture_infos = [anm.TextureInfo(0, t.width, t.height, 8, 0x10, 0x10, 0) for t in textures]
     npal = (shape[1] if shape else 0) or max(1, len(base_sprite.palettes))

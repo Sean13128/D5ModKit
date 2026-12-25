@@ -15,7 +15,7 @@ Keys (mouse over the view)
   C                        game camera <-> free camera
 Camera: the view starts on the GAME CAMERA (the skill's own camera, as the game shows it; the badge at the top right
 says which one is on).  Looking around (middle-drag or Alt+drag orbit, Shift+middle or right-drag pan) switches to
-the FREE CAMERA; then the wheel zooms.  Click the badge, press C or play the skill to go back to the game camera.
+the FREE CAMERA; then the wheel (or + / -) zooms and the arrow keys turn.  Click the badge, press C or play the skill to go back to the game camera.
 Right-click an effect for a menu."""
 import math
 import time
@@ -171,7 +171,7 @@ class PreviewView(QOpenGLWidget):
             b.setText("🎥  Game camera")
             b.setToolTip("You see the skill through its own camera, as in the game (it moves with the skill).\n"
                          "Look around with the middle mouse button (or Alt + drag) or pan with the right one: that "
-                         "switches to a free camera.  C or a click here switches too.")
+                         "switches to a free camera (+ / - zoom, arrow keys turn it there).  C or a click here switches too.")
             b.setStyleSheet("#camBadge { background: rgba(32, 92, 58, 225); color: #d6ffe4; border: 1px solid "
                             "#3fae6e; border-radius: 10px; padding: 4px 10px; font-weight: 600; }")
         else:
@@ -848,6 +848,21 @@ class PreviewView(QOpenGLWidget):
             self.view_preset("home")
 
     # ---------------------------------------------------------------- keys
+    def key_camera(self, k):
+        """Keyboard zoom (+ / -) and turn (arrows) for the free camera, for a broken wheel or middle button."""
+        if self.game_cam:
+            self.flash("Keyboard zoom and turn work on the free camera: press C or click the camera badge first")
+            return
+        K = Qt.Key
+        if k in (K.Key_Plus, K.Key_Equal, K.Key_Minus, K.Key_Underscore):
+            f = 1.15 if k in (K.Key_Plus, K.Key_Equal) else 1 / 1.15
+            self.cam.scale = max(0.15, min(12.0, self.cam.scale * f))
+        else:
+            self.cam.yaw += {K.Key_Left: -8.0, K.Key_Right: 8.0}.get(k, 0.0)
+            self.cam.pitch = max(-10.0, min(89.0, self.cam.pitch + {K.Key_Up: 5.0, K.Key_Down: -5.0}.get(k, 0.0)))
+        self.cam.update()
+        self.update()
+
     def keyPressEvent(self, e):
         k = e.key()
         mods = e.modifiers()
@@ -888,6 +903,9 @@ class PreviewView(QOpenGLWidget):
             self.frame_selected()
         elif k == Qt.Key.Key_Home:
             self.view_preset("home")
+        elif k in (Qt.Key.Key_Plus, Qt.Key.Key_Equal, Qt.Key.Key_Minus, Qt.Key.Key_Underscore,
+                   Qt.Key.Key_Left, Qt.Key.Key_Right, Qt.Key.Key_Up, Qt.Key.Key_Down):
+            self.key_camera(k)
         elif k == Qt.Key.Key_C and not ctrl:
             self.set_game_camera(not self.game_cam, pinned=True)
         elif k == Qt.Key.Key_1 and mods & Qt.KeyboardModifier.KeypadModifier:

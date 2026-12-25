@@ -36,13 +36,14 @@ PALETTES = 10
 # D5 resident block-1 motion id -> the D1C shared block-1 motion that is the same motion key for key (cell rectangles,
 # key times, transforms; stubs compared by what they show).  Measured 2026-11-23 on body 1140 (tools/d1c_motion_audit.py
 # --twins re-derives it).  D5 ids not listed have no D1C twin: D1C's logic never plays them, D5's does, and on a rig
-# bank they draw the body's own pictures at D5's cells.  D1C-only ids (1071/1077, 2071/2077, 2131/2137, 2151/2157,
+# bank they draw the body's own pictures at D5's cells.  D1C-only ids (1071/1077, 2131/2137, 2151/2157,
 # 2171-2187) are not reachable from D5's logic and are not shipped.
 D5_TO_D1C = {0: 0, 1: 1, 7: 7, 11: 11, 17: 17, 21: 21, 27: 27, 101: 1, 107: 7, 1001: 1001, 1007: 1007,
              1011: 1011, 1017: 1017, 1021: 1021, 1027: 1027, 1031: 1031, 1037: 1037, 1041: 1041, 1047: 1047,
              1051: 1051, 1057: 1057, 1061: 1061, 1067: 1067, 1101: 1091, 1107: 1097, 1111: 1091, 1117: 1097,
              1131: 2671, 1137: 2677, 2001: 1501, 2007: 1507, 2011: 2521, 2017: 2527, 2021: 2531, 2027: 2537,
-             2031: 2541, 2037: 2547, 2041: 2551, 2047: 2557, 2051: 2571, 2057: 2577, 3001: 2511, 3007: 2517,
+             2031: 2541, 2037: 2547, 2041: 2551, 2047: 2557, 2051: 2571, 2057: 2577, 2061: 2071, 2067: 2077,
+             3001: 2511, 3007: 2517,
              3011: 2661, 3017: 2567, 3021: 2561, 3031: 2641, 3037: 2647, 4001: 1601, 4007: 1607, 4021: 2111,
              4027: 2107, 4031: 2141, 4037: 2147, 4041: 2161, 4047: 2167, 4051: 2101, 5000: 5000}
 SPECIALS = ((7001, 1), (7007, 7), (7011, 1), (7021, 1), (7031, 1))   # id, the stand it holds when the body lacks it

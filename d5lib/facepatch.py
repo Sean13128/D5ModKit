@@ -184,13 +184,17 @@ def add_faces(old_raw: bytes, faces, log=None, banners=(), grow_now=False) -> by
                 have.add(new_id)
         b2.fix_virtual_offsets()
         reps.append((pos2, size2, b2.to_bytes()))
-    return _assemble(data, old_raw, reps, edits, grows)
+    holder = [data]                  # the only reference to the decoded pack: _assemble lets it go early
+    del data
+    return _assemble(holder, old_raw, reps, edits, grows)
 
 
-def _assemble(data, old_raw, reps, edits, grows):
+def _assemble(holder, old_raw, reps, edits, grows):
     """the resident pack with rewritten blocks (reps: (old offset, old length, new bytes)), in-place byte edits
     (old offsets) and grown textures ([(global image index, width, old height, new height, added rows)]) -> LZS,
-    only the changed parts re-encoded"""
+    only the changed parts re-encoded.  holder: [the decoded pack], emptied here; the caller keeps no other
+    reference to it, so the pack is freed as soon as the new one is built from it (INSTALLMEM1)"""
+    data = holder.pop()
     h0, dsize, ntex, npal, nblk = struct.unpack_from("<5I", data, 0)
     body_delta = sum(len(nb) - sz for _, sz, nb in reps)
     grown = 0
@@ -214,13 +218,17 @@ def _assemble(data, old_raw, reps, edits, grows):
                 edits.append((rj + 12, struct.pack("<I", off + sh)))
     reps.sort()
     # new file = old data with the rewritten blocks; header h0 grows by the blocks' size change
+    # (INSTALLMEM1: the pack is 400-530 MB decoded.  Its unchanged stretches are views of `data`, joined straight
+    # into the new buffer, and `data` is let go once that is made: this used to hold the pack four times over --
+    # the data, its slices, the joined bytes and the bytearray made from them -- and a fifth for the encoder.)
     parts, runs = [], []
     src = 0
     newpos = 0
     shifts = []                      # (old offset from which the shift applies, shift)
     shift = 0
+    view = memoryview(data)
     for p, sz, nb in reps:
-        parts.append(data[src:p])
+        parts.append(view[src:p])
         runs.append((newpos, src, p - src))
         newpos += p - src
         parts.append(nb)
@@ -228,9 +236,10 @@ def _assemble(data, old_raw, reps, edits, grows):
         shift += len(nb) - sz
         shifts.append((p + sz, shift))
         src = p + sz
-    parts.append(data[src:])
+    parts.append(view[src:])
     runs.append((newpos, src, len(data) - src))
-    new = bytearray(b"".join(parts))
+    new = bytearray().join(parts)
+    del parts, view, data            # the decoded pack is freed here: nothing below reads it
     struct.pack_into("<II", new, 0, h0 + body_delta, dsize + grown)
 
     def to_new(o):
@@ -257,7 +266,7 @@ def _assemble(data, old_raw, reps, edits, grows):
         if end > start:
             final.append((nn + (start - oo), start, end - start))
     final = [r for r in final if r[2] > 0]
-    return lzs_splice.splice(old_raw, bytes(new), final)
+    return lzs_splice.splice(old_raw, new, final)
 
 
 GROW_TEX = 13            # block-local texture that grows (1024 x 512 ARGB in the game)
@@ -490,7 +499,9 @@ def add_overload_banners(old_raw: bytes, banners, log=None) -> bytes:
         b.texture_infos[t].height = g["h"]
     b.fix_virtual_offsets()
     out = [(tb + t, imgs[tb + t][1], g["old"], g["h"], g["ins"]) for t, g in sorted(grows.items()) if g["h"] > g["old"]]
-    return _assemble(data, old_raw, [(pos, size, b.to_bytes())], [], out)
+    holder = [data]
+    del data
+    return _assemble(holder, old_raw, [(pos, size, b.to_bytes())], [], out)
 
 
 # ------------------------------------------------------------------------------------------ whole new blocks
@@ -569,12 +580,17 @@ def add_resident_blocks(old_raw: bytes, blocks, log=None) -> bytes:
     base2 = body_end + (ntex2 + npal2) * IH
     head = struct.pack("<5I", base2 - 0x10, new_dsize, ntex2, npal2, nblk + len(blocks)) + \
         bytes(data[20:anm.FILE_HEADER_SIZE])
-    old_tex_hdrs = data[blocks_end:blocks_end + ntex * IH]
-    trailing = data[base + dsize:]
-    parts = [head, data[anm.FILE_HEADER_SIZE:blocks_end], body, old_tex_hdrs, bytes(tex_hdrs), bytes(pal_hdrs),
-             data[base:base + tex_end], bytes(tex_data), data[base + pal_start:base + dsize], bytes(pal_data),
+    # INSTALLMEM1: the unchanged stretches are views of `data`, joined straight into the new buffer, and `data` is
+    # let go once that is made (it used to be held four times over while the new pack was built, see _assemble)
+    view = memoryview(data)
+    old_tex_hdrs = view[blocks_end:blocks_end + ntex * IH]
+    trailing = view[base + dsize:]
+    n_trailing = len(trailing)
+    parts = [head, view[anm.FILE_HEADER_SIZE:blocks_end], body, old_tex_hdrs, tex_hdrs, pal_hdrs,
+             view[base:base + tex_end], tex_data, view[base + pal_start:base + dsize], pal_data,
              trailing]
-    new = bytearray(b"".join(parts))
+    new = bytearray().join(parts)
+    del parts, old_tex_hdrs, trailing, view, data
     for p, bts in edits:
         new[p:p + len(bts)] = bts
     # unchanged stretches (new offset, old offset, length)
@@ -588,9 +604,9 @@ def add_resident_blocks(old_raw: bytes, blocks, log=None) -> bytes:
     runs.append((body_end, blocks_end, ntex * IH))
     runs.append((base2, base, tex_end))
     runs.append((base2 + new_pal_start, base + pal_start, dsize - pal_start))
-    if trailing:
-        runs.append((base2 + new_dsize, base + dsize, len(trailing)))
+    if n_trailing:
+        runs.append((base2 + new_dsize, base + dsize, n_trailing))
     if log:
         log(f"  resident pack: block(s) {', '.join(map(str, sorted(blocks)))} added "
             f"({len(new_tex)} texture(s), {len(new_pal)} palette(s))")
-    return lzs_splice.splice(old_raw, bytes(new), [r for r in runs if r[2] > 0])
+    return lzs_splice.splice(old_raw, new, [r for r in runs if r[2] > 0])
