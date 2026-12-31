@@ -18,7 +18,7 @@ from d5gui.skilledit import glrender
 
 def _screen_x(sprite, spos, quad_half=1.0, scale=1.0):
     """clip-space x range the kit draws a screen actor's one-cell sprite at"""
-    cell = SimpleNamespace(w=2, h=2, x=0, y=0)
+    cell = SimpleNamespace(w=2, h=2, x=0, y=0, unk2=0)
     q = [[-quad_half, -quad_half], [quad_half, -quad_half], [quad_half, quad_half], [-quad_half, quad_half]]
     it = SimpleNamespace(cell=cell, quad=q, color=(128, 128, 128, 255))
     got = []

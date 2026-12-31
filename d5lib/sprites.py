@@ -3,7 +3,7 @@ import os
 import pickle
 import struct
 
-from . import anm
+from . import animearchive, anm
 from .gamefs import GameFS
 
 KIT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
@@ -21,12 +21,8 @@ def sprite_vpath(fs: GameFS, num: int, lang="EN") -> str:
 
 
 def all_sprite_numbers(fs: GameFS):
-    out = []
-    for n in fs.list_members("Anime/ANM_HI_JP.dat"):
-        s = n[3:8]
-        if n.startswith("anm") and s.isdigit():
-            out.append(int(s))
-    return sorted(out)
+    """every anm number that is a member of any anime archive"""
+    return sorted(animearchive.used_numbers(fs))
 
 
 def resident_block_ids(fs: GameFS):

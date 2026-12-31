@@ -631,16 +631,17 @@ def parse(data: bytes) -> AnmFile:
 
 
 def load_from_archive(name: str, lang: str = "EN", data_dir: Optional[str] = None) -> AnmFile:
-    """Read anmNNNNN from Data/Anime/ANM_HI_<lang>.dat, falling back to the JP base set.
+    """Read anmNNNNN from Data/Anime/ANM_HI_<lang>.dat, falling back to the JP base set and then the other anime
+    archives, in the game's search order.
     name: 'anm00010', 'anm00010.lzs' or an int."""
-    from . import nispack, lzs, util
+    from . import animearchive, nispack, lzs, util
     if isinstance(name, int):
         name = "anm%05d" % name
     if not name.endswith(".lzs"):
         name += ".lzs"
     data_dir = data_dir or os.path.join(util.DATA, "Anime")
-    for lg in ([lang] if lang != "JP" else []) + ["JP"]:
-        p = os.path.join(data_dir, "ANM_HI_%s.dat" % lg)
+    for archive in animearchive.search_order(lang):
+        p = os.path.join(data_dir, archive.split("/")[-1])
         if not os.path.exists(p):
             continue
         with nispack.NisPack(p) as pk:

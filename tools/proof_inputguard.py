@@ -129,7 +129,7 @@ def static_checks(data, translate):
 # ------------------------------------------------------------------------------------------- proof dll
 MUTATIONS = {   # negative controls: each must make the proof FAIL
     "no-pad-guard": ("if (input_guarded() && r == 0 && st) guard_xinput", "if (0 && r == 0 && st) guard_xinput"),
-    "no-joy-guard": ("if (guard && data && guard_joy_is_state(cb))", "if (0 && data && guard_joy_is_state(cb))"),
+    "no-joy-guard": ("if ((guard || g_rc_open) && data && guard_joy_is_state(cb))", "if (0 && data && guard_joy_is_state(cb))"),
     "guard-always": ("static int input_guarded(void) { return g_input_guard || g_fake_focus; }",
                      "static int input_guarded(void) { return 1; }"),
 }
@@ -139,12 +139,16 @@ def build_proof_dll(exe_data, outdir, mutate=None):
     from d5lib import exemap, runtime
     exemap.use(exemap.translator_for(exe_data))
     tdir = Path(outdir)
+    replaced = 0
     for path in runtime.core_sources():
         src = runtime._source_text(path)
         if mutate:
             a, b = (x.encode() for x in MUTATIONS[mutate])
+            replaced += src.count(a)
             src = src.replace(a, b)
         (tdir / os.path.basename(path)).write_bytes(src)
+    if mutate and replaced != 1:
+        raise ValueError(f"{mutate}: expected one guard site, found {replaced}")
     (tdir / "proof.c").write_text((KIT / "tools" / "proof_inputguard_exports.c").read_text())
     out = tdir / "proof.dll"
     cmd = [sys.executable, "-m", "ziglang", "cc", "-target", "x86_64-windows-gnu", "-shared", "-O2", "-o", str(out),

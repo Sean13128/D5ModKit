@@ -89,10 +89,10 @@ def texture(entry):
     """One section-9 entry: u32 attr then a 16-byte TXF header + pixels.
 
     PS3 headers are big-endian: fmt[4], u16 w, u16 h, u16 byte-order marker (00 01), u16 reserved, u32 size. D5's
-    decoder (0x14030FFF0) honours the marker, so a big-endian header is valid as it is; LA88 headers are turned to
-    little-endian (marker 1) because the kit reads LA88 little-endian (obf.Texture), and checked by
+    decoder (0x14030FFF0) honours the marker, so a big-endian header is valid as it is; ARGB4444 headers are turned to
+    little-endian (marker 1) because the kit reads ARGB4444 little-endian (obf.Texture), and checked by
     d5lib.obfbounds against D5's arithmetic. attr (layer count) is little-endian
-    in both. Pixel bytes are copied: LA88 is byte pairs, DXT blocks are the GPU's own order, ARGB8888 is A,R,G,B
+    in both. Pixel bytes are copied: ARGB4444 is byte pairs, DXT blocks are the GPU's own order, ARGB8888 is A,R,G,B
     bytes and the 16-bit formats are big-endian words in both games (approximation: checked by eye on decoded
     samples, see DD2SPEC1-REPORT; a swizzled PS3 surface would show as scrambled blocks)."""
     attr, txf = entry[:4], entry[4:]
@@ -102,20 +102,20 @@ def texture(entry):
     if fmt == obf.FMT_LA:
         stored = len(txf) - 16
         if not w or not h or size % (w * h * 2) or stored % (w * h * 2):
-            raise ValueError(f"LA88 size {size} does not match {w}x{h} layers")
+            raise ValueError(f"ARGB4444 size {size} does not match {w}x{h} layers")
         if size > stored:
             # effects 200 / 201 (DD2SPEC1): attr 0 and a size field twice the stored pixels (64x64: 32768 for 16384
-            # bytes = two 64x64 LA88 layers, decoded by eye as the rock pictures of D4's same-numbered effect).
-            # D5 counts LA88 layers from this field (obf.Texture), so it is set to what is stored. Approximation.
+            # bytes = two 64x64 ARGB4444 layers, decoded by eye as the rock pictures of D4's same-numbered effect).
+            # D5 counts ARGB4444 layers from this field (obf.Texture), so it is set to what is stored. Approximation.
             if struct.unpack("<I", attr)[0] != 0 or size != 2 * stored:
-                raise ValueError(f"LA88 size {size} exceeds the {stored} stored bytes")
+                raise ValueError(f"ARGB4444 size {size} exceeds the {stored} stored bytes")
             size = stored
         # D5 0x14030FFF0 reads the u16 at +8 as the byte-order marker (1 little-endian = no swap; anything else makes
         # it swap width, height, marker and size). PS3 stores 00 01 (1, big-endian) then a reserved u16: write the
         # marker as little-endian 1 and keep the reserved bytes (DD2SPEC3; DD2SPEC2 wrote the four bytes as one u32,
         # which D5 read as marker 0 and swapped the little-endian fields: Codex REVIEW-DD2SPEC2).
         if txf[8:10] != b"\x00\x01":
-            raise ValueError(f"LA88 byte-order marker {txf[8:10].hex()} is not PS3's 00 01")
+            raise ValueError(f"ARGB4444 byte-order marker {txf[8:10].hex()} is not PS3's 00 01")
         return attr + txf[:4] + struct.pack("<HHH", w, h, 1) + txf[10:12] + struct.pack("<I", size) + txf[16:]
     if fmt in (obf.FMT_ARGB, obf.FMT_DXT1, obf.FMT_DXT3, obf.FMT_DXT5, obf.FMT_1555, obf.FMT_565):
         # copied big-endian: marker bytes 00 01 read little-endian are 0x0100, so D5 swaps every field back

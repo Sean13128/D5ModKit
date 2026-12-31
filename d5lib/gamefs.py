@@ -20,6 +20,7 @@ from . import crypt, lzs, ykcmp, pac, nested
 from .nispack import NisPack
 from . import sound
 from . import fafs
+from . import animearchive
 
 FLAT_FILES = ["Script/script.dat", "Script/talk.dat"]
 EXE_FILE = "EXE/disgaea5.exe"   # virtual path of the game executable (raw, not obfuscated)
@@ -267,13 +268,20 @@ class GameFS:
 
     # ---------------------------------------------------------------- language layering
     def resolve(self, kind, name, lang="EN"):
-        """Archive that the game would use for `name` in language `lang` (localized first, JP fallback)."""
+        """Archive that the game would use for `name` in language `lang` (localized first, JP fallback; an animation
+        may be in any of the five anime archives, d5lib.animearchive)."""
         tmpl = LANG_ARCHIVES[kind]
+        if kind == "anime":
+            return animearchive.find(self, name, lang) or tmpl.format("JP")
         if lang != "JP":
             loc = tmpl.format(lang)
             if os.path.exists(self.archive_path(loc)) and self.has_member(loc, name):
                 return loc
         return tmpl.format("JP")
+
+    def read_anime(self, name, lang="JP") -> bytes:
+        """logical content of an anime member from whichever archive holds it (KeyError: none does)"""
+        return animearchive.read(self, name, lang)
 
 
 _KIDS_BYTES = 256 << 20

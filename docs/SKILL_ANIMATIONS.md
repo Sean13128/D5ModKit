@@ -37,7 +37,7 @@ Tools:
   | Format | Type | Used for |
   |---|---|---|
   | `0x00` | ARGB8888 | Mostly additive glows: opaque, where black adds nothing. |
-  | `0x0c` | LA88: 8-bit brightness + alpha, little-endian header | `attr` = number of layers (1–3), stacked. Colour comes from the choreography (`cmd_3c80`). |
+  | `0x0c` | ARGB4444, header order by the mark 1 at +8 (little-endian in all but model 1705), big-endian words | `attr` = number of pictures (1–16), stacked: the same shape in other colours (107: orange, blue, white); `cmd_3c30 slot, -, n` picks one. Read as brightness + alpha ("LA88") until 2026-12-28. |
   | `0x0b` / `0x0d` | ARGB1555 / RGB565, 16-bit big-endian | 0x0d has no alpha (opaque: drawn adding light). |
   | DXT1 / DXT3 | — | — |
 
@@ -67,6 +67,8 @@ Tools:
 * **Values passed to helpers.** `call_event` arguments reach the callee as argument / 10. Commands read them back
   as ints (slots, actors, effect ids: truncated) or ×10 (positions, sizes). So `call_event 15130101, 10, 1060, …`
   means slot 1 and effect 106. Details: [SKILL_EDITOR.md](SKILL_EDITOR.md#values-passed-to-helper-events-from-the-exe).
+
+Offline viewing and inspection without the GUI: `python tools/d5view.py` (skill, normal attack, sprite, effect, inspect, audit) — see [D5VIEW.md](D5VIEW.md).
 
 ## What you can do
 
@@ -126,11 +128,9 @@ python tools/skilledit.py commands
   with 432 models (all on demand but 19), and with the room cut to 60 / 80 so models were released and loaded
   again 80 times during four skills: no failure. New models take ids 3000 .. 32767 (scripts name a model in a
   signed 16-bit operand): 29 768 of them.
-* **Some greyscale (LA88) models are drawn orange by the game** with no colour command on them, and stay orange
-  under one (Girl Laharl's 107, the smoke 119; 106 stays white and takes a colour command). The kit draws them
-  white. Why wasn't found (not the slot colour, the vertex colours, EffectTableDataBase, the picture header or its
-  brightness). A copy whose pictures are DXT5 / ARGB8888 shows exactly its own colours: that is how
-  `fxrestyle` recolours them (`"la": true`).
+* **The models once called greyscale (LA88) are in colour** (found 2026-12-28): their pictures are ARGB4444 with one picture per
+  colour set. Set 0 of 107 and of the smoke 119 is orange, 1501 (Dazzling Eyes' heart) is pink-red, as seen in the game;
+  106 has a white set. `fxrestyle`'s way (`"la": true`: DXT5 / ARGB8888 copies in its own colours) still works.
 * **Live preview works:** edit → preview → next cast showed the change, with no restart. These commands were verified
   this way:
   * `cmd_3c80` colour (the talisman wall turned purple);

@@ -136,7 +136,7 @@ class Effects(unittest.TestCase):
         raw = lzs.decompress(self.dd2.read("effect201.lzs"))
         model = obf.ObfFile(dd2effects.convert(raw))
         tex = model.textures[0]
-        self.assertEqual((tex.format_name, tex.width, tex.height, tex.layers), ("LA88", 64, 64, 2))
+        self.assertEqual((tex.format_name, tex.width, tex.height, tex.layers), ("ARGB4444", 64, 64, 2))
         self.assertTrue(tex.decodable)
 
 

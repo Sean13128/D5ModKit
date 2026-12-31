@@ -51,3 +51,12 @@ rpg-idle-sources/
 
 # SOURCEPREP2: prepared game data is never committed
 /Source/
+
+# Generated viewer output and local Recruiter transfer files
+/out/
+d5recruit.tsv
+d5recruit.art
+d5recruit.trial
+d5bank.request
+*.d5learn.json
+*.d5unit.json

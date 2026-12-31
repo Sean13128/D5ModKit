@@ -7,15 +7,12 @@ from PyQt6.QtCore import Qt, QPointF, QRectF
 from PyQt6.QtGui import QBrush, QColor, QImage, QPainter, QPen, QPolygonF, QTransform, QFont
 
 from d5lib import anm, choreo, fxmodel, grips, particles, sprites, txf
+from d5lib.skillmotions import pick_anim
 
 PANEL = 120.0                     # script units per map panel (map: 12 units, scripts: tenths)
 SPRITE_SCALE = 1.0                # script units per sprite pixel
 DEFAULT_ZOOM = 700.0
 FACING_DIRS = {0: (0.0, 1.0), 1: (1.0, 0.0), 2: (0.0, -1.0), 3: (-1.0, 0.0)}   # $60201 -> caster->target (x, z)
-# cmd_6510 motion -> animation base where it isn't motion x 10 (seen in game on humanoid classes, 2026-10-08):
-# 109 (cast) plays 1051 / 1057 (arms raised; 1091 is a plain stand), 151 plays the class's special 7011 (front only:
-# from behind the unit is invisible)
-MOTION_BASE = {109: 1050, 151: 7010}
 
 
 def _rot(rx, ry, rz):
@@ -281,12 +278,7 @@ class SpriteCache:
         a, ids = self.file(num)
         if a is None:
             return None
-        base = MOTION_BASE.get(motion)
-        first = [base + (7 if back else 1), base + 1] if base else []
-        for cand in first + [motion * 10 + (7 if back else 1), motion * 10 + 1, 6001, 1001, 1]:
-            if cand in ids:
-                return cand
-        return min(ids) if ids else None
+        return pick_anim(ids, motion, back)
 
     def info(self, num, aid):
         key = (num, aid)

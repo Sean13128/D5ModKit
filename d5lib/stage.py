@@ -98,6 +98,45 @@ def turn_offset(v, q):
     return np.array([x, y, z])
 
 
+def quad_swizzle(v, q):
+    """the other quarter-turn swizzle S(q) used by the effect facing handlers (0x140178f10, 0x14018db70):
+    q1 (x,z)->(z,-x); q2 (-x,-z); q3 (-z,x).  S(q) = turn_offset(v, -q)."""
+    x, y, z = float(v[0]), float(v[1]), float(v[2])
+    q %= 4
+    if q == 1:
+        x, z = z, -x
+    elif q == 2:
+        x, z = -x, -z
+    elif q == 3:
+        x, z = -z, x
+    return np.array([x, y, z])
+
+
+# scene-graph node matrices (row-vector convention, 0x1402e66f0 node_local_matrix; scene_sim_closure §3.2):
+# axis rotations are the row-vector forms (v' = v * R): Rz, Rx, Ry; order 0 default = Rz * Rx * Ry.
+_EULER_ORDERS = ("ZXY", "ZYX", "XYZ", "XZY", "YXZ", "YZX")
+EULER_ORDER_MIRROR = (3, 2, 1, 0, 5, 4)
+
+
+def _axis_matrix(ax, a):
+    c, s = math.cos(a), math.sin(a)
+    if ax == "X":
+        return np.array([[1.0, 0.0, 0.0, 0.0], [0.0, c, s, 0.0], [0.0, -s, c, 0.0], [0.0, 0.0, 0.0, 1.0]])
+    if ax == "Y":
+        return np.array([[c, 0.0, -s, 0.0], [0.0, 1.0, 0.0, 0.0], [s, 0.0, c, 0.0], [0.0, 0.0, 0.0, 1.0]])
+    return np.array([[c, s, 0.0, 0.0], [-s, c, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0], [0.0, 0.0, 0.0, 1.0]])
+
+
+def node_matrix(euler, scale, order=0):
+    """node_local_matrix 0x1402e66f0: diag(scale) then the three row-vector axes in order (0..5)"""
+    m = np.diag(np.array([float(scale[0]), float(scale[1]), float(scale[2]), 1.0]))
+    axes = _EULER_ORDERS[int(order)] if 0 <= int(order) <= 5 else ""
+    e = (float(euler[0]), float(euler[1]), float(euler[2]))
+    for ax in axes:
+        m = m @ _axis_matrix(ax, e[{"X": 0, "Y": 1, "Z": 2}[ax]])
+    return m
+
+
 def ang_dir(deg):
     """the game's facing angle (degrees: the skill's direction is its quarter turns x 90) -> (x, z) direction"""
     r = math.radians(deg)
@@ -175,6 +214,56 @@ class Lerp:
 EPS = 1e-4
 
 
+class Tween3:
+    """the game's 60-byte vec3 tween block (node scale / euler at obj+312 / obj+372; 0x14008abe0): the script
+    handler arms it and calls step once (current = start); every frame remaining -= 1 (clamped to 0) then step
+    (t = 1 - remaining / duration; mode 2 curve from 0x140137900, degenerates to linear; 0 frames snaps)."""
+    __slots__ = ("start", "target", "cur", "remaining", "duration", "ease")
+
+    def __init__(self, v=(0.0, 0.0, 0.0)):
+        v = np.array(v, float)
+        self.start = v.copy()
+        self.target = v.copy()
+        self.cur = v.copy()
+        self.remaining = 0.0
+        self.duration = 0
+        self.ease = None
+
+    def get(self):
+        return self.cur
+
+    def to(self, target, frames=0, ease=0, steps=0):
+        target = np.array(target, float)
+        frames = int(frames)
+        if frames <= 0:
+            self.start = self.target = self.cur = target.copy()
+            self.remaining, self.duration, self.ease = 0.0, 0, None
+            return
+        cur = self.cur.copy()
+        self.start, self.target = cur, target.copy()
+        self.remaining, self.duration = float(frames), frames
+        self.ease = EaseSteps(unit_ease(ease), frames, int(steps)) if steps else None
+        self.cur = cur.copy()                 # the handler calls tween3_step once: remaining == duration -> start
+
+    def tick(self):
+        if self.remaining <= 0.0:
+            return
+        if self.remaining <= 1.0:
+            self.remaining, self.cur, self.ease = 0.0, self.target.copy(), None
+            return
+        self.remaining -= 1.0
+        t = 1.0 - self.remaining / float(self.duration)
+        if self.ease is not None:
+            t = self.ease.at(max(0.0, min(1.0, t)))
+        self.cur = self.start + (self.target - self.start) * t
+
+    def __deepcopy__(self, memo):
+        c = Tween3.__new__(Tween3)
+        c.start, c.target, c.cur = self.start.copy(), self.target.copy(), self.cur.copy()
+        c.remaining, c.duration, c.ease = self.remaining, self.duration, self.ease
+        return c
+
+
 def unit_ease(e):
     """an ease value of cmd_6672 / 6680 -> its factor (0x140170920 / 0x140171940): v = e / 1000; 1 + v, or
     1 / (1 - v) when negative"""
@@ -238,6 +327,65 @@ def shaped(t, r, p):
     if r >= t:
         return 0.0 if abs(r) <= EPS else r * (t / r) ** p
     return (1.0 - ((1.0 - t) / (1.0 - r)) ** p) * (1.0 - r) + r
+
+
+class PathMove:
+    """one object_move_path (0x6684 / 0x4180 -> world_obj_move_path 0x1402e4530): a quadratic Bezier from the
+    object's position at command time to target, with control point base + radius*(u*cos(deg) + w*sin(deg)),
+    per-frame t/step/step_delta (0x1402225c0 sweep).  Coordinates are stage script units; radius is converted
+    from the game's map units.  float32 arithmetic mirrors the game's coast-at-t>1 quirk."""
+    __slots__ = ("p0", "p1", "p2", "cur", "vel", "t", "step", "step_delta", "alloc")
+
+    def __init__(self, start, end, frames, pct, deg, radius, ease):
+        frames = int(frames)
+        p0 = np.asarray(start, np.float32)
+        p2 = np.asarray(end, np.float32)
+        d = p2 - p0
+        dist = np.float32(np.sqrt(np.dot(d, d)))
+        if dist > 0:
+            n = d / dist
+        else:
+            n = np.zeros(3, np.float32)
+        base = p0 + np.float32(float(pct) / 100.0) * d
+        u = np.array([-n[0] * n[1], n[0] * n[0] + n[2] * n[2], -n[1] * n[2]], np.float32)
+        w = np.array([u[1] * n[2] - u[2] * n[1], u[2] * n[0] - u[0] * n[2],
+                      u[0] * n[1] - u[1] * n[0]], np.float32)
+        th = math.radians(float(deg))
+        p1 = base + np.float32(radius) * (u * np.float32(math.cos(th)) + w * np.float32(math.sin(th)))
+        self.p0, self.p1, self.p2 = p0, p1.astype(np.float32), p2
+        self.cur, self.vel = p0.copy(), np.zeros(3, np.float32)
+        s = np.float32(1.0 / frames)
+        h = np.float32((frames - 1) // 2) if frames > 1 else np.float32(0.0)
+        ease = int(ease)
+        if ease == 0:
+            self.step, self.step_delta = s, np.float32(0.0)
+        else:
+            k = (100 - min(ease, 100)) if ease > 0 else (-100 - max(ease, -100))
+            f = np.float32((k / 100.0)) * s
+            if k <= 0:
+                self.step = np.float32(2.0) * s + f
+                self.step_delta = np.float32(-(s + f) / h) if h != 0 else np.float32(0.0)
+            else:
+                self.step = f
+                self.step_delta = np.float32((s - f) / h) if h != 0 else np.float32(0.0)
+        self.t = np.float32(0.0)
+        self.alloc = True
+
+    def advance(self):
+        if not self.alloc:
+            return
+        t = np.float32(self.t + self.step)
+        self.step = np.float32(self.step + self.step_delta)
+        self.t = t
+        if t > 1.0:                                  # coast: does not snap to p2 (the game's quirk)
+            self.cur = (self.cur + self.vel).astype(np.float32)
+        else:
+            a = np.float32(2.0 * float(t) * (1.0 - float(t)))
+            b = np.float32((1.0 - float(t)) ** 2)
+            c = np.float32(float(t) * float(t))
+            new = (self.p0 * b + self.p1 * a + self.p2 * c).astype(np.float32)
+            self.vel = (new - self.cur).astype(np.float32)
+            self.cur = new
 
 
 class UnitMove:
@@ -339,6 +487,8 @@ class Setup:
     caster_palette: int = 0
     target_sprite: int = None
     target_palette: int = 0
+    target_sprites: list = None         # per-area-target looks (index 0 main, 1.. 3001..); None: target_sprite for all
+    target_palettes: list = None
     weapon: int = None                  # weapon type drawn in the caster's hands
     facing: int = 0                     # $60201
     distance: float = 1.0               # panels between caster and target
@@ -352,6 +502,7 @@ class Setup:
     reach: list = None                  # panels the cursor can go to: [(x, y, z)]
     cursor: tuple = None                # the cursor's panel (x, y, z) (skills with a range)
     heights: dict = None                # {(panel dx, panel dz): ground height} around the caster's panel (the map)
+    map_zero: tuple = None              # the map's own point (0, 0, 0) seen from the caster's panel (script units)
 
     def __deepcopy__(self, memo):
         return self                     # the simulation never changes it: snapshots share it
@@ -374,6 +525,24 @@ class Setup:
 
     def target_places(self):
         return [np.array(t, float) for t in self.targets] if self.targets else [self.target_pos()]
+
+    @staticmethod
+    def _target_value(table, i, default):
+        if table:
+            if isinstance(table, dict):
+                for key in (i, 3000 + i if i else 3600):
+                    if key in table and table[key] is not None:
+                        return table[key]
+            elif 0 <= i < len(table) and table[i] is not None:
+                return table[i]
+        return default
+
+    def target_sprite_for(self, i):
+        """the look (sprite number) of area target i (0 = main target 3600, i >= 1 = 3000 + i)"""
+        return self._target_value(self.target_sprites, int(i), self.target_sprite)
+
+    def target_palette_for(self, i):
+        return self._target_value(self.target_palettes, int(i), self.target_palette)
 
     def local_to_world(self, x, y, height=0.0):
         """a panel offset in the skill's own frame (x sideways, y forward) -> world place (script units)"""
@@ -414,12 +583,14 @@ class Camera:
 class Actor:
     def __init__(self, pos, sprite=None, palette=0, direction=(0.0, 1.0)):
         self.sprite = sprite             # sprite number (None: invisible helper / not set)
+        self.own = False                 # the sprite file's own animations only, never the shared motions (_h_anm)
         self.palette = palette
         self.copy = None                 # actor id whose look this one copies
         self.follow = None               # actor id it moves with (cmd_6c04 / 6c00)
         self.follow_off = np.zeros(3)    # where it sits from that actor (the game's local position, child +0x128)
         self.anim = None                 # cmd_6500 animation id (minus: mirrored)
         self.motion = 0                  # cmd_6510 motion
+        self.motion_set = False          # cmd_6510 set the motion (front/back chosen from facing); cmd_6500 exact id instead
         self.motion_start = 0
         self.mtime = 0.0                 # the motion's time (frames) as drawn: + speed / 100 every frame
         self.seek = 0.0                  # the time cmd_6530 jumped the motion to (mtime counts on from it)
@@ -433,13 +604,19 @@ class Actor:
         self.move = None                 # UnitMove
         self.offset = Lerp([0.0, 0.0, 0.0])
         self.scale = Lerp([1.0, 1.0, 1.0])
+        self.scale2 = Lerp([1.0, 1.0])             # cmd_65b2: post-rotation local scale (x, y)
         self.rot = Lerp([0.0, 0.0, 0.0])           # degrees
         self.tint = Lerp([1.0, 1.0, 1.0, 1.0])
+        self.shadow_k = Lerp([1.0, 1.0])           # cmd_6478 / 647c: shadow quad scale (1.0 = default 5 map units * size)
         self.dir = np.array(direction, float)      # facing (x, z)
+        self.dir0 = np.array(direction, float)     # base facing (cmd_6750 resets to it)
         self.exists = True
+        self.destroyed = False                     # cmd_6420: alive flag +0x2e8 cleared by unit_destroy_actor
         self.enrolled = True             # cmd_6600: in the world's update list (unit +0x60 in D5; the kit keeps it only)
         self.screen = False              # cmd_6460 1: drawn on the screen (cut-in portraits), not in the world
+        self.portrait = False            # cmd_6411 portrait cut-in (dim + black bars); a 10000+ battle look is not one
         self.spos = Lerp([0.0, 0.0])     # its place on screen: 720p pixels from the centre (6660 / 6664)
+        self.sz = Lerp([50.0])           # screen depth: 50 - 6660 operand 4 / 10 (special_mode +0x54; 0x140171220)
         self.fade = Lerp([1.0])          # cmd_6482: its opacity
         self.angle = 0.0                 # the sprite's turn (degrees, clockwise in its own pixels; sprite obj +0x44)
         self.turn = None                 # (from, to, frames, i, EaseSteps or None): cmd_65b4 / 65b5 / 65b8 / 65c1
@@ -451,12 +628,24 @@ class Actor:
         self.vy = 0.0                    # obj +0x24: fall speed (script units / frame, downwards)
         self.unit = False                # the caster / a target (the 6610 10000 / 3603 selectors)
         self.floor = float(pos[1])       # where it stops falling when the setup has no map heights
+        # scene-graph node transform (node_reset 0x1402e7830 defaults: scale 1, euler 0, order 0, inherit/propagate 1)
+        self.node_scale = Tween3([1.0, 1.0, 1.0])
+        self.node_euler = Tween3([0.0, 0.0, 0.0])     # radians
+        self.node_order = 0
+        self.inherit_parent = True
+        self.propagate_own = True
+        self.path = None                 # active PathMove (object_move_path mode 2)
+        self.path_left = 0
 
     def lerps(self):
-        return (self.offset, self.scale, self.rot, self.tint, self.spos, self.fade, self.pix)
+        return (self.offset, self.scale, self.scale2, self.rot, self.tint, self.shadow_k, self.spos, self.sz, self.fade,
+                self.pix, self.node_scale, self.node_euler)
 
     def place(self, stage=None, depth=0):
-        """where it is drawn: its position along its move (or the actor it follows) + the sprite offset"""
+        """where it is drawn: its position along its move (or the actor it follows) + the sprite offset, with the
+        parent node's transform applied to the attach offset (node_push_transform 0x1402e6e00)"""
+        if stage is not None and hasattr(stage, "actor_world_pos") and depth < 16:
+            return stage.actor_world_pos(self, depth)
         if self.follow is not None and stage is not None and depth < 8:
             lead = stage.actors.get(self.follow)
             if lead is not None and lead is not self:
@@ -482,9 +671,12 @@ class Slot:
         self.color = Lerp([1.0, 1.0, 1.0, 1.0])
         self.frame = 0.0
         self.step = 1.0
-        self.start = 0
-        self.end = None                  # last frame of the range (None: the model's length)
-        self.loop_start = 0
+        self.start = self.end = 0        # the show's frame range (cmd_3c18 / 3c22; end 0: the model's length)
+        self.hold_at = self.hold_for = 0  # ... and its 11th / 12th value: stop at this frame, for so many frames
+        self.hold_left = 0.0
+        self.ranged = False              # any of the four given
+        self.seen = 0.0                  # the frame drawn last (inst +0x240), which the range is tested against
+        self.from_end = False            # shown backwards without a range: the first tick starts it on its last frame
         self.plays = -1
         # how the game orders it (the effect renderer 0x1402fd190 -> draw queue submit 0x14030f8a0; queues drawn 0..11
         # by 0x14030c320, queue 6 sorted back to front by 0x14030b4d0)
@@ -498,23 +690,92 @@ class Slot:
         self.shown_at = 0
         self.uv = np.zeros(2)
         self.cmd = None                  # the show command (for the editor)
+        # scene-graph node (node_reset defaults) and the effect transform-link flags (slot+848..851, 3cbc/bd/be)
+        self.node_scale = Tween3([1.0, 1.0, 1.0])
+        self.node_euler = Tween3([0.0, 0.0, 0.0])     # radians
+        self.node_order = 0
+        self.inherit_parent = True
+        self.propagate_own = True
+        self.link_scale_prop = False     # +848: children inherit this effect's scale
+        self.link_rot_prop = False       # +849: children inherit this effect's rot2
+        self.link_scale_inherit = False  # +850: this effect takes its parent's accumulated scale
+        self.link_rot_inherit = False    # +851: this effect takes its parent's accumulated rotation
+        self.path = None
+        self.path_left = 0
 
     def lerps(self):
-        return (self.pos, self.scale, self.nscale, self.rot, self.rot2, self.color)
+        return (self.pos, self.scale, self.nscale, self.rot, self.rot2, self.color, self.node_scale, self.node_euler)
+
+    def play(self, length):
+        """one tick of the model's own animation, as the game runs it: the show's frame range and hold
+        (effect_pool_update 0x1401a9110), then the step (obf_object_update 0x1402ff944).  A finished effect is not
+        drawn (obf_object_draw 0x140300950 wants +0x1ce).
+
+        The hold (11th and 12th value of 3c18 / 3c22) stops the animation at that frame for that many frames:
+        `17, 19, 18, 3000` keeps Angels Unite's clouds on screen.  Until 2026-12-28 it was ignored here, and an effect
+        shown backwards started on frame 0 and never ended"""
+        if self.from_end:
+            self.frame, self.from_end = float(length), False
+        back = self.step < 0
+        step, running = self.step, True
+        if self.ranged:
+            if self.start == self.end != 0:
+                step = 0.0
+            else:
+                f = self.seen
+                if back:
+                    if self.hold_at < f:
+                        self.hold_left = float(self.hold_for)
+                    elif self.hold_at - self.hold_left < f:
+                        self.hold_left += self.step
+                        step = 0.0
+                    past, first, last = f < self.start, self.end, f > self.end
+                else:
+                    if f < self.hold_at:
+                        self.hold_left = float(self.hold_for)
+                    elif f < self.hold_at + self.hold_left:
+                        self.hold_left -= self.step
+                        step = 0.0
+                    past, first, last = f > self.end, self.start, f < self.start
+                if past and self.start < self.end:
+                    if self.plays < 2 and self.plays != -1:
+                        running = False
+                    else:
+                        self.frame = float(first)
+                        self.hold_left = float(self.hold_for)
+                        if self.plays > 0:
+                            self.plays -= 1
+                if last and (self.start < self.end or not back):
+                    self.frame = float(first)
+        if running:
+            self.frame += step
+            if self.frame < -1.0 if step < 0 else self.frame > length + 1:
+                if self.plays > 0:
+                    self.plays -= 1
+                running = self.plays != 0
+                if running:
+                    self.frame = float(length if step < 0 else 0)
+        if running:
+            self.seen = self.frame
+        else:
+            self.shown = False
 
 
 class Screen:
     def __init__(self):
-        self.fade = Lerp([0.0])                       # -128 white .. 128 black
+        self.fade = Lerp([0.0])                       # -128 white/colour .. 128 black
+        self.fade_color = np.array([1.0, 1.0, 1.0])   # cmd_2800: RGB of a negative fade (0..1; 0x140177a50)
+        self.map_visible = True                       # cmd_5030 layer 0: terrain map drawn (0x1401839c0)
         self.back = Lerp(np.zeros((4, 3)))            # backdrop corner colours 0..1 (TL, TR, BL, BR)
         self.map_color = Lerp([1.0, 1.0, 1.0, 1.0])
+        self.scene_tint = Lerp([1.0, 1.0, 1.0])       # cmd_5020: the scene tint's r, g, b (1.0 = neutral); not drawn yet
         self.units_dim = Lerp([1.0, 1.0, 1.0, 1.0])   # cmd_6480 10000: the other units
         self.back_on = False
         self.grid = (0, 0)                           # cmd_2838: the gradient's grid dimensions (D5 +0x1e4 / +0x1e8)
         self.flip_x = False                          # cmd_283a: the gradient's flip-x bit (+0x1e0 bit 0)
 
     def lerps(self):
-        return (self.fade, self.back, self.map_color, self.units_dim)
+        return (self.fade, self.back, self.map_color, self.scene_tint, self.units_dim)
 
 
 class Stage:
@@ -528,7 +789,7 @@ class Stage:
         self.actors = {CASTER: Actor(cp, setup.caster_sprite, setup.caster_palette, fwd)}
         for i, p in enumerate(setup.target_places()[:choreo.MAX_TARGETS]):
             # area target i (3000 + i; the first is the main target): faces the caster as it stands
-            self.actors[choreo.target_actor(i)] = Actor(p, setup.target_sprite, setup.target_palette, -fwd)
+            self.actors[choreo.target_actor(i)] = Actor(p, setup.target_sprite_for(i), setup.target_palette_for(i), -fwd)
         for ac in self.actors.values():
             # 12000012 (every scene's start): 6610 3603, 0 / 6610 10000, 0 -- the units do not fall in a scene
             ac.unit, ac.gravity = True, 0.0
@@ -569,6 +830,11 @@ class Stage:
             return self.actors[CASTER].place(self)
         if 300 <= a < 400 and a in self.locators:
             return self.locators[a].copy()
+        if a in (3603, 3613, 13603, 13613):
+            # "every target" is a selector, not a place: 0x140088050 has no case for it and adds nothing, so what is
+            # put there stands at the map's point (0, 0, 0) (seen: Robo Bazooka's reticle in the map's corner,
+            # 2026-12-26).  Commands that walk the targets, and the movers' group anchor (_anchor_pos), never ask here.
+            return np.array(self.setup.map_zero or (0.0, 0.0, 0.0), float)
         if 5000 <= a < 5256:
             # area panel i (0x140087330: the panel's centre on the ground); the preview's panels in cell order
             area = [p for p in (self.setup.area or []) if p[3] != 2]
@@ -600,10 +866,169 @@ class Stage:
             sl = self.slots[s] = Slot()
         return sl
 
+    # ---------------------------------------------------------------- scene-graph nodes (0x1402e66f0 / 6c00..6c60)
+    def _node_obj(self, ref, create_slot=False):
+        """resolve a parent/selector reference to a stage Actor or Slot: 7000+i (slot), 1xxxx (live actor),
+        plain actor/class/group id.  Returns None when unknown (or a new hidden slot when create_slot)."""
+        if ref is None:
+            return None
+        if isinstance(ref, (Actor, Slot)):
+            return ref
+        try:
+            v = int(ref)
+        except (TypeError, ValueError):
+            return None
+        if 7000 <= v % 10000 < 7256 and v < 20000:
+            idx = v % 10000 - 7000
+            if create_slot:
+                return self.slot(idx)
+            return self.slots.get(idx)
+        if 10000 < v < 20000:
+            v -= 10000
+        aid = choreo.actor_id(v)
+        return self.actors.get(aid)
+
+    def _node_parent(self, obj):
+        """(parent object, local attach offset) of an actor (follow / follow_off) or slot (attached / offset)"""
+        if isinstance(obj, Actor):
+            if obj.follow is None:
+                return None
+            parent = self._node_obj(obj.follow)
+            return None if parent is None or parent is obj else (parent, np.asarray(obj.follow_off, float))
+        if obj.attached is None:
+            return None
+        parent = self._node_obj(obj.attached)
+        return None if parent is None or parent is obj else (parent, np.asarray(obj.offset, float))
+
+    def node_parent_ref(self, ref):
+        """(parent object, the canonical reference to store in follow / attached) for an attach handler"""
+        parent = self._node_obj(ref)
+        if parent is None:
+            return None, None
+        if isinstance(parent, Slot):
+            for k, sl in self.slots.items():
+                if sl is parent:
+                    return parent, 7000 + int(k)
+            return None, None
+        for k, ac in self.actors.items():
+            if ac is parent:
+                return parent, int(k)
+        return None, None
+
+    def _slot_node_scale(self, sl):
+        """vtable[72] of the 856-byte effect slot (0x14018dc80): its own size only when slot[848] is set, with the
+        scene-facing odd-quadrant X/Z swap (and +852 mirror sign)."""
+        if not sl.link_scale_prop:
+            return np.ones(3)
+        sc = np.asarray(sl.scale.get(), float).copy()
+        if self.q & 1:
+            sc[0], sc[2] = sc[2], sc[0]
+        return sc
+
+    def _slot_node_euler(self, sl):
+        """vtable[80] of the effect slot (0x14018db70): its rotation-B tween only when slot[849] is set, turned by
+        the scene-facing quadrant S(q_inst) = turn_offset(st.q)."""
+        if not sl.link_rot_prop:
+            return np.zeros(3)
+        e = np.radians(np.asarray(sl.rot2.get(), float))
+        return turn_offset(e, self.q)
+
+    def node_local_euler(self, obj):
+        if isinstance(obj, Slot):
+            return self._slot_node_euler(obj) + obj.node_euler.get()
+        return obj.node_euler.get().copy()           # unit vtable[80] 0x1400644e0 is the zero getter
+
+    def node_local_scale(self, obj):
+        if isinstance(obj, Slot):
+            return self._slot_node_scale(obj) * obj.node_scale.get()
+        return obj.node_scale.get().copy()           # unit vtable[72] 0x14014fae0 returns 1 unless unit+944 (unused)
+
+    def node_local_matrix(self, obj):
+        return node_matrix(self.node_local_euler(obj), self.node_local_scale(obj), obj.node_order)
+
+    def node_world_matrix(self, obj, depth=0):
+        """node_world_matrix 0x1402e6a10: local(root) * ... * local(obj), row-vector convention"""
+        local = self.node_local_matrix(obj)
+        par = self._node_parent(obj) if depth < 16 else None
+        if par is None:
+            return local
+        return self.node_world_matrix(par[0], depth + 1) @ local
+
+    def node_world_euler(self, obj, depth=0):
+        """node_world_euler 0x1402e6a90: parent's accumulated euler + own when +436 (inherit_parent) is set"""
+        own = self.node_local_euler(obj)
+        par = self._node_parent(obj) if depth < 16 else None
+        if par is not None and obj.inherit_parent:
+            return self.node_world_euler(par[0], depth + 1) + own
+        return own
+
+    def node_world_scale(self, obj, depth=0):
+        """node_world_scale 0x1402e6be0: parent's accumulated scale * own when +436 is set"""
+        own = self.node_local_scale(obj)
+        par = self._node_parent(obj) if depth < 16 else None
+        if par is not None and obj.inherit_parent:
+            return self.node_world_scale(par[0], depth + 1) * own
+        return own
+
+    def _node_world_pos(self, obj, depth=0):
+        """world position of a unit / effect slot after node_push_transform 0x1402e6e00: parent's vtable[24] world
+        position + local attach offset (turned/scaled by the parent's node_world_matrix when +436 inherit is on)."""
+        if depth > 16:
+            return np.zeros(3)
+        if isinstance(obj, Actor):
+            par = self._node_parent(obj)
+            if par is not None:
+                parent, off = par
+                pp = self._node_world_pos(parent, depth + 1)
+                if obj.inherit_parent:
+                    d = np.append(off, 1.0) @ self.node_world_matrix(parent, depth + 1)
+                    d = d[:3]
+                else:
+                    d = off
+                return pp + d + obj.offset.get()
+            return obj.pos + obj.offset.get()
+        par = self._node_parent(obj)
+        if par is not None:
+            parent, off = par
+            pp = self._node_world_pos(parent, depth + 1)
+            if obj.inherit_parent:
+                d = np.append(off, 1.0) @ self.node_world_matrix(parent, depth + 1)
+                d = d[:3]
+            else:
+                d = off
+            return pp + d
+        return obj.pos.get()
+
+    def actor_world_pos(self, ac, depth=0):
+        return self._node_world_pos(ac, depth)
+
     def slot_world(self, sl, _depth=0):
-        if sl.attached is not None:
-            return self.where(sl.attached, _depth) + sl.offset
-        return sl.pos.get()
+        return self._node_world_pos(sl, _depth)
+
+    def fx_scale(self, sl):
+        """effect_slot_apply_tweens 0x14018dd40 scale block: slot[850] multiplies the instance scale by its parent's
+        node_world_scale (X/Z swapped for an odd scene-facing quadrant).  Returns the effective linear scale."""
+        sc = np.asarray(sl.scale.get(), float).copy()
+        if sl.link_scale_inherit:
+            par = self._node_parent(sl)
+            if par is not None:
+                ps = np.asarray(self.node_world_scale(par[0]), float).copy()
+                if self.q & 1:
+                    ps[0], ps[2] = ps[2], ps[0]
+                sc = sc * ps
+        return sc
+
+    def fx_rot2(self, sl):
+        """effect_slot_apply_tweens 0x14018dd40 second-rotation block: slot[851] adds the parent's node_world_euler
+        (radians, turned by the inverse scene-facing quadrant S(st.q)) to rotation B.  Degrees for glrender."""
+        r = np.asarray(sl.rot2.get(), float).copy()
+        if sl.link_rot_inherit:
+            par = self._node_parent(sl)
+            if par is not None:
+                pe = self.node_world_euler(par[0])
+                pe = quad_swizzle(pe, self.q)
+                r = r + np.degrees(pe)
+        return r
 
     # ---------------------------------------------------------------- commands
     def apply(self, op, models):
@@ -666,6 +1091,21 @@ class Stage:
                     ac.move = None
                     if HOME_FOLLOWS_MOVES:
                         ac.home = mv.dst.copy()
+            pth = getattr(ac, "path", None)
+            if pth is not None and mv is None:                # +212 suppresses the path; units read cur before sweep
+                if pth.alloc:
+                    ac.pos = np.asarray(pth.cur, float).copy()
+                ac.path_left -= 1
+                if ac.path_left <= 0:
+                    pth.alloc = False
+                    ac.path, ac.path_left = None, 0
+        # path sweep 0x1402225c0 between the unit update and the slot update
+        swept = set()
+        for obj in list(self.actors.values()) + list(self.slots.values()):
+            pth = getattr(obj, "path", None)
+            if pth is not None and id(pth) not in swept:
+                swept.add(id(pth))
+                pth.advance()
         for k, sl in list(self.slots.items()):
             if not sl.shown:
                 continue
@@ -673,23 +1113,17 @@ class Stage:
                 lp.tick()
             m = models(sl.effect) if models else None
             length = (m.anim.length if (m is not None and m.anim is not None) else 0) or 0
-            end = sl.end if sl.end is not None else length
             if not sl.drawn:              # hidden by cmd_3c9a 0: the game skips its update too (0x1402ffca0)
                 continue
-            sl.frame += sl.step
-            if sl.step >= 0 and sl.frame > end + 1:
-                if sl.plays == 0:
-                    sl.shown = False
-                elif sl.plays > 0:
-                    sl.plays -= 1
-                    if sl.plays == 0:
-                        sl.shown = False
-                    else:
-                        sl.frame = float(sl.loop_start)
-                else:
-                    sl.frame = float(sl.loop_start)
-            elif sl.step < 0 and sl.frame < -1.0:     # backwards: the game wraps below -1 (0x140300c96), not 0
-                sl.frame = float(end)
+            pth = getattr(sl, "path", None)
+            if pth is not None:                               # slots read cur after the sweep (no lag)
+                if pth.alloc:
+                    sl.pos.to(np.asarray(pth.cur, float), 0)
+                sl.path_left -= 1
+                if sl.path_left <= 0:
+                    pth.alloc = False
+                    sl.path, sl.path_left = None, 0
+            sl.play(length)
 
     # ---------------------------------------------------------------- for the editor (old scene format)
     def scene_dict(self):
@@ -759,13 +1193,20 @@ def _h_cam_turn_by(st, a, f, m, eased=False):
     st.cam.rot.to(st.cam.rot.b + d, a[0], ease_factor(a[4], a[5], 1000.0) if eased else None)
 
 
+def _cam_turn_abs(st, angles, frames):
+    """a turn TO angles: camera_rotate_to_absolute_rad (0x14043cfe0) brings each angle's difference from the current one
+    into [-180, 180) degrees and turns by that"""
+    cur = st.cam.rot.get()
+    st.cam.rot.to(cur + (np.asarray(angles, float) - cur + math.pi) % (2.0 * math.pi) - math.pi, frames)
+
+
 def _h_cam_turn_to(st, a, f, m):
     yaw = math.radians(st.setup.view_yaw)
-    st.cam.rot.to([math.radians(30.0 - a[1]), yaw - math.radians(a[2]), -math.radians(a[3])], a[0])
+    _cam_turn_abs(st, [math.radians(30.0 - a[1]), yaw - math.radians(a[2]), -math.radians(a[3])], a[0])
 
 
 def _h_cam_reset(st, a, f, m):
-    st.cam.rot.to([math.radians(DEFAULT_PITCH), math.radians(st.setup.view_yaw), 0.0], a[0])
+    _cam_turn_abs(st, [math.radians(DEFAULT_PITCH), math.radians(st.setup.view_yaw), 0.0], a[0])
 
 
 def _h_cam_stop(st, a, f, m):
@@ -807,6 +1248,20 @@ def _h_fade(st, a, f, m):
     st.screen.fade.to([float(v)], a[1])
 
 
+def _h_fade_color(st, a, f, m):
+    """cmd_2800 r, g, b (script_cmd_fade_set_color 0x140177a50): the colour a negative 0x2810 fade uses
+    (fade_draw 0x1403f8fe0 packs the bytes as RGB; positive levels always fade to black).  128 = full, like the level
+    itself: Burn Down (29006) sets 127, 127, 127 and its recorded flash is (253, 253, 253) = 127 / 128 of white"""
+    st.screen.fade_color = np.minimum(np.array([int(a[0]) & 0xFF, int(a[1]) & 0xFF, int(a[2]) & 0xFF], float) / 128.0, 1.0)
+
+
+def _h_map_visible(st, a, f, m):
+    """cmd_5030 layer, visible (script_cmd_map_visible_set 0x1401839c0): layer 0 toggles the terrain map; layer 1
+    is the map-object layers, which the preview does not draw"""
+    if int(a[0]) == 0:
+        st.screen.map_visible = bool(a[1])
+
+
 def _col8(*vals):
     return [max(0, _signed8(v)) / 128.0 for v in vals]
 
@@ -834,16 +1289,30 @@ def _h_map_color(st, a, f, m):
     st.screen.map_color.to([a[0] / 100.0, a[1] / 100.0, a[2] / 100.0, a[3] / 100.0], a[4])
 
 
+def _h_scene_tint(st, a, f, m):
+    """cmd_5020 r, g, b, frames (D4 0x140148dc0, D5 script_cmd_scene_tint 0x140183750, the same four short operands):
+    r, g, b / 100 at alpha 1.0, set at once for frames 0, else a linear ramp over `frames`. It tints the terrain and,
+    when the 5030 flag is on, the units. It is a layer of its own beside cmd_2820 (D4 scenes use both, in the same
+    frame with the same operands): the kit keeps it in screen.scene_tint and does not draw it (the GL preview still
+    shows 2820 only)."""
+    st.screen.scene_tint.to([a[0] / 100.0, a[1] / 100.0, a[2] / 100.0], a[3])
+
+
 # ---- units
 def _h_motion(st, a, f, m):
     ac = st.actor(a[0])
     ac.motion, ac.motion_start, ac.anim, ac.mtime = a[1], f, None, 0.0
+    ac.motion_set = True
     ac.seek, ac.releases = 0.0, []
 
 
 def _h_anim(st, a, f, m):
+    """cmd_6500 actor, anim (script_cmd_unit_motion_set 0x14016cf40): exact animation id (minus = mirrored); it sets
+    unit +0x2ac and selects that id in the bound bank (anm_actor_select_motion 0x1402f4ba0, first animation if absent),
+    unlike 6510 which chooses the front/back page by facing (unit_set_pose 0x14014a000)."""
     ac = st.actor(a[0])
     ac.anim, ac.motion_start, ac.mtime = a[1], f, 0.0
+    ac.motion_set = False
     ac.seek, ac.releases = 0.0, []
 
 
@@ -864,13 +1333,30 @@ def _h_motion_release(st, a, f, m):
 
 
 def _h_sprite(st, a, f, m):
-    ac = st.actor(a[0])
-    num = int(a[1])
-    num = st.setup.class_sprites.get(num, num)
-    ac.sprite = st.setup.event_sheets.get(num, num)
+    """cmd_6402 a, class: the class's sprite by its char.dat row; a number without a row is a picture file of its own"""
+    cls = int(a[1])
+    rows = st.setup.class_sprites
+    _set_sprite(st, a[0], f, rows.get(cls, cls), bool(rows) and cls not in rows)
+
+
+def _h_anm(st, a, f, m):
+    """cmd_6405 a, N: picture file anmN, whatever class has that id, with ITS animations only.  A unit takes the shared
+    humanoid motions (record 1) only when its char.dat row says so (anime type 0, +0x386); 6405 always passes type 1
+    (0x140169450 -> ui_sprite_set_anm 0x14014e7e0 -> unit_bind_anm_owner 0x14014dfd0), and so does 6402 for a number
+    without a row (unit_set_appearance 0x14014ea10).  Disgaea RPG attacks are one actor with one animation, 21, which
+    the shared set also has: the viewer drew that walk frame's cells out of the attack's texture"""
+    _set_sprite(st, a[0], f, int(a[1]), True)
+
+
+def _set_sprite(st, a, f, num, own):
+    ac = st.actor(a)
+    ac.sprite, ac.own = st.setup.event_sheets.get(num, num), own
     ac.copy = None
     ac.motion, ac.motion_start, ac.anim, ac.mtime = 0, f, None, 0.0
+    ac.motion_set, ac.seek, ac.releases = False, 0.0, []
+    ac.portrait = False
     ac.exists = True
+    ac.destroyed = False
 
 
 def _slot_operand(st, v):
@@ -899,10 +1385,43 @@ def _h_follow(st, a, f, m):
     sl = _slot_operand(st, a[0])
     if sl is not None:
         here = st.slot_world(sl)
+        if hasattr(st, "node_parent_ref"):
+            parent, ref = st.node_parent_ref(a[1])
+            if parent is not None and parent is not sl:
+                pp = st._node_world_pos(parent)
+                delta = here - pp
+                if getattr(sl, "inherit_parent", True):
+                    try:
+                        W = st.node_world_matrix(parent)
+                        local = (np.append(delta, 1.0) @ np.linalg.inv(W))[:3]
+                    except (np.linalg.LinAlgError, AttributeError):
+                        local = delta
+                else:
+                    local = delta
+                sl.attached, sl.offset = ref, local
+                return
         sl.attached = _lead_operand(a[1])
         sl.offset = here - st.where(sl.attached)
         return
     ac = st.actor(a[0])
+    if hasattr(st, "node_parent_ref"):
+        parent, ref = st.node_parent_ref(a[1])
+        if parent is not None and parent is not ac:
+            here = ac.place(st) - ac.offset.get()
+            pp = st._node_world_pos(parent)
+            delta = here - pp
+            if getattr(ac, "inherit_parent", True):
+                try:
+                    W = st.node_world_matrix(parent)
+                    local = (np.append(delta, 1.0) @ np.linalg.inv(W))[:3]
+                except (np.linalg.LinAlgError, AttributeError):
+                    local = delta
+            else:
+                local = delta
+            ac.follow, ac.follow_off = ref, local
+            if isinstance(parent, Actor):
+                ac.dir = parent.dir.copy()
+            return
     src = choreo.actor_id(a[1])
     if src in st.actors and src != choreo.actor_id(a[0]):
         here = ac.place(st) - ac.offset.get()
@@ -918,14 +1437,28 @@ def _h_attach_at(st, a, f, m):
     child's +0x128 / +0x12c / +0x130; the kit divided by 10 once more (PREVIEWDIAG2: Flonnezilla's jets sat on one spot)"""
     sl = _slot_operand(st, a[0])
     if sl is not None:
+        off = st.off(a, 2)
+        if hasattr(st, "node_parent_ref"):
+            parent, ref = st.node_parent_ref(a[1])
+            if parent is not None and parent is not sl:
+                sl.attached, sl.offset = ref, off
+            return
         sl.attached = _lead_operand(a[1])
-        sl.offset = st.off(a, 2)
+        sl.offset = off
         return
     ac = st.actor(a[0])
+    off = st.off(a, 2)
+    if hasattr(st, "node_parent_ref"):
+        parent, ref = st.node_parent_ref(a[1])
+        if parent is not None and parent is not ac:
+            ac.follow, ac.follow_off = ref, off
+            if isinstance(parent, Actor):
+                ac.dir = parent.dir.copy()
+        return
     src = choreo.actor_id(a[1])
     if src in st.actors and src != choreo.actor_id(a[0]):
         ac.follow = src
-        ac.follow_off = st.off(a, 2)
+        ac.follow_off = off
         ac.dir = st.actors[src].dir.copy()
 
 
@@ -958,26 +1491,70 @@ def copy_sprite(sprite):
     return sprite
 
 
+def _target_index(num):
+    """area target index of a script actor number (3600 / 3000 -> 0 main, 3001 -> 1, ...), else None"""
+    try:
+        n = int(num)
+    except (TypeError, ValueError):
+        return None
+    if n in (choreo.TARGET, choreo.AREA_TARGET):
+        return 0
+    if choreo.AREA_TARGET < n < choreo.AREA_TARGET + choreo.MAX_TARGETS:
+        return n - choreo.AREA_TARGET
+    return None
+
+
 def _h_copy(st, a, f, m):
-    """cmd_6410 / 6412 a, b (0x140168d70): b = mode x 10000 + number (u16) -- mode 0 / 1: a looks like actor
-    `number` (an after-image); 3: like class `number`; 5: sprite `number` (9100 is empty: an invisible helper)"""
+    """cmd_6410 / 6412 a, b (script_cmd_unit_spawn 0x140169b10): b = mode x 10000 + number (u16) -- mode 0 / 1: a looks
+    like actor `number` (an after-image; unit_copy_appearance 0x14014a220 + unit_copy_facing_scale 0x14014cca0 copy the
+    class look, palette, facing and current scale); 3: like class `number`; 5: sprite `number` (9100 is empty: an
+    invisible helper).  A target copy (3600 / 3001..) takes the target's configured look even when that target is not
+    placed on the preview stage."""
     mode, num = choreo.copy_source(a[1])
     if mode <= 1:
         s = st.actors.get(choreo.actor_id(num)) if num > 0 else None
-        if s is not None:
+        if s is None:
+            idx = _target_index(num)
+            if idx is not None:
+                sp = st.setup.target_sprite_for(idx)
+                if sp is not None:
+                    base = st.actors.get(choreo.TARGET)
+                    caster = st.actors.get(CASTER)
+                    dirv = base.dir.copy() if base is not None else (-caster.dir.copy() if caster is not None
+                                                                     else np.array([0.0, -1.0]))
+                    ac = st.actor(a[0])
+                    ac.sprite, ac.palette, ac.copy = copy_sprite(sp), st.setup.target_palette_for(idx), choreo.actor_id(num)
+                    ac.own, ac.dir = False, dirv
+                    ac.scale.to([1.0, 1.0, 1.0])
+                    ac.motion, ac.motion_start, ac.anim, ac.mtime = 0, f, None, 0.0
+                    ac.motion_set, ac.seek, ac.releases = False, 0.0, []
+                    ac.portrait, ac.exists, ac.destroyed = False, True, False
+        else:
             ac = st.actor(a[0])
             ac.sprite, ac.palette, ac.copy = copy_sprite(s.sprite), s.palette, choreo.actor_id(num)
+            ac.own = getattr(s, "own", False)
             ac.dir = s.dir.copy()
+            sc = getattr(ac, "scale", None)
+            if sc is not None:
+                ssc = getattr(s, "scale", None)
+                sc.to(ssc.get() if ssc is not None else [1.0, 1.0, 1.0])
+            ac.motion, ac.motion_start, ac.anim, ac.mtime = 0, f, None, 0.0
+            ac.motion_set, ac.seek, ac.releases = False, 0.0, []
+            ac.portrait, ac.exists, ac.destroyed = False, True, False
     elif mode == 3:
         ac = st.actor(a[0])
-        ac.sprite, ac.copy = st.setup.class_sprites.get(num, num), None
+        ac.sprite, ac.copy, ac.own = st.setup.class_sprites.get(num, num), None, False
+        ac.portrait = False
     elif mode == 5:
         ac = st.actor(a[0])
-        ac.sprite, ac.copy = (None if num == 9100 else num), None
+        ac.sprite, ac.copy, ac.own = (None if num == 9100 else num), None, False
+        ac.portrait = False
 
 
 def _h_new(st, a, f, m):
-    st.actor(a[0]).exists = True
+    ac = st.actor(a[0])
+    ac.exists = True
+    ac.destroyed = False
 
 
 def _h_cutin(st, a, f, m):
@@ -985,7 +1562,8 @@ def _h_cutin(st, a, f, m):
     s = st.actors.get(choreo.actor_id(a[1]))
     if s is not None and s.sprite:
         ac = st.actor(a[0])
-        ac.sprite, ac.palette, ac.copy = 10000 + int(s.sprite), s.palette, None
+        ac.sprite, ac.palette, ac.copy, ac.own = 10000 + int(s.sprite), s.palette, None, False
+        ac.portrait = True
 
 
 def _h_screen(st, a, f, m):
@@ -1001,22 +1579,37 @@ def _h_actor_fade(st, a, f, m):
 
 
 def _screen_target(st, a):
-    """cmd_6660 / 6664 x, y: tenths of a 720p pixel from the screen centre (D5 0x140171220 / 0x140171430:
-    x / 10 + 640, y / 10 + 360 on the 1280 x 720 screen layer; mirrored 1280 - x by the context's byte 11, MIRROR_ARGS).
-    An actor id above 10000 moves by x, y from where it is (the same handlers: + the object's own x / y)"""
+    """cmd_6660 / 6664 x, y, o: tenths of a 720p pixel from the screen centre (D5 script_cmd_object_transform_apply
+    0x140171220 / script_cmd_object_turn_to_angle 0x140171430: x / 10 + 640, y / 10 + 360 on the 1280 x 720 screen
+    layer; mirrored 1280 - x by the context's byte 11, MIRROR_ARGS).  The 4th value o is the screen depth: the game's
+    vtable+0x20 gets z = 50 - o / 10 (anm_owner_update_transform 0x1402f3f20 screen mode sets owner+0x54 = z; smaller
+    view depth draws nearer, see glrender.screen_actor_key).  An actor id above 10000 moves by x, y from where it is
+    and keeps its z (the same handlers: + the object's own x / y / z)."""
     ac = st.actor(a[0])
     d = np.array([a[1] / 10.0, a[2] / 10.0])
-    return ac, (ac.spos.get() + d if int(a[0]) > 10000 else d)
+    if int(a[0]) > 10000:
+        sz = ac.sz.get()[0] if getattr(ac, "sz", None) is not None else 50.0
+        return ac, ac.spos.get() + d, float(sz)
+    o = a[3] if len(a) > 3 else 0
+    return ac, d, 50.0 - float(o) / 10.0
 
 
 def _h_screen_place(st, a, f, m):
-    ac, dst = _screen_target(st, a)
-    ac.spos.to(dst, a[4] if len(a) > 4 else 0)          # its 5th value is the frames of the move (param 7)
+    ac, dst, z = _screen_target(st, a)
+    if getattr(ac, "sz", None) is None:
+        ac.sz = Lerp([50.0])
+    n = a[4] if len(a) > 4 else 0
+    ac.spos.to(dst, n)                                   # its 5th value is the frames of the move
+    ac.sz.to([z], n)
 
 
 def _h_screen_move(st, a, f, m):
-    ac, dst = _screen_target(st, a)
-    ac.spos.to(dst, a[4], ease_factor(a[5], a[6]))
+    ac, dst, z = _screen_target(st, a)
+    if getattr(ac, "sz", None) is None:
+        ac.sz = Lerp([50.0])
+    ease = ease_factor(a[5], a[6]) if len(a) > 6 else None
+    ac.spos.to(dst, a[4], ease)
+    ac.sz.to([z], a[4], ease)
 
 
 def _h_place_at(st, a, f, m):
@@ -1063,14 +1656,103 @@ def _h_pause(st, a, f, m):
 
 def _selected_actors(st, v):
     """the actors a unit selector picks: 10000 every unit on the field (D5 script_selector_begin's 10000 case;
-    the kit's caster, targets and scene actors), 3603 every area target (0x140088e00's 0xe13 case), else the one
-    actor"""
+    the kit's caster, targets and scene actors), 3603 / 3613 every area target (0x140088e00's 0xe13 / 0xe1d cases),
+    else the one actor"""
     v = int(v)
     if v == ALL_UNITS:
         return list(st.actors.values())
-    if v == 3603:
+    if v in (3603, 3613):
         return [st.actors[choreo.target_actor(i)] for i in range(len(st.setup.target_places()))]
     return [st.actor(v)]
+
+
+def _h_destroy(st, a, f, m):
+    """cmd_6420 selector (script_cmd_unit_destroy 0x14016a9b0 -> unit_destroy_actor 0x14014f0e0): releases the
+    unit and clears its alive flag +0x2e8: it is no longer drawn"""
+    for ac in _selected_actors(st, a[0]):
+        ac.exists = False
+        ac.destroyed = True
+
+
+def _h_scale2(st, a, f, m):
+    """cmd_65b2 actor, frames, X %, Y % (0x14016ed30 -> tween key 5): the post-rotation local scale (anm +60/+62,
+    applied after the rotation in the transform builder 0x1402f0970; Flonnezilla's giant squash)"""
+    for ac in _selected_actors(st, a[0]):
+        ac.scale2.to([a[2] / 100.0, a[3] / 100.0], a[1])
+
+
+def _h_shadow_size(st, a, f, m):
+    """cmd_6478 selector, X (0.1 %), Y (0.1 %) (0x14016b3c0 -> unit shadow block +608): sets the shadow quad's
+    width and height at once (the game stores operand / 1000 * 5.0 map units; 1000 = the default 5.0)"""
+    k = [a[1] / 1000.0, a[2] / 1000.0]
+    for ac in _selected_actors(st, a[0]):
+        ac.shadow_k.to(k, 0)
+
+
+def _h_shadow_size_fade(st, a, f, m):
+    """cmd_647c selector, value (0.1 %), frames (0x14016b57c -> unit shadow block +608): tweens both shadow
+    dimensions to value / 1000 * 5.0 over `frames` frames (the wrapper's reset is 647c 6101, 1000, 0)"""
+    k = a[1] / 1000.0
+    for ac in _selected_actors(st, a[0]):
+        ac.shadow_k.to([k, k], a[2])
+
+
+def _set_dir(ac, vec, frames):
+    """turn an actor toward a world direction vector over frames (the facing handlers call sub_140149e20).
+    vec is (x, z) already, or a 3-D world delta whose x / z components are used"""
+    d = np.asarray(vec, float).reshape(-1)
+    if d.size >= 3:
+        d = np.array([d[0], d[2]], float)
+    else:
+        d = np.array([d[0], d[1]], float)
+    n = math.hypot(float(d[0]), float(d[1]))
+    if n < 1e-6:
+        return
+    d = d / n
+    if int(frames) <= 0:
+        ac.dir, ac.dturn = d, None
+        return
+    a0 = dir_ang(ac.dir)
+    a1 = a0 + _norm180(dir_ang(d) - a0)
+    ac.dturn = (a0, a1, int(frames), 0)
+
+
+def _ref_place(st, ref):
+    """where an actor/object reference is now: a live actor's current place, else st.where (static references)"""
+    a = choreo.actor_id(ref)
+    if a in st.actors:
+        return st.actors[a].place(st)
+    return st.where(ref)
+
+
+def _h_face_point(st, a, f, m):
+    """cmd_6738 selector, frames, anchor (0x140174e70 -> sub_140149e20): turn the actor toward the anchor's
+    position; the yaw is atan2(dx, dz) of the delta (same as toward that point)"""
+    dst = _ref_place(st, a[2])
+    for ac in _selected_actors(st, a[0]):
+        _set_dir(ac, dst - ac.place(st), a[1])
+
+
+def _h_face_tile(st, a, f, m):
+    """cmd_6730 selector, frames, object (0x140174d60): turn the actor toward the object's tile position"""
+    dst = _ref_place(st, a[2])
+    for ac in _selected_actors(st, a[0]):
+        _set_dir(ac, dst - ac.place(st), a[1])
+
+
+def _h_face_copy(st, a, f, m):
+    """cmd_6740 selector, frames, source (0x140175210): every selected actor copies the source actor's facing"""
+    src = st.actors.get(choreo.actor_id(a[2]))
+    if src is None:
+        return
+    for ac in _selected_actors(st, a[0]):
+        _set_dir(ac, src.dir, a[1])
+
+
+def _h_face_reset(st, a, f, m):
+    """cmd_6750 selector (0x1401752f0): back to the unit's base facing (unit+0x2e0 -> +0x2c0..; default dir)"""
+    for ac in _selected_actors(st, a[0]):
+        _set_dir(ac, ac.dir0, 0)
 
 
 def _h_unit_visible(st, a, f, m):
@@ -1099,8 +1781,8 @@ def _h_flip_x(st, a, f, m):
     st.screen.flip_x = bool(a[0])
 
 
-def _face_to(st, a, dst):
-    ac = st.actor(a[0])
+def _face_to(st, a, dst, ac=None):
+    ac = ac or st.actor(a[0])
     d = dst - ac.pos
     if abs(d[0]) + abs(d[2]) > 1e-3 and choreo.actor_id(a[0]) != choreo.actor_id(a[1]):
         k = math.hypot(d[0], d[2])
@@ -1189,10 +1871,25 @@ def _arc(kind, ac, dst, frames, land, apex):
     return mv
 
 
+def _movers(st, a):
+    """(actor, destination) for every unit a mover picks: 3603 / 3613 walk the area targets, and as the anchor they
+    are each picked object's own base place, not one place for all (0x1401707e0, 0x1401716c0, 0x1401726e0: 0xe13 /
+    0xe1d take the object's +0x14, or its live place for 1xxxx).  `6642 3603, 3603, 0, 10, 0, 0, 0` shakes each
+    target where it stands."""
+    picked = _selected_actors(st, a[0]) if str(a[0]) in ("3603", "3613") else [st.actor(a[0])]
+    for ac in picked:
+        dst = _anchor_pos(st, a[1], ac) + st.off(a, 2)
+        _face_to(st, a, dst, ac)
+        yield ac, dst
+
+
 def _h_move(st, a, f, m):
     """cmd_6642 actor, to, x, y, z, frames, mode (0x14016fa40): 0 straight; 1 / 2 / 5 / 6 an arc (kind 4)"""
-    dst = st.where(a[1]) + st.off(a, 2)
-    ac = _face_to(st, a, dst)
+    for ac, dst in _movers(st, a):
+        _move_one(st, a, ac, dst)
+
+
+def _move_one(st, a, ac, dst):
     n, mode = int(a[5]), int(a[6]) if len(a) > 6 else 0
     if mode == 0:
         _start_move(st, ac, UnitMove.velocity(ac.pos, dst, max(1, n)), n)
@@ -1206,8 +1903,11 @@ def _h_move(st, a, f, m):
 def _h_move_eased(st, a, f, m):
     """cmd_6672 actor, to, x, y, z, frames, mode, ease, every (0x140170920): 0 speeding up / slowing down step by
     step, 100 eased steps, 1 / 2 / 21 / 22 / 5 / 6 arcs (kinds 5 / 7), 11 / 12 eased sideways + arc (kind 6)"""
-    dst = st.where(a[1]) + st.off(a, 2)
-    ac = _face_to(st, a, dst)
+    for ac, dst in _movers(st, a):
+        _move_one_eased(st, a, ac, dst)
+
+
+def _move_one_eased(st, a, ac, dst):
     n, mode = int(a[5]), int(a[6]) if len(a) > 6 else 100
     e = float(a[7]) if len(a) > 7 else 0.0
     every = int(a[8]) if len(a) > 8 else 1
@@ -1235,8 +1935,11 @@ def _h_move_eased(st, a, f, m):
 def _h_jump(st, a, f, m):
     """cmd_6680 actor, to, x, y, z, frames, mode, ease up-down, ease sideways, every (0x140171940 -> 0x1402e5770,
     kind 8): modes 1 / 2 / 5 / 6 pick the landing and the apex; the y offset is how high it jumps"""
-    dst = st.where(a[1]) + st.off(a, 2)
-    ac = _face_to(st, a, dst)
+    for ac, dst in _movers(st, a):
+        _jump_one(st, a, ac, dst)
+
+
+def _jump_one(st, a, ac, dst):
     n, mode = int(a[5]), int(a[6])
     p_v, p_h = unit_ease(a[7]), unit_ease(a[8])
     every = int(a[9]) if len(a) > 9 else 1
@@ -1250,6 +1953,103 @@ def _h_jump(st, a, f, m):
     mv.ease = EaseSteps(p_h, n, every)
     mv.p = p_v
     _start_move(st, ac, mv, n)
+
+
+def _object_targets(st, v):
+    """objects selected by the 0x66xx object selectors (script_object_selector_begin 0x140087a10): a 7000+i
+    effect slot, all units, the area targets, or one actor"""
+    try:
+        v = int(v)
+    except (TypeError, ValueError):
+        return []
+    if 7000 <= v % 10000 < 7256 and v < 20000:
+        return [st.slot(v % 10000 - 7000)]
+    return _selected_actors(st, v)
+
+
+def _anchor_pos(st, val, obj=None):
+    """script_resolve_actor_world_pos with a zero offset for the 0x66xx movers; a group anchor (3603 / 3613)
+    adds the selected object's own anchor (stored base, or its live place for 1xxxx ids)"""
+    try:
+        v = int(val)
+    except (TypeError, ValueError):
+        return np.zeros(3)
+    if v % 10000 in (3603, 3613) and obj is not None:
+        if isinstance(obj, Actor):
+            return (obj.place(st) if v >= 10000 else obj.base).copy()
+        return (st.slot_world(obj) if v >= 10000 else obj.pos.get()).copy()
+    return np.asarray(st.where(v), float)
+
+
+def _move_object_to(st, obj, dst, frames):
+    """world_obj_move_to 0x1402e4160: frames > 0 -> linear move (mode 1), frames <= 0 -> snap there now"""
+    frames = int(frames)
+    if isinstance(obj, Actor):
+        _start_move(st, obj, UnitMove(1, obj.pos, dst, frames), frames)
+        return
+    obj.pos.to(np.asarray(dst, float), frames)
+
+
+def _h_object_move_between(st, a, f, m):
+    """cmd_668a selector, anchor A, anchor B, blend (tenths of %), frames (0x1401731e0, proven by emulation in
+    scene_sim_closure 4.2): NOT a look-at -- moves every selected object to blend * A + (1 - blend) * B
+    (blend = operand3 / 1000, unclamped), position only, linear over frames."""
+    blend = float(a[3]) / 1000.0
+    for obj in _object_targets(st, a[0]):
+        pa = _anchor_pos(st, a[1], obj)
+        pb = _anchor_pos(st, a[2], obj)
+        p = blend * pa + (1.0 - blend) * pb
+        _move_object_to(st, obj, p, a[4] if len(a) > 4 else 0)
+
+
+def _start_path_move(st, obj, end, frames, pct, deg, radius, ease):
+    """world_obj_move_path 0x1402e4530: start from the object's current position; frames <= 0 is a no-op (mode 2
+    with no path); frames > 0 allocates a path and the object follows it (units lag the sweep one frame, slots not)"""
+    frames = int(frames)
+    if frames <= 0:
+        return
+    if isinstance(obj, Actor):
+        start = obj.place(st)
+    else:
+        start = st.slot_world(obj)
+    pth = PathMove(start, end, frames, pct, deg, radius, ease)
+    obj.path, obj.path_left = pth, frames
+
+
+def _h_object_move_path(st, a, f, m):
+    """cmd_6684 selector, anchor, dx, dy, dz, frames, pct, deg, radius, ease (0x140172d00 -> world_obj_move_path
+    0x1402e4530; scene_sim_closure 4.1): dx/deg negated by cmd+8 mirror; the dy operand was pre-negated by the
+    bytecode execute (op3 negate).  Target point = anchor + (dx,-dy,dz); each selected unit/slot follows the
+    quadratic Bezier; radius is in the game's map units (stage multiplies by MAP)."""
+    sel, anchor = a[0], a[1]
+    dx, dy, dz = float(a[2]), -float(a[3]), float(a[4])
+    frames, pct, deg, radius, ease = int(a[5]), int(a[6]), int(a[7]), float(a[8]), int(a[9])
+    if st.mirror[8]:
+        dx, deg = -dx, -deg
+    for obj in _object_targets(st, sel):
+        end = _anchor_pos(st, anchor, obj) + np.array([dx, dy, dz])
+        _start_path_move(st, obj, end, frames, pct, deg, radius * MAP, ease)
+
+
+def _h_actor_move_curve(st, a, f, m):
+    """cmd_4180 slot, anchor, dx, dy, dz, frames, pct, deg, radius, ease (0x14017ed70 -> world_obj_move_path): the
+    same Bezier on the 856-byte slot table directly (slot 0..255; dx/deg mirrored by cmd+4).  No dy pre-negation:
+    operator 3 is a plain tenths read here."""
+    sl = st.slot(int(a[0]))
+    dx, dy, dz = float(a[2]), float(a[3]), float(a[4])
+    frames, pct, deg, radius, ease = int(a[5]), int(a[6]), int(a[7]), float(a[8]), int(a[9])
+    if st.mirror[4]:
+        dx, deg = -dx, -deg
+    end = _anchor_pos(st, a[1], sl) + np.array([dx, dy, dz])
+    _start_path_move(st, sl, end, frames, pct, deg, radius * MAP, ease)
+
+
+def _h_actor_move_abs(st, a, f, m):
+    """cmd_41a0 slot, x, y, z, frames (0x14017ef80 -> world_obj_move_to 0x1402e4160): moves an 856-byte scene
+    slot (the effect slot table, not a unit) to an absolute script position linearly; x is mirrored by cmd+4."""
+    sl = st.slot(int(a[0]))
+    dst = np.array([float(a[1]), float(a[2]), float(a[3])])
+    _move_object_to(st, sl, dst, a[4] if len(a) > 4 else 0)
 
 
 def _h_pixel_offset(st, a, f, m):
@@ -1416,10 +2216,16 @@ def _h_show(st, a, f, m, attached=False, ranged=False):
     sl.drawn = True
     sl.shown_at = f
     if ranged and len(a) > 11 and any(a[8:12]):
-        sl.start, sl.end, sl.loop_start = int(a[8]), (int(a[9]) if a[9] > 0 else None), int(a[8])
+        sl.start, sl.end, sl.hold_at, sl.hold_for = (int(v) for v in a[8:12])
+        sl.ranged = True
     else:
-        sl.start, sl.end, sl.loop_start = 0, None, 0
-    sl.frame = float(sl.start) if sl.step >= 0 else float(sl.end or 0)
+        sl.start = sl.end = sl.hold_at = sl.hold_for = 0
+        sl.ranged = False
+    # backwards it starts on the range's last frame, or the model's when none is given (0x140179b00: +0x230, else +0x1c8);
+    # the model isn't at hand here, so the first tick puts it there
+    sl.from_end = sl.step < 0 and sl.end == 0
+    sl.frame = sl.seen = float(sl.start if sl.step >= 0 else sl.end)
+    sl.hold_left = float(sl.hold_for)
     sl.rot.to([0.0, 0.0, 0.0])
     sl.rot2.to([0.0, 0.0, 0.0])
     # the show's size IS the effect's size (0x140178750 -> 0x140089170: size / 1000 on every axis at once, x flipped
@@ -1449,6 +2255,98 @@ def _h_fx_nscale(st, a, f, m, eased=False):
     st.slot(a[0]).nscale.to(_vec(a, 2) / 100.0, a[1], ease_factor(a[5], a[6]) if eased else None)
 
 
+def _h_fx_links(st, a, f, m, mode):
+    """cmd_3cbc / 3cbd / 3cbe (0x14017dad0 / 0x14017db80 / 0x14017dc20): NOT visibility -- sets the slot's transform
+    links: 3cbc all four; 3cbd rotation propagate + inherit (slot[849], [851]); 3cbe scale propagate + inherit ([848],
+    [850]).  Propagate feeds node_local_matrix (slot getter), inherit multiplies the instance scale / adds the parent
+    euler in fx_scale / fx_rot2."""
+    sl = st.slot(a[0])
+    on = bool(a[1]) if len(a) > 1 else False
+    if mode == "all":
+        sl.link_scale_prop = sl.link_rot_prop = sl.link_scale_inherit = sl.link_rot_inherit = on
+    elif mode == "odd":
+        sl.link_rot_prop = sl.link_rot_inherit = on
+    else:
+        sl.link_scale_prop = sl.link_scale_inherit = on
+
+
+def _node_targets(st, v):
+    """objects a node_* handler's selector picks (script_object_selector_begin 0x140087a10): effect slots 7000+i,
+    all units / area targets as the unit selectors, else one actor (creating a scene helper if needed)"""
+    try:
+        v = int(v)
+    except (TypeError, ValueError):
+        return []
+    if 7000 <= v % 10000 < 7256 and v < 20000:
+        return [st.slot(v % 10000 - 7000)]
+    if v == ALL_UNITS:
+        return list(st.actors.values())
+    if v in (3603, 3613):
+        return [st.actors[choreo.target_actor(i)] for i in range(len(st.setup.target_places()))
+                if choreo.target_actor(i) in st.actors]
+    return [st.actor(v)]
+
+
+def _h_node_rotate(st, a, f, m, absolute=False):
+    """cmd_6c10 / 6c14 (short) / 6c18 / 6c1c (0x1401854b0 / 0x1401857d0): selector, frames, degX, degY, degZ
+    (+ curve per-mille, curve steps for the long forms).  The delta is mirrored on Y/Z (switch 9), then
+    quadrant-swizzled by the scene facing (turn_offset = S(q_root)); add updates the node euler tween, set writes
+    it, taking the short way round (wrapped to [-180, 180)) when frames != 0."""
+    sel = a[0]
+    frames = int(a[1]) if len(a) > 1 else 0
+    deg = np.array([float(a[2]), float(a[3]), float(a[4])]) if len(a) >= 5 else np.zeros(3)
+    sw = turn_offset(deg, st.q)
+    ease = int(a[5]) if len(a) > 5 else 0
+    steps = int(a[6]) if len(a) > 6 else 0
+    for obj in _node_targets(st, sel):
+        cur = np.degrees(obj.node_euler.get())
+        if absolute:
+            if frames == 0:
+                tgt = sw
+            else:
+                d = (sw - cur + 180.0) % 360.0 - 180.0
+                tgt = cur + d
+        else:
+            tgt = cur + sw
+        obj.node_euler.to(np.radians(tgt), frames, ease, steps)
+
+
+def _h_node_scale(st, a, f, m, multiply=False):
+    """cmd_6c40 / 6c44 (short) / 6c48 / 6c4c (0x140185e50 / 0x1401860c0): selector, frames, per-mille X/Y/Z
+    (+ curve per-mille/steps).  X and Z swap on an odd scene-facing quadrant; multiply scales the current value."""
+    sel = a[0]
+    frames = int(a[1]) if len(a) > 1 else 0
+    fac = np.array([float(a[2]), float(a[3]), float(a[4])]) / 1000.0 if len(a) >= 5 else np.ones(3)
+    if st.q & 1:
+        fac[0], fac[2] = fac[2], fac[0]
+    ease = int(a[5]) if len(a) > 5 else 0
+    steps = int(a[6]) if len(a) > 6 else 0
+    for obj in _node_targets(st, sel):
+        cur = obj.node_scale.get()
+        obj.node_scale.to(fac * cur if multiply else fac, frames, ease, steps)
+
+
+def _h_node_order(st, a, f, m):
+    """cmd_6c20 (0x140185c20) -- NOT a sprite direction: writes the node euler rotation order +432 (0..5), mirrored
+    through {3,2,1,0,5,4} on an odd scene-facing quadrant; values above 5 are ignored."""
+    try:
+        order = int(a[1])
+    except (IndexError, TypeError, ValueError):
+        return
+    if order < 0 or order > 5:
+        return
+    order = EULER_ORDER_MIRROR[order] if st.q & 1 else order
+    for obj in _node_targets(st, a[0]):
+        obj.node_order = order
+
+
+def _h_node_inherit(st, a, f, m):
+    """cmd_6c60 (0x140186350) -- NOT visibility: sets the node +436 'inherit parent accumulated rotation/scale' flag"""
+    on = bool(a[1]) if len(a) > 1 else False
+    for obj in _node_targets(st, a[0]):
+        obj.inherit_parent = on
+
+
 def _h_fx_rot_to(st, a, f, m, which="rot", eased=False):
     lp = getattr(st.slot(a[0]), which)
     lp.to(_vec(a, 2), a[1], ease_factor(a[5], a[6]) if eased else None)
@@ -1457,6 +2355,34 @@ def _h_fx_rot_to(st, a, f, m, which="rot", eased=False):
 def _h_fx_rot_by(st, a, f, m, which="rot", eased=False):
     lp = getattr(st.slot(a[0]), which)
     lp.to(lp.b + _vec(a, 2), a[1], ease_factor(a[5], a[6]) if eased else None)
+
+
+def _fx_aim_angles(st, slot_id, target_ref):
+    """effect_rotate_toward / _local_toward (0x140178f10): aim rotation (pitch, yaw) in degrees from the effect's
+    current world position toward a reference (script_resolve_actor_world_pos).  The game turns the world delta BACK
+    by the scene facing before pitch = atan2(-dy, horizontal) and yaw = atan2(dx, dz): its case index is
+    -(root facing / 90) % 4 (0x140179191..0x1401791ed; facing 90: (x, z) -> (-z, x)).  That is S(st.q) =
+    turn_offset(delta, -st.q), so that the aim plus the effect's own facing turn (glrender.effect_rotation) points
+    at the target."""
+    sl = st.slot(slot_id)
+    target = np.asarray(st.where(target_ref), float)
+    self_pos = np.asarray(st.slot_world(sl), float)
+    dx, dy, dz = (target - self_pos)[:3]
+    dx, dy, dz = quad_swizzle([dx, dy, dz], getattr(st, "q", 0))   # world delta -> effect-local frame
+    horiz = math.hypot(dx, dz)
+    pitch = math.degrees(math.atan2(-dy, horiz)) if (dy != 0.0 or horiz != 0.0) else 0.0
+    yaw = math.degrees(math.atan2(dx, dz)) if (dx != 0.0 or dz != 0.0) else 0.0
+    return pitch, yaw
+
+
+def _h_fx_rot_toward(st, a, f, m, which="rot"):
+    """cmd_3c6c / 3c77 slot, frames, target_ref, rx, ry, rz, ease, mode (0x14017bf60 / 0x14017cbf0 ->
+    effect_rotate_toward_impl 0x140178f10): the aim rotation plus (rx, ry, rz).  3c6c writes rotation A (slot.rot),
+    3c77 the second rotation (slot.rot2).  Mirror switch 2 negates ry / rz (already applied by MIRROR_ARGS)."""
+    sl = st.slot(a[0])
+    pitch, yaw = _fx_aim_angles(st, a[0], a[2])
+    rot = [pitch + float(a[3]), yaw + float(a[4]), float(a[5])]
+    getattr(sl, which).to(rot, a[1], ease_factor(a[6], a[7]))
 
 
 def _h_fx_order(st, a, f, m):
@@ -1505,7 +2431,7 @@ def _h_fx_face_cam(st, a, f, m):
 
 
 def _h_fx_step(st, a, f, m):
-    st.slot(a[0]).step = a[1] / 990.0
+    st.slot(a[0]).step = a[1] / 1000.0            # 0x14017d2d0: / 10 / 100
 
 
 def _h_fx_frame(st, a, f, m):
@@ -1526,7 +2452,7 @@ def _h_fx_billboard(st, a, f, m):
 
 def _h_fx_move(st, a, f, m, eased=False):
     sl = st.slot(a[0])
-    dst = st.where(a[1]) + st.off(a, 2)
+    dst = _anchor_pos(st, a[1], sl) + st.off(a, 2)
     if sl.attached is not None:
         sl.pos.to(st.slot_world(sl))
         sl.attached = None
@@ -1540,17 +2466,21 @@ _HANDLERS = {
     0x3260: _h_cam_turn_by, 0x3280: lambda s, a, f, m: _h_cam_turn_by(s, a, f, m, True),
     0x3268: _h_cam_turn_to, 0x3290: _h_cam_reset, 0x325c: _h_cam_stop, 0x32a0: _h_shake,
     0x3250: _h_lens, 0x3258: lambda s, a, f, m: _h_lens(s, a, f, m, True),
-    0x2810: _h_fade, 0x2830: _h_back4, 0x2832: _h_back2, 0x2834: _h_back1, 0x2835: _h_back_map,
-    0x2838: _h_grid, 0x283a: _h_flip_x,
-    0x2820: _h_map_color,
-    0x6510: _h_motion, 0x6500: _h_anim, 0x6402: _h_sprite, 0x6405: _h_sprite, 0x6c04: _h_follow, 0x6c08: _h_unfollow,
+    0x2800: _h_fade_color, 0x2810: _h_fade, 0x2830: _h_back4, 0x2832: _h_back2, 0x2834: _h_back1,
+    0x2835: _h_back_map, 0x2838: _h_grid, 0x283a: _h_flip_x, 0x2820: _h_map_color, 0x5020: _h_scene_tint,
+    0x5030: _h_map_visible,
+    0x6510: _h_motion, 0x6500: _h_anim, 0x6402: _h_sprite, 0x6405: _h_anm, 0x6c04: _h_follow, 0x6c08: _h_unfollow,
     0x6c00: _h_attach_at,
     0x6410: _h_copy, 0x6412: _h_copy, 0x640a: _h_new, 0x65f4: _h_place_at, 0x65f6: _h_place_at,
     0x6630: _h_warp, 0x6620: _h_home, 0x6411: _h_cutin, 0x6460: _h_screen,
     0x6482: _h_actor_fade, 0x6660: _h_screen_place, 0x6664: _h_screen_move, 0x6570: _h_speed, 0x6560: _h_pause,
-    0x6488: _h_unit_visible, 0x6600: _h_motion_enable,
+    0x6488: _h_unit_visible, 0x6420: _h_destroy, 0x6600: _h_motion_enable,
+    0x65b2: _h_scale2, 0x6478: _h_shadow_size, 0x647c: _h_shadow_size_fade,
+    0x6730: _h_face_tile, 0x6738: _h_face_point, 0x6740: _h_face_copy, 0x6750: _h_face_reset,
     0x6530: _h_motion_frame, 0x6540: _h_motion_release, 0x6470: _h_shadow, 0x6492: _h_depth, 0x6610: _h_gravity,
     0x6642: _h_move, 0x6672: _h_move_eased, 0x6680: _h_jump,
+    0x668a: _h_object_move_between, 0x6684: _h_object_move_path, 0x4180: _h_actor_move_curve,
+    0x41a0: _h_actor_move_abs,
     0x65b8: _h_turn_to, 0x65c1: lambda s, a, f, m: _h_turn_to(s, a, f, m, True), 0x65bc: _h_pixel_offset,
     0x65a0: _h_scale, 0x65a1: lambda s, a, f, m: _h_scale(s, a, f, m, True),
     0x65b4: _h_turn, 0x65b5: lambda s, a, f, m: _h_turn(s, a, f, m, True),
@@ -1580,6 +2510,16 @@ _HANDLERS = {
     0x3c74: lambda s, a, f, m: _h_fx_rot_by(s, a, f, m, "rot2"),
     0x3c76: lambda s, a, f, m: _h_fx_rot_by(s, a, f, m, "rot2", True),
     0x3c78: _h_fx_order,
+    0x3c6c: _h_fx_rot_toward, 0x3c77: lambda s, a, f, m: _h_fx_rot_toward(s, a, f, m, "rot2"),
+    0x3cbc: lambda s, a, f, m: _h_fx_links(s, a, f, m, "all"),
+    0x3cbd: lambda s, a, f, m: _h_fx_links(s, a, f, m, "odd"),
+    0x3cbe: lambda s, a, f, m: _h_fx_links(s, a, f, m, "even"),
+    0x6c10: _h_node_rotate, 0x6c14: lambda s, a, f, m: _h_node_rotate(s, a, f, m, True),
+    0x6c18: _h_node_rotate, 0x6c1c: lambda s, a, f, m: _h_node_rotate(s, a, f, m, True),
+    0x6c20: _h_node_order,
+    0x6c40: _h_node_scale, 0x6c44: lambda s, a, f, m: _h_node_scale(s, a, f, m, True),
+    0x6c48: _h_node_scale, 0x6c4c: lambda s, a, f, m: _h_node_scale(s, a, f, m, True),
+    0x6c60: _h_node_inherit,
     0x3c80: _h_fx_color, 0x3c88: lambda s, a, f, m: _h_fx_color(s, a, f, m, True),
     0x3cda: _h_fx_alpha, 0x3cdc: lambda s, a, f, m: _h_fx_alpha(s, a, f, m, True),
     0x3ca0: _h_fx_zbias, 0x3cde: _h_fx_queue, 0x3c9a: _h_fx_drawn, 0x3ca5: _h_fx_face_cam,
@@ -1599,13 +2539,18 @@ MIRROR_SET = {0x72f0: None, 0x32f8: 1, 0x3cd0: 2, 0x3cd2: 3, 0x3cd4: 4, 0x44f0: 
 MIRROR_ARGS = {}                         # command -> (switch, operand indices negated)
 for _c in (0x3210, 0x3220):
     MIRROR_ARGS[_c] = (1, (1,))          # camera aim: x offset
-for _c in (0x3260, 0x3280):
-    MIRROR_ARGS[_c] = (0, (2, 3))        # camera turns: yaw, roll
+for _c in (0x3260, 0x3268, 0x3280):
+    MIRROR_ARGS[_c] = (0, (2, 3))        # camera turns: yaw, roll (3268: 0x140167e80 reads the same switch)
 for _c in (0x3c64, 0x3c66, 0x3c68, 0x3c6a, 0x3c70, 0x3c72, 0x3c74, 0x3c76):
     MIRROR_ARGS[_c] = (2, (3, 4))        # effect turns: ry, rz
+for _c in (0x3c6c, 0x3c77):
+    MIRROR_ARGS[_c] = (2, (4, 5))        # effect rotate toward: operands are slot, frames, target, rx, ry, rz
+MIRROR_ARGS[0x41a0] = (4, (1,))         # actor_move_abs: slot, x, y, z, frames (cmd+4)
+for _c in (0x6c10, 0x6c14, 0x6c18, 0x6c1c):
+    MIRROR_ARGS[_c] = (9, (3, 4))        # node rotate add/set: negate Y, Z (cmd+9; 0x1401854d7 / 0x1401857fc)
 for _c in (0x3c40, 0x3c42):
     MIRROR_ARGS[_c] = (3, (2,))          # effect size: x (the model is drawn mirrored)
-for _c in (0x3c10, 0x3c18, 0x3c20, 0x3c22, 0x3c24, 0x4140, 0x4170, 0x4180, 0x41a0, 0x41a1):
+for _c in (0x3c10, 0x3c18, 0x3c20, 0x3c22, 0x3c24, 0x4140, 0x4170, 0x41a1):
     MIRROR_ARGS[_c] = (4, (2,))          # effect show / flights: x offset
 MIRROR_ARGS[0x6500] = (6, (1,))          # actor animation: drawn mirrored
 for _c in (0x65b4, 0x65b5, 0x65b6, 0x65b8, 0x65b9, 0x65c1):
@@ -1670,6 +2615,20 @@ def game_frame(p):
     return p * np.array([1.0 / MAP, -1.0 / MAP, 1.0 / MAP])
 
 
+def camera_basis(pitch, yaw, roll):
+    """the game camera's right / down / forward (map frame, y down) for its angles in radians.
+
+    camera_build_view_matrix (0x140309c70) builds Rx(-pitch) * Rz(-roll) * Ry(-yaw) with row vectors and takes the
+    three rows as right, the look-at up (down on screen) and eye -> target.  The roll comes between the pitch and the
+    yaw, so it is not a turn about the view axis: at roll 180 the camera of pitch p looks along that of pitch -p."""
+    cp, sp = math.cos(pitch), math.sin(pitch)
+    cy, sy = math.cos(yaw), math.sin(yaw)
+    cr, sr = math.cos(roll), math.sin(roll)
+    ry = np.array([[cy, 0.0, sy], [0.0, 1.0, 0.0], [-sy, 0.0, cy]])
+    right, down, fwd = np.array([[cr, -sr, 0.0], [cp * sr, cp * cr, -sp], [sp * sr, sp * cr, cp]]) @ ry
+    return right, down, fwd
+
+
 class GameView:
     """the game camera of a stage: view basis, eye, projection; project() like render.Camera.project.
     viewport: (x, y, w, h) of the 16:9 picture inside the widget (letterboxed), in the widget's pixels"""
@@ -1682,12 +2641,7 @@ class GameView:
         self.dist = float(c.dist.get()[0])
         self.lens = float(c.lens.get()[0])
         tgt = game_frame(c.target.get())
-        fwd = np.array([math.cos(pitch) * math.sin(-yaw), math.sin(pitch), math.cos(pitch) * math.cos(-yaw)])
-        right = np.array([math.cos(-yaw), 0.0, -math.sin(-yaw)])
-        down = np.cross(fwd, right)
-        if roll:
-            cr, sr = math.cos(roll), math.sin(roll)
-            right, down = right * cr + down * sr, down * cr - right * sr
+        right, down, fwd = camera_basis(pitch, yaw, roll)
         self.g_fwd, self.g_right, self.g_down = fwd, right, down        # the game's frame (y down)
         sh, sv = getattr(c, "shake_hv", (0.0, 0.0))
         if sh or sv:                                                      # cmd_32a0: the whole camera shifts

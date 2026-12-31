@@ -321,7 +321,7 @@ static DXGI_FORMAT g_ctex_fmt;
 static int g_cpx;
 static int cc_surface(int w, int h, int px) {
     if (g_cdc && w == g_cw && h == g_ch && px == g_cpx) return 1;
-    if (g_cbmp) { DeleteObject(g_cbmp); g_cbmp = NULL; }
+    if (g_cbmp) { DeleteDC(g_cdc); g_cdc=NULL; DeleteObject(g_cbmp); g_cbmp = NULL; }
     if (!g_cdc) g_cdc = CreateCompatibleDC(NULL);
     BITMAPINFO bi;
     memset(&bi, 0, sizeof bi);
@@ -333,7 +333,7 @@ static int cc_surface(int w, int h, int px) {
     g_cbmp = CreateDIBSection(g_cdc, &bi, DIB_RGB_COLORS, (void **)&g_cbits, NULL, 0);
     if (!g_cbmp) return 0;
     SelectObject(g_cdc, g_cbmp);
-    if (g_cfont) { DeleteObject(g_cfont); DeleteObject(g_cfont_b); }
+    if (g_cfont) { SelectObject(g_cdc, GetStockObject(SYSTEM_FONT)); DeleteObject(g_cfont); DeleteObject(g_cfont_b); }
     g_cpx = px;
     g_cfont = CreateFontA(-px, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, "Segoe UI");
     g_cfont_b = CreateFontA(-px, 0, 0, 0, FW_BOLD, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, "Segoe UI");
@@ -354,10 +354,25 @@ static void crect(int x0, int y0, int x1, int y1, COLORREF c) {
     FillRect(g_cdc, &r, b);
     DeleteObject(b);
 }
+/* one BGRA tile scaled into the panel (StretchDIBits: top-down 32-bit DIB, alpha ignored) */
+static void cimage(int x, int y, int size, const unsigned char *pixels, int src) {
+    BITMAPINFO bi;
+    memset(&bi, 0, sizeof bi);
+    bi.bmiHeader.biSize = sizeof bi.bmiHeader;
+    bi.bmiHeader.biWidth = src;
+    bi.bmiHeader.biHeight = -src;
+    bi.bmiHeader.biPlanes = 1;
+    bi.bmiHeader.biBitCount = 32;
+    bi.bmiHeader.biCompression = BI_RGB;
+    SetStretchBltMode(g_cdc, HALFTONE);
+    SetBrushOrgEx(g_cdc, 0, 0, NULL);
+    StretchDIBits(g_cdc, x, y, size, size, 0, 0, src, src, pixels, &bi, DIB_RGB_COLORS, SRCCOPY);
+}
 
 static void cc_draw(IDXGISwapChain *sc) {
     int toast = g_cc_toast_until && GetTickCount() < g_cc_toast_until;    /* also other features' messages */
-    if ((!g_cc_enabled && !toast) || (!g_cc_in_editor && !g_cc_open && !toast)) return;
+    if (!rc_here && ((!g_cc_enabled && !toast) || (!g_cc_in_editor && !g_cc_open && !toast))) return;
+    if (rc_here && !g_rc_open) return;        /* the Recruiter menu carries the entry now */
     if (g_cc_closing && !toast) return;
     ID3D11Device *dev = NULL;
     ID3D11DeviceContext *ctx = NULL;
@@ -370,7 +385,16 @@ static void cc_draw(IDXGISwapChain *sc) {
     if (d.SampleDesc.Count > 1) goto out;
     int row = (int)d.Height * 5 / 100;          /* one line of the panel */
     int w = (int)d.Width * 30 / 100, h = g_cc_open && !g_cc_closing ? row * 5 : row * 4 / 3;
+    if (rc_here) {
+        row = (int)d.Height / 18;
+        if (row > (int)d.Width / 26) row = (int)d.Width / 26;
+        w = g_rc_open ? (int)d.Width * 9/10 : row * 10;
+        h = g_rc_open ? row * 14 : row;
+    }
     if (w < 200 || row < 16) goto out;
+    if (w!=g_cw || h!=g_ch) {
+        if (g_ctex) { ID3D11Texture2D_Release(g_ctex); g_ctex=NULL; }
+    }
     if (!cc_surface(w, h, row * 11 / 20)) goto out;
     if (!g_ctex || g_ctex_fmt != d.Format) {
         if (g_ctex) { ID3D11Texture2D_Release(g_ctex); g_ctex = NULL; }
@@ -387,7 +411,8 @@ static void cc_draw(IDXGISwapChain *sc) {
     crect(2, 2, w - 2, h - 2, BG);
     int pad = row / 5;
     char line[96];
-    if (g_cc_open && !g_cc_closing) {
+    if (rc_here) rc_paint(w,h,row);
+    else if (g_cc_open && !g_cc_closing) {
         ctext(pad * 2, pad, GOLD, g_cfont_b, "Save these colours as:");
         for (int s = 0; s < CC_SLOTS; s++) {
             int y = row + s * row + pad;
@@ -416,6 +441,7 @@ static void cc_draw(IDXGISwapChain *sc) {
     }
     {
         int x = (int)d.Width * 66 / 100, y = (int)d.Height * 3 / 100;   /* top right, above the preview */
+        if (rc_here) { x=((int)d.Width-w)/2; y=g_rc_open?((int)d.Height-h)/2:(int)d.Height-h-8; }
         ID3D11DeviceContext_CopySubresourceRegion(ctx, (ID3D11Resource *)bb, 0, x, y, 0, (ID3D11Resource *)g_ctex, 0, NULL);
     }
 out:

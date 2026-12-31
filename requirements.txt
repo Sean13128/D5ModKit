@@ -5,3 +5,4 @@ pillow
 pefile
 keystone-engine
 capstone
+ziglang

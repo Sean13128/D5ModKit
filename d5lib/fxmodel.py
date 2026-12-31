@@ -2,7 +2,7 @@
 
 What is used of the .obf (d5lib/obf.py):
   * parts (section 6: u32 n, 24 bytes, n mesh indices) -> triangles with their texture and uv
-  * textures (LA88 ones: layer 0, the main picture; the other layers are softened copies)
+  * textures (ARGB4444 ones: layer 0, the main picture; the other layers are the same shape in other colours)
   * the model's own animation (d5lib/fxanim.py): nodes that draw a part with their own move / turn / size / fade
     keys (flipbooks are nodes fading in and out in turn)
 Units: model units are map units (1 panel = 12); script positions are tenths of them, so the preview draws the

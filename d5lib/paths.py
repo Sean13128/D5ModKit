@@ -142,6 +142,41 @@ def kit_setting(key, default=None):
         return default
 
 
+def project_dir():
+    """The project folder around a developer's kit, or None on a machine that has only the kit.
+
+    It holds `Disgaea Source/` (the read-only source games), the reviewed research data some importers read and the
+    link to the installed kit.  Order: ``D5_PROJECT_DIR``, the kit setting ``project_dir``, else the nearest folder
+    above the kit that has a `Disgaea Source` folder, so a checkout and its worktrees find the same one."""
+    for named in (os.environ.get("D5_PROJECT_DIR"), kit_setting("project_dir")):
+        if named and str(named).strip():
+            return os.path.abspath(os.path.expanduser(str(named).strip()))
+    folder = os.path.dirname(KIT_DIR)
+    while True:
+        if os.path.isdir(os.path.join(folder, "Disgaea Source")):
+            return folder
+        above = os.path.dirname(folder)
+        if above == folder:
+            return None
+        folder = above
+
+
+def clean_game_copy():
+    """A separate unmodified Disgaea 5: ``D5_CLEAN_GAME``, else the project's copy, else None."""
+    named = os.environ.get("D5_CLEAN_GAME")
+    if named:
+        return named
+    project = project_dir()
+    clean = os.path.join(project, "Disgaea Source", "Disgaea 5 Complete (Steam 803600)") if project else ""
+    return clean if clean and os.path.isdir(clean) else None
+
+
+def clean_game_dir():
+    """Where to read the original tables: the clean copy, else the user's own install (which mods may have changed:
+    read that one through the kit's backups), else a path that does not exist."""
+    return clean_game_copy() or game_dir() or os.path.join(KIT_DIR, "no-game")
+
+
 def saved_game_dir():
     return kit_setting("game_dir")
 

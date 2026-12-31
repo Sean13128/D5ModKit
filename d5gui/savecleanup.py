@@ -217,6 +217,8 @@ def save_plans(ws):
         if r["reward_type"] == 5 and cls in mod_chars and cls in have_rows:
             looks = {cls} | {o for o, b in outfit_base.items() if b == cls}
             recruits.append((r["sort_order"], r["name_EN"], have_rows[cls], looks))
+    from d5lib.recruiter import protect_quests
+    banked = protect_quests(KIT_DIR, recruits)
     try:
         targets = weapon_targets(ws)
     except Exception:
@@ -254,6 +256,8 @@ def save_plans(ws):
             reset, finish = [], []
             for slot, title, name, why in savegame.recruit_mismatches(s, recruits):
                 if why == "missing":
+                    if slot in banked:
+                        continue
                     reset.append(slot)
                     bits.append(f"quest “{title}” shows done but {name} isn't in this save: it can be done again")
                 else:

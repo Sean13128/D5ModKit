@@ -25,8 +25,9 @@ off[0] = 4 + 4n), then n entries back to back.
     9  table  textures: {u32 attr, TXF}  (TXF = 16-byte big-endian header + data (+ICC trailer))
 
 TXF format byte (first header byte): 0x00 A8R8G8B8, 0x02 DXT1/BC1, 0x04 DXT3/BC2, 0x06 DXT5/BC3,
-0x0b ARGB1555 / 0x0d ARGB4444 (16-bit big-endian words, seen in effects), 0x0c effect textures: little-endian header, 8-bit luminance + 8-bit alpha,
-`attr` (= data size / (w*h*2)) layers of w x h stacked (the effect's colour commands tint them).
+0x0b ARGB1555 / 0x0d RGB565 (16-bit big-endian words, seen in effects), 0x0c ARGB4444: little-endian header, big-endian words (first byte
+A and R, second G and B), `attr` (= data size / (w*h*2)) pictures of w x h stacked: the same shape in other colours (107: orange, blue,
+white), picked by cmd_3c30.  Until 2026-12-28 the kit read 0x0c as brightness + opacity ("LA88") and showed all of them grey.
 No mipmaps are stored.
 """
 import io
@@ -51,10 +52,11 @@ def set_vcol_rgba(v, rgba):
     rgba = np.asarray(rgba, np.float32)
     v[..., 9], v[..., 10], v[..., 11], v[..., 12] = rgba[..., 3], rgba[..., 0], rgba[..., 1], rgba[..., 2]
 TABLE_SECTIONS = (2, 3, 6, 7, 9)
-FMT_ARGB, FMT_DXT1, FMT_DXT3, FMT_DXT5, FMT_LA = 0x00, 0x02, 0x04, 0x06, 0x0C
+FMT_ARGB, FMT_DXT1, FMT_DXT3, FMT_DXT5, FMT_4444 = 0x00, 0x02, 0x04, 0x06, 0x0C
+FMT_LA = FMT_4444                    # its old name, from when it was taken for brightness + opacity
 FMT_1555, FMT_565 = 0x0B, 0x0D       # 0x0D: RGB565 (all 160 vanilla ones decode smoothly only so)
 FMT_NAMES = {0x00: "ARGB8888", 0x02: "DXT1", 0x04: "DXT3", 0x06: "DXT5", 0x0B: "ARGB1555",
-             0x0C: "LA88", 0x0D: "RGB565"}
+             0x0C: "ARGB4444", 0x0D: "RGB565"}
 
 
 # ============================================================================ offset tables
@@ -82,11 +84,15 @@ class Texture:
         self.attr = bytes(entry[:4])
         self.txf = bytes(entry[4:])
         self.fmt = self.txf[0]
-        e = "<" if self.fmt == FMT_LA or self._little() else ">"      # header byte order varies per texture
+        # header byte order varies per texture; ARGB4444 by the game's own mark, 1 at +8 (0x14030fff0): 1705 alone has it the other way round
+        little = struct.unpack_from("<H", self.txf, 8)[0] == 1 if self.fmt == FMT_LA else self._little()
+        e = "<" if little else ">"
         self.endian = e
         self.width, self.height = struct.unpack_from(e + "HH", self.txf, 4)
         self.unk, self.size_field = struct.unpack_from(e + "II", self.txf, 8)
-        self.layers = max(1, self.size_field // max(1, self.width * self.height * 2)) if self.fmt == FMT_LA else 1
+        one = max(1, self.width * self.height * 2)
+        # colour sets, no more than the file holds (1705 names four, two are there)
+        self.layers = max(1, min(self.size_field, len(self.txf) - 16) // one) if self.fmt == FMT_LA else 1
 
     def _little(self):
         """a few textures (e.g. effect1740) store the header little-endian: the size field tells"""
@@ -126,8 +132,8 @@ class Texture:
         elif self.fmt in (FMT_DXT1, FMT_DXT3, FMT_DXT5):
             a = decode_bc(px, w, h, self.fmt)
         elif self.fmt == FMT_LA:                # all layers, stacked: w x (h * layers)
-            la = np.frombuffer(px, np.uint8).reshape(h * self.layers, w, 2)
-            a = np.dstack([la[..., 0]] * 3 + [la[..., 1]])
+            b = np.frombuffer(px, np.uint8).reshape(h * self.layers, w, 2)
+            a = np.dstack([b[..., 0] & 15, b[..., 1] >> 4, b[..., 1] & 15, b[..., 0] >> 4]) * 17
         elif self.fmt in (FMT_1555, FMT_565):
             a = _decode_16(px, w, h, self.fmt)
         else:
@@ -137,12 +143,12 @@ class Texture:
     def replace_image(self, img, keep_format=True, resize=False):
         """Replace pixels with a PIL image of the same size. keep_format=True re-encodes to the
         original DXT format (simple bounding-box BC encoder); False switches to ARGB8888.
-        LA88 (effect) textures stay LA88: the image is all layers stacked (w x h*layers), or one w x h picture
-        used for every layer; colour becomes luminance (the effect tints it), transparency stays alpha.
-        resize=True: the texture takes the image's size instead (non-LA88; sides should be powers of 2)."""
+        ARGB4444 (effect) textures stay so: the image is all layers stacked (w x h*layers), or one w x h picture
+        used for every layer.
+        resize=True: the texture takes the image's size instead (non-ARGB4444; sides should be powers of 2)."""
         img = img.convert("RGBA")
         if self.fmt == FMT_LA:
-            return self._replace_la(img)
+            return self._replace_4444(img)
         if resize and img.size != (self.width, self.height):
             if self.fmt in (FMT_DXT1, FMT_DXT3, FMT_DXT5) and (img.width % 4 or img.height % 4):
                 raise ValueError("DXT textures need sides that are multiples of 4")
@@ -169,15 +175,14 @@ class Texture:
         self.fmt = fmt
         self.size_field = len(data)
 
-    def _replace_la(self, img):
+    def _replace_4444(self, img):
         w, h, k = self.width, self.height, self.layers
         if img.size == (w, h) and k > 1:
             img = _stack([img] * k)
         if img.size != (w, h * k):
             raise ValueError(f"image must be {w}x{h} or {w}x{h * k} ({k} layers), got {img.size}")
-        rgba = np.asarray(img, np.uint8).astype(np.float32)
-        lum = np.max(rgba[..., :3], -1)                  # brightest channel: a coloured picture keeps its strength
-        data = np.dstack([lum, rgba[..., 3]]).round().clip(0, 255).astype(np.uint8).tobytes()
+        r, g, b, a = np.moveaxis((np.asarray(img, np.uint8).astype(np.uint16) + 8) // 17, -1, 0)
+        data = np.dstack([a << 4 | r, g << 4 | b]).astype(np.uint8).tobytes()
         self.txf = self.txf[:16] + data + self.txf[16 + self.data_size():]
 
 

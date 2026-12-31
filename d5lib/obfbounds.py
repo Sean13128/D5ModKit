@@ -1,6 +1,6 @@
 """Native-header bounds gate for effect / object models (.obf) as Disgaea 5's loader reads them (DD2SPEC3, offline).
 
-Walks the arithmetic of the D5 loader, not the kit's own reader (obf.Texture forces little-endian for LA88 and so
+Walks the arithmetic of the D5 loader, not the kit's own reader (obf.Texture forces little-endian for ARGB4444 and so
 cannot see a header D5 would read the other way):
 
 * model binding 0x1402FB7B0 / 0x1402FBDE0: the 48-byte header (u32 total, u32 version, u32 offset[10]); for the

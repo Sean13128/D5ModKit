@@ -49,3 +49,12 @@ def test_gate_fails_a_motion_vanilla_never_runs_absent(tmp_path, sv):
         assert ok != absent
     finally:
         sv._precedent = prec
+
+
+def test_the_viewer_shows_what_the_game_shows_for_a_motion_the_sprite_lacks():
+    monster = {0, 1, 7, 1001, 1007, 1511, 6001}
+    pick = skillmotions.pick_anim
+    assert pick(monster, 151) == 1511 and pick(monster, 100, back=True) == 1007
+    assert pick(monster, 200) == 0 and pick(monster, 404, back=True) == 0               # the empty one, not a stand
+    assert pick({0, 1501, 7011, 1051, 1057}, 151, back=True) == 7011 and pick({1051, 1057}, 109, back=True) == 1057
+    assert pick(set(), 1) is None

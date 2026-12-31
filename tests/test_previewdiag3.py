@@ -51,7 +51,7 @@ def test_portrait_two_thirds():
 def test_6492_reaches_the_depth_test():
     got = []
     r = object.__new__(glrender.GLRenderer)
-    it = SimpleNamespace(cell=SimpleNamespace(w=2, h=2, x=0, y=0), quad=[[-1, -1], [1, -1], [1, 1], [-1, 1]],
+    it = SimpleNamespace(cell=SimpleNamespace(w=2, h=2, x=0, y=0, unk2=0), quad=[[-1, -1], [1, -1], [1, 1], [-1, 1]],
                          color=(128, 128, 128, 255))
     r.assets = SimpleNamespace(sprite=lambda num: (None, {21}), sprite_items=lambda *a, **k: [(None, it)],
                                weapon=lambda w: None)

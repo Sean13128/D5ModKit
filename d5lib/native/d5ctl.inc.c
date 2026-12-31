@@ -1173,6 +1173,14 @@ static void ctl_tick(void) {
         if (d < 0) sbf(o, "{\"error\":\"unknown key\"}");
         else if (d >= 256) sbf(o, "{\"error\":\"key out of range\"}");
         else { g_hold_dik[d] = (BYTE)(atoi(argv[2]) != 0); sbf(o, "{\"ok\":1}"); }
+    } else if (!strcmp(c, "pad") && argc > 3) {    /* pad BUTTONS LX LY [RX RY]: synthetic pad state */
+        g_test_pad = (WORD)strtol(argv[1], NULL, 0);
+        g_test_lx = (SHORT)atoi(argv[2]);
+        g_test_ly = (SHORT)atoi(argv[3]);
+        g_test_rx = argc > 4 ? (SHORT)atoi(argv[4]) : 0;
+        g_test_ry = argc > 5 ? (SHORT)atoi(argv[5]) : 0;
+        sbf(o, "{\"ok\":1,\"buttons\":%u,\"lx\":%d,\"ly\":%d,\"rx\":%d,\"ry\":%d}", g_test_pad,
+            g_test_lx, g_test_ly, g_test_rx, g_test_ry);
     } else if (!strcmp(c, "wait") && argc > 1) {
         g_cmd_wait_frames = atoi(argv[1]);
         if (g_cmd_wait_frames > 36000) g_cmd_wait_frames = 36000;   /* 10 minutes */

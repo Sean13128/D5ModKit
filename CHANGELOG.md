@@ -2,6 +2,20 @@
 
 ## Next release
 
+### What's new on main · December 30, 2026
+
+This fork's main branch is where we test changes before proposing them upstream. [How to test](TESTING.md) covers setup, examples and rollback. The packaged release remains 1.6.12.
+
+* **Find and recruit imported characters.** The Recruiter gains an Imported Characters entry on the supported Steam build. Search by name, outfit or ID, filter by game or availability, and check the portrait and quest before confirming. Navigate with the left stick, D-pad or keyboard. Requires compatible installed packs and a locally generated catalogue.
+* **Protect trained units during Bank transfers.** The Bank checks the selected unit and its learned-ability companion, preserves temporarily unavailable ability IDs and refuses risky moves involving legacy equipped items. Experimental in-game requests use a disposable slot and finish after the game closes. They require POSIX file locking.
+* **Preview attacks offline.** The new `tools/d5view.py` can inspect scripts, audit unmodelled commands and render skills, normal attacks, sprite animations and effects to contact sheets, frames, GIF or MP4. Try a local pack with `--mod` before installing it.
+* **See multi-target attacks more accurately.** The viewer copies the target's appearance, preserves animation and facing, and handles depth, mirroring, independent horizontal and vertical scale, and rotation. Battle sprites no longer show portrait bars on the screen layer.
+* **Check camera and effect timing.** The editor and offline viewer share improvements to camera motion, tint, target-relative movement, effect lifetimes and ARGB4444 colour sets. The viewer now parses mod events on demand.
+
+This update contains source and tests. Converted attack packs, game assets and the offline batch builder are separate. Preview output cannot confirm in-game damage or targeting.
+
+### Earlier changes on main
+
 **Install**
 * **Installing many character packs needs far less memory.** A build used to read every enabled mod's files into
   memory and keep them until the install had finished: a profile of 282 packs (3.8 GiB of sprite files) needed more

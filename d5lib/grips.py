@@ -344,6 +344,14 @@ def _visible(ks, t):
     return vis
 
 
+def _moved(it, m, depth=0):
+    """draw item `it` of an animation shown on a node with matrix m; a mesh cell keeps its centre point and texture
+    offsets (DrawItem.ext), without which a cropped or scrolling picture is drawn whole and squeezed"""
+    ext = None if it.ext is None else (anm._apply(m, np.array([it.ext[0]], float))[0], it.ext[1])
+    return anm.DrawItem(it.node, it.depth + depth, it.key, it.cell, anm._apply(m, it.quad), it.color, it.tex_global,
+                        it.pal_local, it.block, ext)
+
+
 def evaluate(a, aid, t, weapon=None, wtype=16, groups=None, grips=None, nested=False, _depth=0,
              sub_weapon=None, sub_wtype=None):
     """draw items [(AnmFile, DrawItem)] in painting order: the character at frame t with the weapon AnmFile drawn on
@@ -380,20 +388,21 @@ def evaluate(a, aid, t, weapon=None, wtype=16, groups=None, grips=None, nested=F
                 m = pm @ anm._mat(*vals)
                 if k.cell and k.cell < len(b.cells):
                     c = b.cells[k.cell]
+                    ext = None
                     if n.mesh:
                         quad = anm._apply(m, pts)
+                        ten = anm._mesh_extra(b, k, nx, f)
+                        ext = (anm._apply(m, ten[:1])[0], ten[1:])
                     else:
                         px, py = pts[0]
                         quad = anm._apply(m, np.array([[0, 0], [c.w, 0], [c.w, c.h], [0, c.h]], float) - [px, py])
-                    items.append((a, anm.DrawItem(ni, depth, k, c, quad, col, b.tex_base + c.tex, c.pal, bi)))
+                    items.append((a, anm.DrawItem(ni, depth, k, c, quad, col, b.tex_base + c.tex, c.pal, bi, ext)))
                 elif nest and anm.is_nested(k):
                     sub_id = b.params[k.param] if 0 <= k.param < len(b.params) else None
                     if sub_id is not None and sub_id != aid and anm.has_animation(a, sub_id):
                         sub = evaluate(a, sub_id, max(0.0, t - k.time), weapon, wtype, groups, None, True, _depth + 1,
                                        sub_weapon, sub_wtype)
-                        items.extend(reversed([(f, anm.DrawItem(it.node, it.depth + depth, it.key, it.cell,
-                                                                anm._apply(m, it.quad), it.color, it.tex_global,
-                                                                it.pal_local, it.block)) for f, it in sub]))
+                        items.extend(reversed([(f, _moved(it, m, depth)) for f, it in sub]))
                 if n.id in want.values():
                     shown = bool(_visible(ks, t))
                     if grips is not None:
@@ -403,9 +412,7 @@ def evaluate(a, aid, t, weapon=None, wtype=16, groups=None, grips=None, nested=F
                         prm = b.params[k.param] if 0 <= k.param < len(b.params) else 1
                         wb = wf.blocks[0]
                         wid = prm if any(x.id == prm for x in wb.animations) else wb.animations[0].id
-                        sub = [(wf, anm.DrawItem(it.node, it.depth, it.key, it.cell, anm._apply(m, it.quad),
-                                                     it.color, it.tex_global, it.pal_local, it.block))
-                               for it in anm.evaluate(wf, ("id", wid), 0)]
+                        sub = [(wf, _moved(it, m)) for it in anm.evaluate(wf, ("id", wid), 0)]
                         items.extend(reversed(sub))
             if (not ks or act is not None) and n.child >= 0:
                 rec(n.child, m, depth + 1, seen)

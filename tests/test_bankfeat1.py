@@ -105,10 +105,15 @@ class Companion(unittest.TestCase):
         self.assertEqual(self.valid(self.a), {6: [21002]})                    # left with the unit, still valid for the new bytes
         f = os.path.join(self.bank, os.listdir(self.bank)[0])
         self.assertEqual(unit_bank.read_entry(f)["learned_extra"], [21000, 21001])
-        self.assertEqual(run("import", f, self.b)[0], 0)                      # b has no companion, no --db: warned, not carried
+        before_b = open(self.b, "rb").read()
+        code, message = run("import", f, self.b)                              # no companion or Skill.dat: fail closed
+        self.assertEqual(code, 2)
+        self.assertIn("no Skill.dat was given", message)
+        self.assertEqual(open(self.b, "rb").read(), before_b)
         self.assertFalse(os.path.exists(self.b + self.learned.SIDECAR_SUFFIX))
+        self.assertTrue(os.path.exists(f))
         res, _ = unit_bank.import_(f, self.b, INSTALLED, VANILLA, skill_ids=TABLE,
-                                     allow_duplicate=True)                    # again (deliberate copy): now start one
+                                     allow_duplicate=True)                    # deliberate retry with Skill.dat
         self.assertEqual(self.valid(self.b), {res["serial"]: [21000, 21001]})
         c = write_save(os.path.join(self.d, "c.sav"), army=1, uid=40, slots=[(0, dict(name="Killia", cls=10, serial=1))])
         self.learned.sidecar_write(c + self.learned.SIDECAR_SUFFIX, self.learned.sidecar_doc(c, TABLE, {1: [21002]}))
@@ -121,10 +126,13 @@ class Companion(unittest.TestCase):
         unit_bank.export(self.a, 1, self.bank, VANILLA)
         f = os.path.join(self.bank, os.listdir(self.bank)[0])
         s = savegame.Save(self.b); s.state[0x10] ^= 1; s.write()            # companion now stale
-        before = open(self.b + self.learned.SIDECAR_SUFFIX).read()
-        res, _ = unit_bank.import_(f, self.b, INSTALLED, VANILLA, skill_ids=TABLE)
-        self.assertEqual(open(self.b + self.learned.SIDECAR_SUFFIX).read(), before)
-        self.assertTrue(any("not carried" in w for w in res["warnings"]))
+        before = open(self.b, "rb").read()
+        side_before = open(self.b + self.learned.SIDECAR_SUFFIX, "rb").read()
+        with self.assertRaisesRegex(unit_bank.Refused, "companion is not usable"):
+            unit_bank.import_(f, self.b, INSTALLED, VANILLA, skill_ids=TABLE)
+        self.assertEqual(open(self.b, "rb").read(), before)
+        self.assertEqual(open(self.b + self.learned.SIDECAR_SUFFIX, "rb").read(), side_before)
+        self.assertTrue(os.path.exists(f))
 
     def test_old_bank_file_without_the_field_imports(self):
         import json

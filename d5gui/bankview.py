@@ -213,7 +213,7 @@ class Art:
         try:
             data = self.fs.read(v)
         except Exception:                                                  # noqa: BLE001
-            data = self.fs.read(f"Anime/ANM_HI_JP.dat/anm{num:05d}.lzs")
+            data = self.fs.read_anime(f"anm{num:05d}.lzs")
         return sprites.preview_file(self.fs, anm.load(data))
 
     def _render(self, num, anim_ids, pal):

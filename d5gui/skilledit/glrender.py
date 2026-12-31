@@ -12,12 +12,14 @@ Effect pieces write depth except in queue 6 (the submit 0x14030f8a0 clears the d
 state only for queue 6): solid models such as Macrocosm's planet rock (1733, layers 2 / 3) hide their own far side.
 Usage (a GL context current):  r = GLRenderer(assets); r.paint(gl, w, h, stage, view)
 """
+import itertools
 import math
 
 import numpy as np
 
-from d5lib import anm, choreo, fxanim, grips, obf, particles, skills, txf
+from d5lib import anm, choreo, fxanim, grips, obf, obfbounds, particles, skills, txf
 from d5lib import stage as stg
+from d5lib.skillmotions import pick_anim
 
 GL_TEXTURE_2D, GL_RGBA, GL_RGBA8, GL_UNSIGNED_BYTE, GL_FLOAT = 0x0DE1, 0x1908, 0x8058, 0x1401, 0x1406
 GL_TRIANGLES, GL_BLEND, GL_DEPTH_TEST, GL_CULL_FACE = 0x0004, 0x0BE2, 0x0B71, 0x0B44
@@ -25,7 +27,7 @@ GL_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO = 0x0302, 1, 0x0303, 0
 GL_FUNC_ADD, GL_FUNC_REVERSE_SUBTRACT, GL_FUNC_SUBTRACT, GL_DST_COLOR = 0x8006, 0x800B, 0x800A, 0x0306
 GL_LEQUAL, GL_LESS = 0x0203, 0x0201
 GL_COLOR_BUFFER_BIT, GL_DEPTH_BUFFER_BIT = 0x4000, 0x0100
-GL_TEXTURE_MIN_FILTER, GL_TEXTURE_MAG_FILTER, GL_LINEAR = 0x2801, 0x2800, 0x2601
+GL_TEXTURE_MIN_FILTER, GL_TEXTURE_MAG_FILTER, GL_LINEAR, GL_NEAREST = 0x2801, 0x2800, 0x2601, 0x2600
 GL_TEXTURE_WRAP_S, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE = 0x2802, 0x2803, 0x812F
 GL_ARRAY_BUFFER, GL_STREAM_DRAW, GL_TEXTURE0 = 0x8892, 0x88E0, 0x84C0
 GL_SCISSOR_TEST = 0x0C11
@@ -44,6 +46,23 @@ SHADOW_ALPHA = 0.55                 # how dark its middle is (the game's shadow 
 SHADOW_LIFT = 0.6                   # over the ground (script units)
 MODEL_TO_SCRIPT = 10.0
 SCREEN_HALF = (640.0, 360.0)        # the screen layer is 1280 x 720 (6660 / 6664: x / 10 + 640, y / 10 + 360)
+SCREEN_ACTOR_KEY = 6e8              # screen batch order base; bigger key = nearer (drawn later)
+SCREEN_VIEW_BASE = 6.0              # battle_dynamic_unit_draw's base added to a unit's view depth (DRPGPILOT1: 50-15-6=29)
+
+
+def screen_actor_key(ac):
+    """the game's depth order of a screen-layer actor (cmd_6460), as a Batch key (bigger = nearer, drawn later).
+
+    Read from code: 6660 (0x140171220) stores screen z = 50 - o / 10; 6460 (0x14016b170) sets owner+0x346 (screen
+    draw mode); ui_sprite_draw (0x14014ad70, screen branch) sets owner+0x48 = -(param_2 + unit+0x250), where
+    unit+0x250 = cmd_6492 / 20 (0x14016c120) and param_2 = battle_dynamic_unit_draw's base 6 + screen-X tie-breaker;
+    anm_owner_render_special_mode (0x1402f1a90) makes the draw-packet z = owner+0x54 (screen z) + owner+0x48;
+    draw_layer6_build_sort_keys (0x14030b000) keys an ANM sprite packet on that vertex z and queue 6 is drawn back to
+    front (larger z first), so smaller view depth draws later / in front.  The screen-X tie-breaker (0..~2) is not
+    modelled.  At 6492 300 and o 0 this gives the view depth 29 measured live in DRPGPILOT1."""
+    sz = float(ac.sz.get()[0]) if getattr(ac, "sz", None) is not None else 50.0
+    depth = float(getattr(ac, "depth", 0.0))       # cmd_6492 value / 20 map units
+    return SCREEN_ACTOR_KEY - (sz - SCREEN_VIEW_BASE - depth)
 
 
 def is_portrait(num):
@@ -63,7 +82,6 @@ BLEND_ALPHA, BLEND_ADD, BLEND_SUB, BLEND_OPAQUE = 1, 2, 3, 0
 # 0x140307120): 1 alpha, 2 add, 3 screen - colour (reverse subtract), 4 multiply (colour faded to white where it is
 # see-through, the pixel shader's param.w path), 5 colour - screen (subtract)
 BLEND_MUL, BLEND_SUBR = 4, 5
-MOTION_BASE = {109: 1050, 151: 7010}
 SWAP_SCALE_ON_SIDE_FACING = False
 # OPEN (2026-10-14, Hurricane Blow's recording): its tornado (504, parts stood up by their node transforms, shown with
 # a non-uniform size 1.6 / 0.3 / 1.6) is a tall column in the game but a flat ring in the kit, and its model points
@@ -231,19 +249,60 @@ class MeshGPU:
     __slots__ = ("pos", "uv", "vcol", "color", "tex", "flags", "wrap", "bill", "centre")
 
 
+def billboard_kind(file_mode, override, mesh_byte, face_cam=True):
+    """how a piece faces the camera: 0 not, 1 fully, 2 upright (turns about world up only), as the game decides it
+    (obf_object_update 0x1402ff650).  file_mode: the object's signed byte at +0x10; override: cmd_3cd8 (-1 = the
+    file's); mesh_byte: byte +0x0C of the part's record.  The whole object billboards when the mode in force is exactly
+    1 or 2; a part billboards by itself when the FILE mode (not the override) is 0 and its byte is exactly 1, and that
+    wins over the object's mode.  cmd_3ca5 (screen-space path) switches both off."""
+    if not face_cam:
+        return 0
+    if file_mode == 0 and mesh_byte == 1:
+        return 1
+    mode = file_mode if override == -1 else override
+    return mode if mode in (1, 2) else 0
+
+
+def billboard_axes(kind, right, up, toward, roll):
+    """the world axes a billboarded model's x, y, z lie along (rows), for the camera's right / up / toward-the-viewer
+    vectors and the slot's roll in degrees.  Model z goes away from the viewer in both (the third row is the eye -> target
+    vector the roll turns about, 0x1402ff650); it decides whether a piece sorts before or behind a unit.  Kind 1: the
+    camera's own axes.  Kind 2: world up stays up, x and z turn with the camera about it.  The roll is about the view direction in both."""
+    if kind == 2:
+        x = np.array([right[0], 0.0, right[2]])
+        x /= max(1e-6, np.linalg.norm(x))
+        y = np.array([0.0, 1.0, 0.0])
+        axes = np.array([x, y, np.cross(x, y)])     # left-handed frame: this is away from the viewer
+    else:
+        axes = np.array([right, up, -np.asarray(toward, float)])
+    # right turns towards up (the editor frame's (right, up, toward) is left-handed, so no cross product here)
+    c, s = math.cos(math.radians(roll)), math.sin(math.radians(roll))
+    a, b = axes @ right, axes @ up
+    return axes + (c - 1.0) * (np.outer(a, right) + np.outer(b, up)) + s * (np.outer(a, up) - np.outer(b, right))
+
+
+def tex_layers(t):
+    """how many pictures one texture holds, for cmd_3c30 to pick from: the game's loader divides the data size by the size of one picture,
+    in ARGB too (obfbounds.native_texture); converted Disgaea 4 models keep their colour sets that way"""
+    return t.layers if t.fmt == obf.FMT_LA else max(1, obfbounds.native_texture(t.txf).get("slices", 1))
+
+
 class ModelGPU:
     """an effect model ready to draw: per part its meshes (triangles, uv, colours, texture, flags)"""
 
     def __init__(self, eid, o):
         self.id = eid
         self.anim = fxanim.read(o)
-        self.billboard = int(self.anim.loop) if self.anim is not None else 0
+        # the object's billboard mode is ONE signed byte (+0x10) of the word fxanim reads as `loop`: +0x11 is the UV
+        # scroll interval, and converted D4 / DD2 models carry values in +0x12 that the game does not read
+        mode = self.anim.loop & 0xFF if self.anim is not None else 0
+        self.billboard = mode - 256 if mode >= 128 else mode
         self.length = int(self.anim.length) if self.anim is not None else 0
         self.textures = o.textures
         self.tex_layers = []
         self.tex_dur = []
         for t in o.textures:
-            self.tex_layers.append(t.layers if t.fmt == obf.FMT_LA else 1)
+            self.tex_layers.append(tex_layers(t))
             self.tex_dur.append(t.attr[2] if len(t.attr) > 2 else 0)
         self._rgba = {}
         v = o.vertices()
@@ -288,11 +347,14 @@ class ModelGPU:
             self.parts.append(out)
 
     def rgba(self, ti, layer):
-        """RGBA of texture ti (layer of an LA88 picture)"""
+        """RGBA of texture ti; layer: which of its pictures (cmd_3c30)"""
         key = (ti, layer)
         a = self._rgba.get(key)
         if a is None:
             t = self.textures[ti]
+            if layer and t.fmt != obf.FMT_LA:
+                n = obfbounds.native_texture(t.txf)["per_slice"]    # the sets stand one after the other behind one header
+                t = obf.Texture(t.attr + t.txf[:16] + t.txf[16 + layer * n:16 + (layer + 1) * n])
             try:
                 img = np.asarray(t.to_image().convert("RGBA"), np.uint8)
             except ValueError:
@@ -398,6 +460,22 @@ def quarter_matrix(q):
     return m
 
 
+def effect_rotation(rot, rot_order, rot2, rot2_order, q):
+    """the rotation of an effect slot's model, q = the stage's facing quarter (stage.facing_quarter).
+
+    Rotation A (3c64 ...), then rotation B (3c70 ...), then the scene's facing as a yaw: the game builds the object
+    matrix as scale * A [* B] * Ry(inst+524) * translation (0x1402ff650, the extra yaw at 0x14030056b), with
+    inst+524 = +facing from effect_position_and_setup (0x1401794b0).  The 3c64 handler (0x14017b4c0) stores its
+    degrees as they are (but for the mirror flag), so a turn is relative to the cast direction: quarter_matrix(q)
+    takes the effect's local +z to the caster's forward."""
+    R = rot_matrix(rot, rot_order)
+    if rot2_order is not None or np.any(np.abs(rot2) > 1e-6):
+        R = rot_matrix(rot2, (rot2_order or 6) - 6) @ R
+    if TURN_EFFECTS_WITH_FACING:
+        R = quarter_matrix(q) @ R
+    return R
+
+
 # ------------------------------------------------------------------------------------------------ assets
 class Assets:
     """shared loaders: effect models, sprite files, particle pictures (CPU side; independent of GL)"""
@@ -437,7 +515,18 @@ class Assets:
         """(file, animation ids) of a battle sprite: the shared humanoid motions bound to it + its own animations"""
         return self._sprite(num)[:2]
 
+    def own_anim(self, num, aid):
+        """the animation an ("own", number) sprite shows for id aid: that one, else the file's first (the game's
+        lookup, anm_actor_select_motion 0x1402f4ba0)"""
+        raw, ids = self.sprite(num)
+        if aid in ids or raw is None:
+            return aid
+        return next((x.id for _, _, x in raw.all_animations()), aid)
+
     def _sprite(self, num):
+        if isinstance(num, tuple):
+            _, _, raw, own, _ = self._sprite(num[1])
+            return raw, own, raw, own, set()
         if num not in self.sprite_files:
             from d5lib import sprites
             vp = f"Anime/ANM_HI_JP.dat/anm{num:05d}.lzs"
@@ -464,7 +553,7 @@ class Assets:
         an own id the shared set also has (except the empty 0).  A mod's sprite keeps the old order until a game
         capture shows which one the game takes (52 installed banks own 1 / 7, four D1C ones 1501 / 1591 / 1601 too)"""
         bound, ids, raw, own, shared = self._sprite(num)
-        if aid in own and num not in self.mod_sprites:
+        if isinstance(num, tuple) or (aid in own and num not in self.mod_sprites):
             return raw
         if aid in shared:
             return bound
@@ -482,12 +571,7 @@ class Assets:
         a, ids = self.sprite(num)
         if a is None:
             return None
-        base = MOTION_BASE.get(motion)
-        first = [base + (7 if back else 1), base + 1] if base else []
-        for cand in first + [motion * 10 + (7 if back else 1), motion * 10 + 1, 6001, 1001, 1]:
-            if cand in ids:
-                return cand
-        return min(ids) if ids else None
+        return pick_anim(ids, motion, back)
 
     def info(self, num, aid):
         key = (num, aid)
@@ -601,14 +685,15 @@ AREA_LIFT = 1.5                                                                 
 
 class Batch:
     """records of one frame: (draw queue, sort key (bigger = nearer), submission number, blend, page, vertex array
-    (n, FLOATS), writes depth).  Screen-space batches use the key alone (queue 0)."""
+    (n, FLOATS), writes depth, nearest).  Screen-space batches use the key alone (queue 0).  `nearest`: sample the
+    page's texels with GL_NEAREST for this record (the game point-samples indexed ANM sprites; 0x1402f3650)"""
 
     def __init__(self):
         self.items = []
 
-    def add(self, key, blend, page, verts, queue=0, zwrite=False):
+    def add(self, key, blend, page, verts, queue=0, zwrite=False, nearest=False):
         if len(verts):
-            self.items.append((queue, key, len(self.items), blend, page, verts, zwrite))
+            self.items.append((queue, key, len(self.items), blend, page, verts, zwrite, bool(nearest)))
 
     def ordered(self):
         """the game's order: queue by queue; the sorted queue back to front, the others as drawn"""
@@ -618,6 +703,47 @@ class Batch:
 def _quad_tris(p0, p1, p2, p3):
     """two triangles of a quad TL, TR, BR, BL -> (6, 3)"""
     return np.array([p0, p1, p2, p0, p2, p3])
+
+
+def texture_nearest(f, it):
+    """True when an ANM draw item's texture is 8-bit indexed: the game point-samples those (anm_flush_draw_packets
+    0x1402f3650: *(char *)(tex + 0x24) == 9 -> point); 32-bit ANM pictures use the linear filter"""
+    try:
+        return bool(f.textures[it.tex_global].indexed())
+    except Exception:
+        return False
+
+
+def sprite_look(ac):
+    """what the sprite functions of Assets take for a stage actor: its sprite number, or ("own", number) for one that
+    plays its file's own animations only (stage._h_anm)"""
+    return ("own", ac.sprite) if getattr(ac, "own", False) and ac.sprite is not None else ac.sprite
+
+
+def cell_blend(cell):
+    """how the game mixes an ANM cell with the picture (anm.blend_mode): glows are added, not pasted"""
+    return {2: BLEND_ADD, 3: BLEND_ADD, 4: BLEND_MUL}.get(anm.blend_mode(cell), BLEND_ALPHA)
+
+
+def item_triangles(it, tw, th):
+    """(points, texture coordinates 0..1, colours RGBA 1.0 = unchanged) of an ANM draw item's triangles.
+    A plain cell is two triangles in one colour.  A mesh node (it.ext: its own centre point and texture offsets, one
+    colour per corner) is four triangles around the centre, as the game draws it and anm._draw_mesh does: a scrolling or
+    zoomed background, a fade across the cell"""
+    c, col = it.cell, tuple(it.color)
+    unit = np.array([128.0, 128.0, 128.0, 255.0])
+    uv = np.array([[c.x, c.y], [c.x + c.w, c.y], [c.x + c.w, c.y + c.h], [c.x, c.y + c.h]], float)
+    pts = np.array(it.quad, float)
+    ext = getattr(it, "ext", None)
+    if ext is None or len(col) < 20 or not (np.any(ext[1]) or any(col[:4] != col[i:i + 4] for i in (4, 8, 12, 16))):
+        idx = [0, 1, 2, 0, 2, 3]
+        cc = np.tile(np.array(col[:4], float) / unit if len(col) else np.ones(4), (6, 1))
+        return pts[idx], uv[idx] / [tw, th], cc
+    off = np.array(ext[1], float)
+    uv = np.vstack([uv + off[:4], [[c.x + c.w / 2.0, c.y + c.h / 2.0] + off[4]]])
+    pts = np.vstack([pts, np.array(ext[0], float)[None]])
+    idx = [0, 1, 4, 1, 2, 4, 2, 3, 4, 3, 0, 4]
+    return pts[idx], uv[idx] / [tw, th], (np.array(col[:20], float).reshape(5, 4) / unit)[idx]
 
 
 class GLRenderer:
@@ -713,7 +839,7 @@ class GLRenderer:
 
     def _draw_map(self, gl, st, M):
         mapc = st.screen.map_color.get()
-        if self.map is None or mapc[3] <= 0.003:
+        if self.map is None or mapc[3] <= 0.003 or not getattr(st.screen, "map_visible", True):
             return
         key, vao, vbo, ranges = self._map_buffers(gl)
         self.atlas.flush(gl)
@@ -766,14 +892,19 @@ class GLRenderer:
         if self.show_area and mapc[3] > 0.01:
             self._area(world, st, mapc)
         cut = 0.0
+        self._screen_cam = cam
         for a, ac in st.actors.items():
             if not getattr(ac, "exists", True):   # cmd_6488 actor, 0: hidden (unit +0x2e6 = 0)
                 continue
             if ac.screen:
                 shown = self._screen_actor(screen, st, a, ac)
                 # bars and dim come with a portrait cut-in only (PREVIEWDIAG3: Dazzling Eyes' portrait: bars rows 0-84
-                # and 290-359 of 360, the battle at 0.56; Flonnezilla's screen-layer giant, sprite 9105: neither)
-                if is_portrait(ac.sprite):
+                # and 290-359 of 360, the battle at 0.56; Flonnezilla's screen-layer giant, sprite 9105: neither).
+                # A 6411 portrait sets ac.portrait; 10000+ battle looks (e.g. a DRPG target look 14930) do not.
+                portrait = getattr(ac, "portrait", None)
+                if portrait is None:
+                    portrait = is_portrait(ac.sprite)
+                if portrait:
                     cut = max(cut, shown)
             else:
                 if self.show_shadows and mapc[3] > 0.01:
@@ -795,11 +926,13 @@ class GLRenderer:
             self._particles(world, st, view, cam)
         fade = float(st.screen.fade.get()[0])
         if abs(fade) > 0.5:
-            c = 0.0 if fade > 0 else 1.0
+            # cmd_2800 sets the RGB of a negative (white-side) fade; positive levels fade to black (fade_draw
+            # 0x1403f8fe0 packs the stored byte colour, alpha = -level)
+            col = np.array([0.0, 0.0, 0.0]) if fade > 0 else np.asarray(getattr(st.screen, "fade_color", [1.0, 1.0, 1.0]))
             al = min(1.0, abs(fade) / 128.0)
             fq = np.array([[-1, 1, 0], [1, 1, 0], [1, -1, 0], [-1, -1, 0]], np.float32)
             screen.add(1e9, BLEND_ALPHA, wr[0], self._verts(fq[tri], np.zeros((6, 2)), np.tile(wr[1], (6, 1)),
-                                                            np.tile([c, c, c, al], (6, 1))))
+                                                            np.tile([col[0], col[1], col[2], al], (6, 1))))
         return world, screen
 
     @staticmethod
@@ -867,9 +1000,10 @@ class GLRenderer:
 
     # ---- units
     def _actor(self, batch, st, a, ac, view, cam):
-        num = ac.sprite
-        if not ac.exists or num is None:
+        num = sprite_look(ac)
+        if not ac.exists or getattr(ac, "destroyed", False) or num is None:
             return
+        own = isinstance(num, tuple)
         tint = ac.tint.get()
         if a not in (choreo.CASTER, choreo.TARGET):
             pass
@@ -887,15 +1021,17 @@ class GLRenderer:
             aid = abs(int(ac.anim))
             ids = self.assets.sprite(num)[1]
             if aid not in ids:
-                aid = self.assets.anim_for(num, aid // 10, seen_back)
+                aid = self.assets.own_anim(num, aid) if own else self.assets.anim_for(num, aid // 10, seen_back)
             mirror = ac.anim < 0
         else:
             aid = self.assets.anim_for(num, ac.motion, seen_back)
+            if own and aid is None:
+                aid = self.assets.own_anim(num, 0)
         wtype = self.weapon if a == choreo.CASTER or ac.copy == choreo.CASTER else None
         seek = getattr(ac, "seek", 0.0)
         rel = tuple(r - seek for r in getattr(ac, "releases", ()))
         items = self.assets.sprite_items(num, aid, t - seek, wtype, releases=rel, start=seek) if aid is not None else []
-        if not items:
+        if not items and not own:              # (an own animation's empty frame shows nothing)
             for fb in (6001, 1001, 1, 11):
                 if fb != aid and fb in self.assets.sprite(num)[1]:
                     items = self.assets.sprite_items(num, fb, t, wtype)
@@ -905,10 +1041,15 @@ class GLRenderer:
             return
         base = ac.place(st)
         sc = ac.scale.get() * SPRITE_SCALE
+        # cmd_65b2: post-rotation local scale (owner +60/+62), applied after the sprite's own turn
+        s2 = getattr(ac, "scale2", None)
+        if s2 is not None:
+            k2 = s2.get()
+            sc = sc * np.array([k2[0], k2[1], 1.0])
         sx = sc[0] * (-1.0 if mirror else 1.0)
         sy = sc[1]
         dim = None                       # cmd_6480 10000 dims the units not in the skill (none on this stage)
-        pos_l, uv_l, rect_l, col_l, pages = [], [], [], [], []
+        pos_l, uv_l, rect_l, col_l, kinds = [], [], [], [], []
         # the sprite's turn (cmd_65b4 / 65b8; the game's sprite draw 0x1402f1b47): in the sprite's own pixels (y down)
         # around the pivot (stored value x 0.0625), clockwise for positive angles, before the sprite is mirrored;
         # then the pixel shift of cmd_65bc (not mirrored)
@@ -932,27 +1073,21 @@ class GLRenderer:
                 continue
             page, (u0, v0, du, dv) = self.atlas.add(key, rgba)
             tw, th = self.atlas.sizes[key]
-            q = it.quad
-            corners = []
-            for i in range(4):
-                x, y = q[i][0], q[i][1]
-                if ang:
-                    x, y = px + (x - px) * ca - (y - py) * sa, py + (x - px) * sa + (y - py) * ca
-                corners.append(base + right * (x * sx + ou) + up * (-y * sy + ov))
-            tri = _quad_tris(*corners)
-            uvq = np.array([[c.x / tw, c.y / th], [(c.x + c.w) / tw, c.y / th],
-                            [(c.x + c.w) / tw, (c.y + c.h) / th], [c.x / tw, (c.y + c.h) / th]])
-            uvt = uvq[[0, 1, 2, 0, 2, 3]]
-            col = np.array(it.color[:4], float) if len(it.color) else np.array([128, 128, 128, 255.0])
-            cc = np.array([col[0] / 128.0, col[1] / 128.0, col[2] / 128.0, col[3] / 255.0])
+            q, uvt, cc = item_triangles(it, tw, th)
+            x, y = q[:, 0], q[:, 1]
+            if ang:
+                x, y = px + (x - px) * ca - (y - py) * sa, py + (x - px) * sa + (y - py) * ca
+            tri = base + np.outer(x * sx + ou, right) + np.outer(-y * sy + ov, up)
             cc = cc * np.array([tint[0], tint[1], tint[2], alpha])
             if dim is not None:
                 cc = cc * dim
             pos_l.append(tri)
             uv_l.append(uvt)
-            rect_l.append(np.tile([u0, v0, -du, dv], (6, 1)))
-            col_l.append(np.tile(cc, (6, 1)))
-            pages.append(page)
+            rect_l.append(np.tile([u0, v0, -du, dv], (len(tri), 1)))
+            col_l.append(cc)
+            # indexed ANM textures are sampled POINT by the game (anm_flush_draw_packets 0x1402f3650: tex[36]==9 ->
+            # render_state_word &= ~0x1800000000); 32-bit textures get the bilinear filter
+            kinds.append((page, texture_nearest(f, it), cell_blend(c)))
         if not pos_l:
             return
         # sorted by its feet brought 7 map units nearer (the game's sprite key), so a circle on the ground under it
@@ -963,14 +1098,21 @@ class GLRenderer:
         # PREVIEWDIAG3: Flonnezilla's jets (6492 1001-1003, 500) hang in front of the sky backdrop 1919 (3ca0 -800);
         # without it the farthest jet, 1002, was hidden behind the backdrop
         zb = float(getattr(ac, "depth", 0.0)) * stg.MAP
-        # one record per atlas page (normally all on one)
-        pages = np.array(pages)
-        for pg in set(pages.tolist()):
-            sel = np.nonzero(pages == pg)[0]
-            batch.add(key, BLEND_ALPHA, pg, self._verts(np.concatenate([pos_l[i] for i in sel]),
-                                                        np.concatenate([uv_l[i] for i in sel]),
-                                                        np.concatenate([rect_l[i] for i in sel]),
-                                                        np.concatenate([col_l[i] for i in sel]), zb), UNIT_QUEUE)
+        # one record per run of cells on the same atlas page, sampler filter and blend mode (normally one): the cells stay
+        # in the order the game draws them
+        for (pg, near, blend), sel in itertools.groupby(range(len(kinds)), key=kinds.__getitem__):
+            sel = list(sel)
+            v = self._verts(np.concatenate([pos_l[i] for i in sel]),
+                            np.concatenate([uv_l[i] for i in sel]),
+                            np.concatenate([rect_l[i] for i in sel]),
+                            np.concatenate([col_l[i] for i in sel]), zb)
+            if near:
+                try:
+                    batch.add(key, blend, pg, v, UNIT_QUEUE, nearest=True)
+                except TypeError:                    # a test/fake Batch without the filter argument
+                    batch.add(key, blend, pg, v, UNIT_QUEUE)
+            else:
+                batch.add(key, blend, pg, v, UNIT_QUEUE)
 
     def _shadow_rect(self):
         """a soft round shadow picture (the game uses a texture of its own; this one is measured to look the same)"""
@@ -987,7 +1129,7 @@ class GLRenderer:
 
     def _shadow(self, batch, st, ac, mapc):
         """a unit's shadow on the ground under it (it stays on the ground when the unit jumps)"""
-        if not ac.exists or ac.sprite is None or not getattr(ac, "shadow", True):
+        if not ac.exists or getattr(ac, "destroyed", False) or ac.sprite is None or not getattr(ac, "shadow", True):
             return
         alpha = float(ac.tint.get()[3]) * float(min(1.0, mapc[3]))
         if alpha <= 0.01:
@@ -998,55 +1140,116 @@ class GLRenderer:
         except Exception:
             gy = 0.0
         r = float(self.shadow_sizes.get(ac.sprite, 6) or 6) * SHADOW_SIZE * stg.MAP * float(abs(ac.scale.get()[0]))
+        # cmd_6478 / 647c: the shadow tween block (unit+608) scales the 5.0 x 5.0 map-unit shadow quad's W / H
+        sk = getattr(ac, "shadow_k", None)
+        kx, kz = (tuple(sk.get()) if sk is not None else (1.0, 1.0))
+        rx, rz = max(0.0, r * kx), max(0.0, r * kz)
+        if rx <= 0.0 or rz <= 0.0:
+            return
         x, y, z = float(p[0]), gy + SHADOW_LIFT, float(p[2])
         page, (u0, v0, du, dv) = self._shadow_rect()
-        quad = _quad_tris([x - r, y, z - r], [x + r, y, z - r], [x + r, y, z + r], [x - r, y, z + r])
+        quad = _quad_tris([x - rx, y, z - rz], [x + rx, y, z - rz], [x + rx, y, z + rz], [x - rx, y, z + rz])
         uv = np.array([[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]], float)
         batch.add(0.0, BLEND_ALPHA, page, self._verts(quad, uv, np.tile([u0, v0, -du, dv], (6, 1)),
                                                       np.tile([0.0, 0.0, 0.0, SHADOW_ALPHA * alpha], (6, 1))),
                   SHADOW_QUEUE)
 
-    def _screen_actor(self, batch, st, a, ac):
-        """a cut-in: its sprite in 720p screen pixels around the screen centre (clip space here); -> opacity.
-        D5 puts a screen-layer actor at x / 10 + 640, y / 10 + 360 of a 1280 x 720 screen (6660 0x140171220, 6664
-        0x140171430); the kit read 1080p before PREVIEWDIAG2, which drew scene sprites at 2/3 size and 2/3 of the way
-        out (Flonnezilla's 1008 never left the screen; Sexy Beam's curtain frame, sprite 9252 anim 10 = 1286 x 724
-        sprite pixels at 100 %, filled 2/3 of the screen).  Portrait cut-ins (6411: picture files 10000 + sprite,
-        authored 1080 pixels tall) are drawn at 2/3 (portrait_scale; recorded PREVIEWDIAG3)"""
+    def _screen_actor(self, batch, st, a, ac, cam=None):
+        """an actor on the screen layer (cmd_6460): its sprite in 720p pixels around the screen centre (clip space
+        here); -> opacity.  D5 puts a screen-layer actor at x / 10 + 640, y / 10 + 360 of a 1280 x 720 screen (6660
+        0x140171220, 6664 0x140171430), with z = 50 - o / 10 (operand 4).  The kit read 1080p before PREVIEWDIAG2.
+        Sprite pixels are 1:1 at 65a0 100 % for a unit bank, except sprite numbers 10000-19999 / 30000-39999, which
+        anm_owner_render_special_mode 0x1402f1a90 scales by 0.67 (portraits 2/3 in the kit; a DRPG battle look like
+        14930 is in that range too).  cmd_6500 picks an exact animation id (negative = mirrored); cmd_6510 chooses the
+        front/back page from facing (unit_set_pose).  Draw order is queue 6's depth (screen_actor_key)."""
         num = ac.sprite
-        if not ac.exists or num is None:
+        if not ac.exists or getattr(ac, "destroyed", False) or num is None:
             return 0.0
         alpha = float(ac.tint.get()[3] * ac.fade.get()[0])
         if alpha <= 0.003:
             return 0.0
-        aid = abs(int(ac.anim)) if ac.anim else 8000
+        look = sprite_look(ac)
+        own = isinstance(look, tuple)
+        anim = getattr(ac, "anim", None)
+        motion_set = bool(getattr(ac, "motion_set", False))
+        mirror = False
+        if anim is not None:
+            aid = abs(int(anim))
+            mirror = int(anim) < 0
+            if own:
+                aid = self.assets.own_anim(look, aid)
+        elif motion_set:
+            if cam is None:
+                cam = getattr(self, "_screen_cam", None)
+            right, up, back = cam if cam is not None else (np.array([1.0, 0.0, 0.0]), np.array([0.0, 1.0, 0.0]),
+                                                           np.array([0.0, 0.0, 1.0]))
+            dirv = getattr(ac, "dir", None)
+            if dirv is not None:
+                d3 = np.array([dirv[0], 0.0, dirv[1]], float)
+                facing_right = float(d3 @ right) > 0
+                seen_back = float(d3 @ back) < 0
+            else:
+                facing_right = seen_back = False
+            if own:
+                aid = self.assets.own_anim(look, int(getattr(ac, "motion", 0)))
+            else:
+                aid = self.assets.anim_for(num, int(getattr(ac, "motion", 0)), seen_back)
+            if aid is None:
+                return 0.0
+            mirror = facing_right
+        else:
+            aid = 8000
+            if own:
+                aid = self.assets.own_anim(look, aid)
         t = ac.mtime
-        items = self.assets.sprite_items(num, aid, t)
+        seek = float(getattr(ac, "seek", 0.0))
+        rel = tuple(r - seek for r in getattr(ac, "releases", ()))
+        if seek or rel:
+            items = self.assets.sprite_items(look, aid, t, releases=rel, start=int(seek))
+        else:
+            items = self.assets.sprite_items(look, aid, t)
         if not items:
             return 0.0
         sc = ac.scale.get()
         cx, cy = ac.spos.get()
         to_clip = np.array([1.0 / SCREEN_HALF[0], -1.0 / SCREEN_HALF[1]])
         k = portrait_scale(num)
+        # cmd_65a0 sx/sy and the mirror (negative 6500 anim id) are the sprite's own scale; the turn of cmd_65b4 /
+        # 65b8 (unit_rotate 0x14014c820, unit_rotate_eased 0x14014c6d0) is applied after that scale (row-vector
+        # diag(sx, sy) * R in anm_owner_render_special_mode 0x1402f1a90), clockwise for positive angles in the
+        # sprite's y-down pixels.  ac.pivot is the script pivot x 3, drawn x 0.0625 (y above the feet as in _actor).
+        sx = sc[0] * k * (-1.0 if mirror else 1.0)
+        sy = sc[1] * k
+        ang = math.radians(ac.angle % 360.0) if getattr(ac, "angle", 0.0) % 360.0 else 0.0
+        ca, sa = math.cos(ang), math.sin(ang)
+        piv = getattr(ac, "pivot", (0.0, 0.0))
+        px, py = float(piv[0]) * 0.0625 * sx, -float(piv[1]) * 0.0625 * sy
         tint = ac.tint.get()
+        key = screen_actor_key(ac)
         for f, it in items:
             c = it.cell
             if c.w == 0 or c.h == 0:
                 continue
-            key, rgba = self._cell_texture(f, it, ac.palette)
+            key_t, rgba = self._cell_texture(f, it, ac.palette)
             if rgba is None:
                 continue
-            page, (u0, v0, du, dv) = self.atlas.add(key, rgba)
-            tw, th = self.atlas.sizes[key]
-            q = np.array(it.quad, float) * sc[:2] * k + [cx, cy]
-            p = np.c_[q * to_clip, np.zeros(4)]
-            uvq = np.array([[c.x / tw, c.y / th], [(c.x + c.w) / tw, c.y / th],
-                            [(c.x + c.w) / tw, (c.y + c.h) / th], [c.x / tw, (c.y + c.h) / th]])
-            col = np.array(it.color[:4], float)
-            cc = np.array([col[0] / 128.0, col[1] / 128.0, col[2] / 128.0, col[3] / 255.0]) *                 np.array([tint[0], tint[1], tint[2], alpha])
-            idx = [0, 1, 2, 0, 2, 3]
-            batch.add(6e8, BLEND_ALPHA, page, self._verts(p[idx], uvq[idx], np.tile([u0, v0, -du, dv], (6, 1)),
-                                                          np.tile(cc, (6, 1))))
+            page, (u0, v0, du, dv) = self.atlas.add(key_t, rgba)
+            tw, th = self.atlas.sizes[key_t]
+            q, uvt, cc = item_triangles(it, tw, th)
+            x, y = q[:, 0] * sx, q[:, 1] * sy
+            if ang:
+                x, y = px + (x - px) * ca - (y - py) * sa, py + (x - px) * sa + (y - py) * ca
+            q = np.c_[x + cx, y + cy]
+            v = self._verts(np.c_[q * to_clip, np.zeros(len(q))], uvt, np.tile([u0, v0, -du, dv], (len(q), 1)),
+                            cc * np.array([tint[0], tint[1], tint[2], alpha]))
+            blend = cell_blend(c)
+            if texture_nearest(f, it):
+                try:
+                    batch.add(key, blend, page, v, nearest=True)
+                except TypeError:
+                    batch.add(key, blend, page, v)
+            else:
+                batch.add(key, blend, page, v)
         return alpha
 
     def _cell_texture(self, f, it, variant):
@@ -1080,30 +1283,21 @@ class GLRenderer:
             self.pick[k] = (centre_px[0], centre_px[1], centre_px[0], centre_px[1], centre_px)
             return
         q = st.q
-        sc = sl.scale.get().copy()
+        sc = st.fx_scale(sl) if hasattr(st, "fx_scale") else sl.scale.get().copy()
         if q % 2 and SWAP_SCALE_ON_SIDE_FACING:
             sc[0], sc[2] = sc[2], sc[0]
         if not np.any(np.abs(sc) > 1e-6):
             self.pick[k] = (centre_px[0], centre_px[1], centre_px[0], centre_px[1], centre_px)
             return
-        R = rot_matrix(sl.rot.get(), sl.rot_order)
-        if sl.rot2_order is not None or np.any(np.abs(sl.rot2.get()) > 1e-6):
-            R = rot_matrix(sl.rot2.get(), (sl.rot2_order or 6) - 6) @ R
-        if TURN_EFFECTS_WITH_FACING:
-            R = quarter_matrix(q) @ R
+        rot2 = st.fx_rot2(sl) if hasattr(st, "fx_rot2") else sl.rot2.get()
+        R = effect_rotation(sl.rot.get(), sl.rot_order, rot2, sl.rot2_order, q)
         S = np.diag(sc * MODEL_TO_SCRIPT)
         inst = R @ S
         nsc = sl.nscale.get()
         local = LOCAL_SCALE and not np.allclose(np.abs(sc), abs(sc[0]), rtol=1e-4)
         right, up, back = cam
-        bill_model = sl.billboard if sl.billboard >= 0 else m.billboard
         zb = float(sl.zbias)
         roll = -sl.rot.get()[2]                       # the render frame's roll (see FLIP_XZ)
-        cr, sr = math.cos(math.radians(roll)), math.sin(math.radians(roll))
-        r_full, u_full = right * cr + up * sr, up * cr - right * sr
-        r_y = np.array([right[0], 0.0, right[2]])
-        r_y /= max(1e-6, np.linalg.norm(r_y))
-        b_y = np.cross(r_y, [0.0, 1.0, 0.0])
         frame = sl.frame
         recs = []                         # (queue, key, blend, page, vertices): one per piece, in model order
         for pi, nm, alpha in m.pose(frame):
@@ -1120,15 +1314,20 @@ class GLRenderer:
                 N3 = N3 * np.array([[1.0], [-1.0], [1.0]])
                 T = T * np.array([1.0, -1.0, 1.0])
             for g in m.parts[pi]:
-                bill = (bill_model if bill_model else g.bill) if sl.face_cam else 0
+                bill = billboard_kind(m.billboard, sl.billboard, g.bill, sl.face_cam)
                 if bill:
-                    # facing the camera: the node's place goes through the instance, its shape doesn't turn
-                    centre = world_pos + (R @ T if local else inst @ T)
+                    # facing the camera: the node's shape is laid on the camera's axes.  An object in mode 1 / 2 has
+                    # its node places on them too (0x1402ff650 multiplies the whole model by the camera basis), so a
+                    # flame lifted inside its model does not come nearer as it grows (29006); a part that billboards
+                    # by itself keeps the place the instance's own turn gave it
                     shape = (g.pos @ N3.T) * (sc * MODEL_TO_SCRIPT)
-                    if bill == 2:
-                        pos = centre + np.outer(shape[:, 0], r_y) + np.outer(shape[:, 1], [0.0, 1.0, 0.0])                             + np.outer(shape[:, 2], b_y)
+                    whole = billboard_kind(m.billboard, sl.billboard, 0, sl.face_cam)
+                    if whole:
+                        place = T if local else T * sc * MODEL_TO_SCRIPT
+                        centre = world_pos + place @ billboard_axes(whole, right, up, back, roll)
                     else:
-                        pos = centre + np.outer(shape[:, 0], r_full) + np.outer(shape[:, 1], u_full)                             + np.outer(shape[:, 2], back)
+                        centre = world_pos + (R @ T if local else inst @ T)
+                    pos = centre + shape @ billboard_axes(bill, right, up, back, roll)
                 elif local:
                     pos = world_pos + (g.pos @ N3.T + T) @ R.T
                 else:
@@ -1271,12 +1470,12 @@ class GLRenderer:
         cur = None
         run_start, run_n = 0, 0
         zw = False
-        for _q, _k, _n, blend, page, v, zwrite in items:
-            key = (blend, page, zwrite)
+        for _q, _k, _n, blend, page, v, zwrite, nearest in items:
+            key = (blend, page, zwrite, nearest)
             if key != cur:
                 if run_n:
                     gl.glDrawArrays(GL_TRIANGLES, run_start, run_n)
-                self._state(gl, blend, page)
+                self._state(gl, blend, page, nearest)
                 if zwrite != zw:
                     gl.glDepthMask(bool(zwrite))
                     zw = zwrite
@@ -1290,8 +1489,12 @@ class GLRenderer:
             gl.glDepthMask(False)
         return first
 
-    def _state(self, gl, blend, page):
+    def _state(self, gl, blend, page, nearest=False):
         gl.glBindTexture(GL_TEXTURE_2D, self.atlas.pages[page]["tex"])
+        # sampler filter: POINT for indexed ANM sprites, LINEAR for OBF effects, particles, map and 32-bit pictures
+        flt = GL_NEAREST if nearest else GL_LINEAR
+        gl.glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, flt)
+        gl.glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, flt)
         self.prog.setUniformValue(self.loc_mul, 1.0 if blend == BLEND_MUL else 0.0)
         if blend == BLEND_OPAQUE:
             gl.glDisable(GL_BLEND)

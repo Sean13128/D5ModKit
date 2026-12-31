@@ -1,5 +1,7 @@
 # D5 Mod Kit — Disgaea 5 Complete modding studio
 
+> **This fork tests changes on main.** [What’s new](CHANGELOG.md) · [Testing guide](TESTING.md) for the offline viewer, imported Recruiter and Character Bank. The download instructions below describe the stable release. This checkout requires your own game and packs.
+
 D5 Mod Kit is a free, unofficial modding studio for Disgaea 5 Complete on PC that lets players change the game without touching a hex editor or a line of code. It reads the game’s own files (characters, classes, skills, items, stages, sprites, music, dialogue and scripts), shows them in a friendly interface, and saves every change into self-contained mods that install into the game with one click and come out again just as cleanly. With it you can create new recruitable characters and classes from the game’s own cast, from Disgaea RPG sprites or from any fan-made sprite sheet; give characters outfits with their own faces and colours; design new skills and edit their animations, areas and numbers in a 3D preview; build and populate battle stages in 3D, from existing maps or out of blocks; put your own music in the game with proper loops; and tweak the database behind all of it. Its purpose is to make deep, shareable Disgaea 5 modding accessible to anyone who loves the game, while keeping their saves and original files safe.
 
 
@@ -111,7 +113,7 @@ done. Tutorial 5 in the guide shows the folder layout.
 
 ---
 
-> **About this repository.** It holds the kit's code and documentation (version 1.5.8). The mods (outfits,
+> **About this repository.** It holds the kit's code and documentation (based on version 1.6.12). The mods (outfits,
 > Thunderlady, classes …), the Disgaea RPG reference art the outfit builder matches against
 > (`d5lib/data/drpg_ref_humanoid.pickle`) and the bundled Python come with the release zip, not with this repository:
 > they are drawn from Disgaea 5 / Disgaea RPG art. To run from a clone: `pip install -r requirements.txt`, then

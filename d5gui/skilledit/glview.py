@@ -156,7 +156,9 @@ class StageRenderer:
                          caster_y=0.0, target_y=float(targets[0][1]), view_yaw=self.view_yaw,
                          event_sheets=dict(self.event_sheets), class_sprites=dict(self.class_sprites),
                          targets=[tuple(t) for t in targets], area=area, reach=reach, cursor=cursor,
-                         heights=self.heights())
+                         heights=self.heights(),
+                         map_zero=(-origin[0] * stg.MAP, origin[1] * stg.MAP, -origin[2] * stg.MAP)
+                         if origin is not None else None)
 
     # ---- the editor's renderer interface
     @property

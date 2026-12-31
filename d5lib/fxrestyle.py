@@ -11,9 +11,9 @@ Where a skill's colours are:
 Greys and whites stay as they are (a white flash stays white); only warm hues move.
 
 Models with greyscale LA88 pictures carry no colour the kit can move, yet the game draws some of them orange, with a
-colour command or without (seen 2026-10-12 in Girl Laharl's skills: 107 and the smoke 119 orange, 106 white; the
-reason wasn't found -- not the slot colour, the vertex colours, the effect table, the picture header or its
-brightness).  A copy whose pictures are coloured shows exactly its own colours (tested in game), so the restyle gives
+colour command or without (seen 2026-10-12 in Girl Laharl's skills: 107 and the smoke 119 orange, 106 white).  Found
+2026-12-28: they are not greyscale but ARGB4444 with one coloured picture per "layer" (obf.py), so they could be moved like
+any other picture; the way below is kept because it is tested in the game.  A copy whose pictures are coloured shows exactly its own colours (tested in game), so the restyle gives
 every LA88 model of the skill (lightning ones aside) coloured pictures: "la": true in the effect entry -> every LA88
 picture becomes DXT5 (ARGB8888 when its sides aren't multiples of 4), coloured along the palette's gradient by its
 opacity (la_to_color); "layer": k bakes the softened layer the script picks most (cmd_3c30 ..., k), and those

@@ -193,7 +193,7 @@ def game_char_names(game_dir, kit_dir=None):
     return {r["id"]: r["name_EN"] for r in database.load_table("char.dat", fs.read("Database/Database_0.dat/char.dat")).rows}
 
 
-def companion(save_path):
+def companion(save_path, skill_ids=None):
     """(doc, why): the save's learned companion (`<save>.d5learn.json`) when it is bound to these exact save bytes.
     doc None + why None = no companion; doc None + why = one exists but is stale/unreadable (the game would refuse it too)"""
     path = str(save_path) + SIDECAR_SUFFIX
@@ -205,8 +205,30 @@ def companion(save_path):
         doc = learned.sidecar_read(path)
         raw = Path(save_path).read_bytes()
         want = doc["save"]
-        if doc["kind"] != "d5modkit.learned" or want["size"] != len(raw) or want["sha256"] != hashlib.sha256(raw).hexdigest():
+        if (not isinstance(doc, dict) or doc.get("kind") != "d5modkit.learned"
+                or doc.get("schema") not in learned.SIDECAR_SCHEMAS_READ
+                or not isinstance(want, dict) or want.get("size") != len(raw)
+                or want.get("sha256") != hashlib.sha256(raw).hexdigest()):
             return None, "it does not match the save bytes"
+        units = doc.get("units")
+        quarantine = doc.get("quarantine", [])
+        if not isinstance(units, dict) or not isinstance(quarantine, list):
+            return None, "its units or quarantine data is malformed"
+        for key, unit in units.items():
+            if not isinstance(key, str) or not re.fullmatch(r"[0-9a-fA-F]{1,16}", key) or not isinstance(unit, dict):
+                return None, "its unit records are malformed"
+            ids = unit.get("learned", [])
+            if not isinstance(ids, list) or any(not isinstance(i, int) or isinstance(i, bool) for i in ids):
+                return None, f"learned ids for serial {key} are malformed"
+        for q in quarantine:
+            if (not isinstance(q, dict) or not isinstance(q.get("serial"), int)
+                    or isinstance(q.get("serial"), bool) or not isinstance(q.get("id"), int)
+                    or isinstance(q.get("id"), bool)):
+                return None, "its quarantine records are malformed"
+        if skill_ids is not None:
+            ok, problems, _ = learned.sidecar_validate(doc, str(save_path), skill_ids)
+            if not ok:
+                return None, "; ".join(problems)
         return doc, None
     except (OSError, ValueError, KeyError, TypeError) as ex:
         return None, f"it is unreadable ({ex})"
@@ -219,7 +241,7 @@ def write_companion(save_path, doc):
     learned.sidecar_write(str(save_path) + SIDECAR_SUFFIX, doc)
 
 
-def export(save_path, want, bank_dir, vanilla, move=False, live=False, kit_dir=None, serial=None):
+def export(save_path, want, bank_dir, vanilla, move=False, live=False, kit_dir=None, serial=None, skill_ids=None):
     """the unit -> a bank file.  move: then take it out of the save copy, as the game's Dismiss does (the bank file
     is written first, so a failed removal never loses the unit; when the removal fails and the save still holds the
     unit, the bank file is taken back so the unit is not in both).
@@ -228,7 +250,7 @@ def export(save_path, want, bank_dir, vanilla, move=False, live=False, kit_dir=N
     written = []
     try:
         with protected(save_path, live, kit_dir, write=move) as backup:
-            return _export(save_path, want, bank_dir, vanilla, move, backup, serial, written)
+            return _export(save_path, want, bank_dir, vanilla, move, backup, serial, written, skill_ids)
     except BaseException:
         if move and written and _holds(save_path, written[1]):
             os.remove(written[0])
@@ -262,7 +284,7 @@ def _write_new(folder, stem, text):
     return out
 
 
-def _export(save_path, want, bank_dir, vanilla, move, backup, serial=None, written=None):
+def _export(save_path, want, bank_dir, vanilla, move, backup, serial=None, written=None, skill_ids=None):
     save = savegame.Save(str(save_path))
     slot = find_unit(save, want)
     unit = savegame.Unit(save, slot)
@@ -271,9 +293,13 @@ def _export(save_path, want, bank_dir, vanilla, move, backup, serial=None, writt
     why = story_locked(unit.cls, vanilla, unit.reserve)
     if why:
         raise Refused(f"story-locked: {why}")
-    comp, _ = companion(save_path)
+    comp, comp_error = companion(save_path, skill_ids)
+    if comp_error:
+        raise Refused(f"the save's .d5learn.json companion is not usable ({comp_error}); nothing was changed")
     key = f"{unit.serial:016x}"
     extra = {unit.serial: ((comp or {}).get("units", {}).get(key) or {}).get("learned") or []}
+    quarantine = [dict(serial=int(q["serial"]), id=int(q["id"]))
+                  for q in ((comp or {}).get("quarantine") or []) if int(q["serial"]) == unit.serial]
     gear = 0
     if move:
         try:
@@ -285,6 +311,7 @@ def _export(save_path, want, bank_dir, vanilla, move, backup, serial=None, writt
     gear = gear or len(unitbank.equipped(record))
     entry["record"] = unitbank.strip_items(record).hex()
     entry["unequipped"] = gear
+    entry["learned_quarantine"] = [q["id"] for q in quarantine]
     safe = re.sub(r"[^A-Za-z0-9]+", "_", entry["name"]).strip("_") or "unit"
     out = _write_new(bank_dir, f"{safe}-{entry['class']}-{entry['serial']}", json.dumps(unitbank.bank_doc([entry]), ensure_ascii=False))
     if written is not None:
@@ -325,6 +352,11 @@ def check_doc(doc, name="the bank file"):
     actual = struct.unpack_from("<I", raw, savegame.U_CLASS)[0]
     if actual != cls:
         raise Refused(f"{name} is inconsistent: it lists class {cls} but the unit record is class {actual}")
+    learned_extra = entry.get("learned_extra", [])
+    learned_quarantine = entry.get("learned_quarantine", [])
+    for field, values in (("learned_extra", learned_extra), ("learned_quarantine", learned_quarantine)):
+        if not isinstance(values, list) or any(not isinstance(i, int) or isinstance(i, bool) for i in values):
+            raise Refused(f"{name} is damaged: {field} must be a list of integer ids")
     return entry
 
 
@@ -362,6 +394,9 @@ def import_(bank_file, save_path, installed, vanilla, move=False, skill_ids=None
     live / kit_dir: see `protected` (a real save is backed up first and put back if it does not verify)
     allow_duplicate: import even when the save already holds this very unit (a bank file imported twice)"""
     entry = read_entry(bank_file)
+    if move and unitbank.equipped(unitbank.entry_record(entry)):
+        raise Refused("this bank file carries legacy equipped items; a move could duplicate gear already in the "
+                      "source save, so import was refused without changing the save")
     cls = int(entry["class"])
     if cls not in installed:
         raise Refused(f"class {cls} ({entry['name']}) is not in the installed char.dat: "
@@ -383,19 +418,27 @@ def import_(bank_file, save_path, installed, vanilla, move=False, skill_ids=None
         bad = unitbank.verify(save)
         if bad:
             raise Refused("the save would not verify, nothing written: " + "; ".join(bad))
-        comp, why = companion(save_path)
-        save.write()                     # reads its own bytes back before replacing the file
+        comp, why = companion(save_path, skill_ids)
         extra = res["learned_extra"].get(res["serial"]) or []
-        if comp is None and extra and why is None and skill_ids:
+        quarantine = entry.get("learned_quarantine") or []
+        if why:
+            raise Refused(f"the save's .d5learn.json companion is not usable ({why}); nothing was changed")
+        if (extra or quarantine) and comp is None and not skill_ids:
+            raise Refused("the unit carries extended learned evilities or quarantine, but this save has no usable "
+                          "companion and no Skill.dat was given; nothing was changed")
+        if (extra or quarantine) and learned is None:
+            raise Refused("this kit cannot carry the unit's learned-evility companion data; nothing was changed")
+        save.write()                     # reads its own bytes back before replacing the file
+        if comp is None and (extra or quarantine) and skill_ids:
             comp = learned.sidecar_doc(str(save_path), skill_ids, {})        # no companion yet: start one
         if comp is not None:
             if extra:
                 comp["units"][f"{res['serial']:016x}"] = dict(learned=sorted(set(extra)), name=entry["name"])
+            if quarantine:
+                comp.setdefault("quarantine", []).extend(
+                    dict(serial=res["serial"], id=int(i)) for i in sorted(set(quarantine)))
             write_companion(save_path, comp)
             res["companion"] = len(extra)
-        elif extra or why:
-            res["warnings"].append("the unit's evilities past the game's bitmap were not carried: " + (
-                f"the save's .d5learn.json companion is not usable ({why})" if why else "the save has no companion and no Skill.dat was given"))
     if backup:
         res["backup"] = backup
     if move:

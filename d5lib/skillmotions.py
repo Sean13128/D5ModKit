@@ -14,10 +14,15 @@ Reads the clean Disgaea 5 copy in ``Disgaea Source/`` (vanilla script, banks, re
 from __future__ import annotations
 
 import json
-import os
 from pathlib import Path
 
-CLEAN_GAME = Path(os.environ.get("D5_CLEAN_GAME", "/Volumes/Data/Projects/D5/Disgaea Source/Disgaea 5 Complete (Steam 803600)"))
+from . import paths as _paths
+
+# D5_CLEAN_GAME, the project's clean copy, else the user's install (paths.clean_game_dir)
+CLEAN_GAME = Path(_paths.clean_game_dir())
+# cmd_6510 motion -> animation base where it isn't motion x 10 (seen in game on humanoid classes, 2026-10-08):
+# 109 (cast) plays 1051 / 1057 (arms raised; 1091 is a plain stand), 151 plays the class's special 7011 (front only:
+# from behind the unit is invisible)
 MOTION_BASE = {109: 1050, 151: 7010}
 BANK = Path("files/Anime/ANM_HI_JP.dat")
 
@@ -25,6 +30,16 @@ BANK = Path("files/Anime/ANM_HI_JP.dat")
 def anims_of(motion):
     base = MOTION_BASE.get(motion, motion * 10)
     return (base + 1, base + 7)
+
+
+def pick_anim(ids, motion, back=False):
+    """the animation the skill viewer shows for a motion on a sprite with these animation ids.  One the sprite lacks shows
+    its first animation, as in the game: nothing at all in nearly every file, so a caster the game would hide is hidden"""
+    base = MOTION_BASE.get(motion, motion * 10)
+    for cand in (base + (7 if back else 1), base + 1, motion * 10 + (7 if back else 1), motion * 10 + 1):
+        if cand in ids:
+            return cand
+    return min(ids) if ids else None
 
 
 class Survey:

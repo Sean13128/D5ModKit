@@ -19,7 +19,7 @@ Mod data (patches/skills/skills.json, images next to it):
    "events":  {"<event id>": "<script text>"},                     custom choreography events
    "effects": {"<new effect id>": {"from": <effect id>, "textures": {"<index>": "<png file>"},
                                      "recolor": "<palette>" (optional, d5lib.fxrestyle: e.g. fire -> lightning),
-                                     "la": true (optional: LA88 pictures made coloured in the palette first,
+                                     "la": true (optional: ARGB4444 pictures made coloured in the palette first,
                                      "layer": k their softened layer k)}}}
 """
 import json
@@ -131,6 +131,7 @@ class Scripts:
         sc = cls(get(SCRIPT), pause)
         sc.ovl_scripts = overload_scripts(get)
         return sc
+
 
     def text(self, eid):
         e = self.ev.get(int(eid))
@@ -514,14 +515,105 @@ def make_custom(fs, mod, skill_id, from_root, sc=None):
     return block
 
 
+class ModEvents(dict):
+    """event id -> script event: the vanilla ones, plus mod events kept as text until something asks for them.  With
+    every character pack installed the parsed mod events took 900 MB, and one skill reads a handful (VIEWMEM1).
+    An event whose text does not parse is not there (or stays the vanilla one).  Whatever looks at all of them
+    parses all of them first, so this reads like the plain dict it replaces."""
+
+    def __init__(self, base=()):
+        super().__init__(base)
+        self._text = {}
+
+    def add_text(self, eid, text):
+        """a later text wins over an earlier one that parses, as when each was parsed at once"""
+        self._text.setdefault(int(eid), []).append(text)
+
+    def _settle(self, eid):
+        texts = self._text.pop(eid, None) if self._text else None
+        if texts:
+            from . import scriptpatch
+            for t in reversed(texts):
+                try:
+                    dict.__setitem__(self, eid, scriptpatch.parse_event_text(t))
+                    return
+                except Exception:
+                    pass
+
+    def _settle_all(self):
+        for eid in list(self._text):
+            self._settle(eid)
+
+    def __getitem__(self, eid):
+        self._settle(eid)
+        return dict.__getitem__(self, eid)
+
+    def __contains__(self, eid):
+        self._settle(eid)
+        return dict.__contains__(self, eid)
+
+    def get(self, eid, default=None):
+        self._settle(eid)
+        return dict.get(self, eid, default)
+
+    def __setitem__(self, eid, ev):
+        self._text.pop(eid, None)
+        dict.__setitem__(self, eid, ev)
+
+    def __delitem__(self, eid):
+        self._settle(eid)
+        dict.__delitem__(self, eid)
+
+    def pop(self, eid, *default):
+        self._settle(eid)
+        return dict.pop(self, eid, *default)
+
+    def setdefault(self, eid, default=None):
+        self._settle(eid)
+        return dict.setdefault(self, eid, default)
+
+    def update(self, *a, **k):
+        for eid, ev in dict(*a, **k).items():
+            self[eid] = ev
+
+    def __iter__(self):
+        self._settle_all()
+        return dict.__iter__(self)
+
+    def __len__(self):
+        self._settle_all()
+        return dict.__len__(self)
+
+    def __eq__(self, other):
+        self._settle_all()
+        return dict.__eq__(self, other)
+
+    __hash__ = None
+
+    def keys(self):
+        self._settle_all()
+        return dict.keys(self)
+
+    def values(self):
+        self._settle_all()
+        return dict.values(self)
+
+    def items(self):
+        self._settle_all()
+        return dict.items(self)
+
+    def copy(self):
+        self._settle_all()
+        return dict(dict.items(self))
+
+
 def with_mods(fs, mods):
     """vanilla scripts + the skill events / wrappers of `mods` (what the game runs once they are installed)"""
     base = vanilla_scripts(fs)
     sc = Scripts.__new__(Scripts)
     sc.sf = base.sf
-    sc.ev = dict(base.ev)
+    sc.ev = ModEvents(base.ev)
     sc.ovl_scripts = overload_scripts(fs.read, mods)
-    from . import scriptpatch
     for m in mods:
         d = m.load_patch(FOLDER, DATA_FILE) or {}
         events = dict(d.get("events", {}))
@@ -529,10 +621,7 @@ def with_mods(fs, mods):
             if e.get("choreography"):
                 events[str(wrapper_id(sid, sc.ovl_scripts))] = wrapper_text(sid, e["choreography"], sc.ovl_scripts)
         for k, t in events.items():
-            try:
-                sc.ev[int(k)] = scriptpatch.parse_event_text(t)
-            except Exception:
-                pass
+            sc.ev.add_text(k, t)
     return sc
 
 
@@ -571,7 +660,7 @@ def prepare(img, tex, fit="contain", scale=1.0, rotate=0.0, layer_count=None, tr
     each of `tile` columns (wall effects wrap the width once around a cylinder about 6x wider than tall: tile ~ 10 with
     fit='stretch' shows upright pictures).
     Additive textures (black = nothing, light adds up) get the picture on black, dimmed so it adds about as much
-    light as the original (brightness: None = that automatic factor, else a fixed one). LA88 textures get the
+    light as the original (brightness: None = that automatic factor, else a fixed one). ARGB4444 textures get the
     picture in every layer."""
     from PIL import Image
     img = (Image.open(img) if isinstance(img, (str, os.PathLike)) else img).convert("RGBA")

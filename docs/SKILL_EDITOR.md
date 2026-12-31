@@ -5,7 +5,7 @@ map -- and lets you change it on a timeline, without starting the game. Backend:
 simulation and edits), `d5lib/stage.py` (the battle stage frame by frame), `d5lib/battlemap.py` (maps),
 `d5lib/fxmodel.py` / `fxanim.py` (effect models), `d5lib/skillarea.py` (where it hits), `d5lib/presets.py`
 (building blocks). GUI: `d5gui/skilledit/` (`glrender.py` draws on the GPU). Without the kit's window:
-`python tools/render_skill.py SKILL OUTDIR` renders frames and a contact sheet the same way.
+`python tools/render_skill.py SKILL OUTDIR` renders frames and a contact sheet the same way; `python tools/d5view.py` is the fuller offline viewer (skill, normal attack, sprite and effect GIF/MP4, inspect report and preview-gap audit: [D5VIEW.md](D5VIEW.md)).
 How the game plays skills: [SKILL_ANIMATIONS.md](SKILL_ANIMATIONS.md).
 
 ## Using it
@@ -247,6 +247,7 @@ pictures);
 * **Camera**: a perspective camera looking at a target point from `distance` map units (700 = the battle view; a
   map unit is 10 script units). Pitch 30°, yaw −45° is the battle view. 3210 / 3220 aim, 3230 / 3240 zoom, 3260 /
   3280 turn by, 3268 turn to, 3290 back to the battle view, 325c stops the turning only (aim and zoom go on).
+  The roll is applied between pitch and yaw, not about the view axis (`docs/D5VIEW.md`, *How the camera is built*).
   **3250 / 3258 set the lens** (not a far clip): the vertical field of view is 27 008 / value degrees — the battle's
   5120 is a narrow 5.3° (projection [1][1] = 21.708), Macrocosm's planet scenes use 1500 (18°), 750 (36°) and 700
   (38.6°). Measured in every recording's camera block (value × field of view = 27 008.0 once settled); 0 = 5120.
@@ -312,13 +313,13 @@ pictures);
 * **Effects**: the show command's size IS the effect's size (size / 1000 on every axis at once, 0x140178750 →
   0x140089170) and `cmd_3c40` / `3c42` change that same value (percent; the later one wins); its 7th value is the
   frame step × 1000 (0 holds the frame — 3880 vanilla shows do); the play count hides it after its last run; played
-  backwards it starts again once its frame goes below −1 (0x140300c96).
+  backwards it ends or starts again once its frame goes below −1 (0x140300c96); its plays count down the same way.
   Rotation (3c64 / 3c68 / 3c6a) is roll, then pitch, then yaw; a second rotation (3c70 / 3c74) follows. The game
   builds these matrices in its y-down render frame, so in the kit's y-up frame the x and z angles turn the other way
   (checked on Macrocosm's space rings, 903 turned 0 / 30 / −120: round rings around Killia as in the recording). 3cb8 sizes
   each piece of the model without moving the pieces apart. Mesh flags: blending (1 normal, 2 adds light, 3 takes
   light away; `cmd_3cd6` overrides), flipbooks (count, delay, length, end mode; each picture's own duration),
-  billboards (the model's mode or per piece; `cmd_3cd8` overrides), LA88 layer (`cmd_3c30`). The map hides what is
+  billboards (the model's mode or per piece; `cmd_3cd8` overrides), colour set (`cmd_3c30`). The map hides what is
   below its floor (depth), as in the game.
 * **HUD** (Scene bar: HUD): the skill's name, a number for every hit (its share of the skill's damage in %) and the
   running total, with the game's digit pictures.
@@ -400,19 +401,10 @@ Result: skills whose own drawing commands are all simulated 50 -> 66 of 519; uns
   `$60400 + i` (e.g. `$60800 + i`, `$62100 + i`) stay 0.
 * Moves other than 6642 / 6672 / 6680 (6650, 6674, 6678) and the sprite's anchor flags are not simulated.
 * The HUD's numbers are percentages of the skill's damage, not damage.
-* Some greyscale (LA88) effect models are drawn orange by the game (Girl Laharl's 107 and the smoke 119, seen
-  2026-10-12); the kit draws them white. Likely the same unknown as the heart below. See SKILL_ANIMATIONS.md.
-* The screen fade colour (`screen_color r, g, b`, 128 = full, with `screen_fade`) isn't drawn: Meteor Impact washes
-  the whole screen orange with it (the restyle tool recolours it; Thunder Impact flashes blue).
-* Dazzling Eyes' heart is pink-red in the game (the Prinny inside it looks pink too); the kit draws it white. Ruled
-  out: the model (1501: white vertex and mesh colours, greyscale LA88 pictures), the slot's colour (0x80808080 at
-  load, no `cmd_3c80` on it), the play count (815's pink cloud does end after one run), reading the two-layer LA88
-  textures as one RGBA picture (it makes Macrocosm wrong), the pose stubs' colours, the effect pixel shaders (texture
-  × vertex colour × 2), RGB565 textures (fixed: 903 and 1500 now decode right, the heart stays white), another copy
-  of effect 1501 (only Start_JP.dat has Effect.dat; the loader reads effect%04d.obf), a script branch (slots 9-14
-  always load 1501, no colour on them). Effect 1500 does hold a pink heart (RGB565), but the script shows it only at
-  frame 186. Reading the two layers as one RGBA picture (R, G = layer 0, B, A = layer 1) gives exactly the game's
-  pink heart but turns Macrocosm's sphere purple. Needs a look at the slot's colour in the running game.
+* Solved 2026-12-28: the screen fade colour (`screen_color r, g, b`, 128 = full, with `screen_fade`) is drawn, at the
+  right brightness: Girl Laharl's Meteor Impact washes the whole screen orange with it (100, 50, 0), the recoloured
+  Thunder Impact blue, as both do in the game (CHARACTER_STUDIO.md, 2026-10-12).
+* Solved 2026-12-28: Dazzling Eyes' white heart and the white 107 / 119 were ARGB4444 pictures read as brightness + alpha.
 * Macrocosm frames 106-112: the game draws Killia (actor 1002) under the cloud sphere (205) and the blasts, so she
   vanishes; the kit leaves her on top. The sort rules are traced and match (queue 6 sorted far to near, an effect
   piece by the depth of its mesh's first three vertices + bias, a sprite by its feet's depth − 7 map units, ties in
@@ -500,6 +492,7 @@ appears with 0 or 1; vanilla shows those with −1. The preview follows this rul
 `cmd_3c10` is `cmd_3c18` with the frame values left 0: both go through one function (0x140178da0; the 3c10 handler
 0x140178cd0 passes its play count where 3c18 has its 8th value). What the second size value of 3c18 / 3c22 does (0 in
 skill 818) is still unknown; the preview ignores it.
+Values 9 to 12 of 3c18 / 3c22 are first frame, last frame, hold at, hold for: `docs/D5VIEW.md`, "How long an effect plays".
 
 ## Blending and motions (seen in game 2026-10-08)
 
@@ -624,7 +617,9 @@ build 0x1402fa0a0, the latter run under Unicorn by `fxarena.gpu_vertices`):
 - the four vertex colour floats are **A, R, G, B** (0.5 = 1.0): packed as bytes [c0, c3, c2, c1], read `.wzyx`
   × 1.992188 by the shaders, each float through `(int)(c × 255) & 0xff`, so a value above 1.0 wraps to black.
   Use `obf.vcol_rgba` / `obf.set_vcol_rgba`. Vanilla's first float is the alpha (0.5, or 0 at fading edges).
-- section 2's "loop" word is ObjectDef+0x10, the model's billboard mode (0 none, 1 spherical, 2 upright).
+- section 2's "loop" word at ObjectDef+0x10 is not one field: the low byte, signed, is the model's billboard mode
+  (0 none, 1 spherical, 2 upright), +0x11 the uv scroll interval, +0x12..+0x13 padding.  See `docs/D5VIEW.md`,
+  "Which models face the camera".
 `cmd_3c18` / `cmd_3c22` play the model from frame a to b (direction 1 / −1, 0 = still frame a); `cmd_3ca0` sets the
 speed.
 

@@ -65,6 +65,7 @@ static void trim_end(char *t) {
 /* ------------------------------------------------------------------------------------- settings */
 static int g_key = VK_F5;          /* keyboard toggle */
 static int g_editor_key = VK_F6;   /* the in-game D.I. editor */
+static volatile LONG g_rc_open;
 static volatile LONG g_cc_open;    /* custom colour slot picker open (d5color.inc.c) */
 static int g_cc_enabled;           /* custom colour slots (Custom Color Slots mod) */
 static int g_cc_key = 'U';
@@ -293,33 +294,56 @@ typedef struct { WORD wButtons; BYTE bLeftTrigger, bRightTrigger; SHORT sThumbLX
 typedef struct { DWORD dwPacketNumber; PAD Gamepad; } PADSTATE;
 typedef DWORD(WINAPI *XInputGetState_t)(DWORD, PADSTATE *);
 static XInputGetState_t pXInputGetState;
+/* harness "pad" command: a synthetic pad state merged with real XInput (remote=1 tests) */
+static WORD g_test_pad;
+static SHORT g_test_lx, g_test_ly, g_test_rx, g_test_ry;
 
-static WORD pad_buttons(void) {
+static void pad_read(PAD *out) {
+    memset(out, 0, sizeof *out);
+    out->wButtons = g_test_pad;
+    out->sThumbLX = g_test_lx; out->sThumbLY = g_test_ly;
+    out->sThumbRX = g_test_rx; out->sThumbRY = g_test_ry;
     if (!pXInputGetState) {
         static int tried;
-        if (tried) return 0;
+        if (tried) return;
         tried = 1;
         HMODULE x = LoadLibraryA("xinput1_4.dll");
         if (!x) x = LoadLibraryA("xinput9_1_0.dll");
         if (x) pXInputGetState = (XInputGetState_t)GetProcAddress(x, "XInputGetState");
-        if (!pXInputGetState) return 0;
+        if (!pXInputGetState) return;
     }
     /* XInputGetState is slow for a slot with no controller (it looks for one each time): such a slot is asked
        again only every 2 seconds */
     static DWORD absent_until[4];
     DWORD now = GetTickCount();
-    WORD all = 0;
+    int have_axes = 0;
     for (DWORD i = 0; i < 4; i++) {
         if (absent_until[i] && (LONG)(now - absent_until[i]) < 0) continue;
         PADSTATE s;
         if (pXInputGetState(i, &s) == 0) {
-            all |= s.Gamepad.wButtons;
+            out->wButtons |= s.Gamepad.wButtons;
+            if (!have_axes && !(g_test_lx || g_test_ly || g_test_rx || g_test_ry)) {
+                out->sThumbLX = s.Gamepad.sThumbLX; out->sThumbLY = s.Gamepad.sThumbLY;
+                out->sThumbRX = s.Gamepad.sThumbRX; out->sThumbRY = s.Gamepad.sThumbRY;
+                have_axes = 1;
+            }
             absent_until[i] = 0;
         } else {
             absent_until[i] = now + 2000;
         }
     }
-    return all;
+}
+
+static WORD pad_buttons(void) {
+    PAD p;
+    pad_read(&p);
+    return p.wButtons;
+}
+
+static void pad_axes(SHORT *lx, SHORT *ly, SHORT *rx, SHORT *ry) {
+    PAD p;
+    pad_read(&p);
+    *lx = p.sThumbLX; *ly = p.sThumbLY; *rx = p.sThumbRX; *ry = p.sThumbRY;
 }
 
 static int game_focused(void) {
@@ -446,6 +470,7 @@ static volatile LONG g_kbd_calls;
 static BOOL WINAPI hkGetKeyboardState(PBYTE ks) {
     BOOL r = oGetKeyboardState(ks);
     InterlockedIncrement(&g_kbd_calls);
+    if (r && g_rc_open) { memset(ks,0,256); return r; }
     if (r && input_guarded()) guard_drop(ks, 256, 0x80);
     if (r) {
         if (g_remote && g_game_tid && GetCurrentThreadId() == g_game_tid) {
@@ -517,7 +542,7 @@ static HRESULT di_state(GetDeviceState_t orig, void *self, DWORD cb, LPVOID data
     HRESULT r = orig(self, cb, data);
     InterlockedIncrement(&g_di_state_calls);
     int guard = input_guarded();
-    if ((guard || g_menu_open || g_cc_open) && cb == 256 && data) {   /* harness: only injected keys; editor: none */
+    if ((guard || g_menu_open || g_cc_open || g_rc_open) && cb == 256 && data) {   /* harness: only injected keys; editor: none */
         BYTE *k = (BYTE *)data;   /* real input = a key down that the harness did not inject (A calls W in Wine) */
         if (guard && SUCCEEDED(r))
             for (int i = 0; i < 256; i++)
@@ -525,11 +550,11 @@ static HRESULT di_state(GetDeviceState_t orig, void *self, DWORD cb, LPVOID data
         memset(k, 0, 256);
         r = DI_OK;
     }
-    if (guard && data && (cb == 16 || cb == 20)) {   /* harness: no mouse movement / buttons (DIMOUSESTATE[2]) */
+    if ((guard || g_rc_open) && data && (cb == 16 || cb == 20)) {   /* harness: no mouse movement / buttons (DIMOUSESTATE[2]) */
         guard_drop((BYTE *)data, cb, SUCCEEDED(r) ? 0xFF : 0);
         r = DI_OK;
     }
-    if (guard && data && guard_joy_is_state(cb)) {   /* harness: a DirectInput pad's read fails (d5inputguard.h) */
+    if ((guard || g_rc_open) && data && guard_joy_is_state(cb)) {   /* harness: a DirectInput pad's read fails (d5inputguard.h) */
         if (SUCCEEDED(r)) guard_joy_count((const BYTE *)data);
         return DIERR_NOTACQUIRED;
     }
@@ -544,7 +569,7 @@ static HRESULT di_state(GetDeviceState_t orig, void *self, DWORD cb, LPVOID data
             }
         }
         d5_hold_di(k, g_hold_dik, g_remote && g_game_tid && GetCurrentThreadId() == g_game_tid);
-        if (!g_menu_open && !g_cc_open)
+        if (!g_menu_open && !g_cc_open && !g_rc_open)
             for (int i = 0; i < 256; i++)
                 if (g_dik[i]) k[i] |= 0x80;
     }
@@ -573,7 +598,7 @@ static HRESULT di_data(GetDeviceData_t orig, void *self, DWORD cbo, LPDIDEVICEOB
     DWORD cap = inout ? *inout : 0;
     HRESULT r = orig(self, cbo, rg, inout, flags);
     InterlockedIncrement(&g_di_data_calls);
-    if ((input_guarded() || g_menu_open || g_cc_open) && inout && rg && !(flags & DIGDD_PEEK) && di_is_keyboard(self)) {
+    if ((input_guarded() || g_menu_open || g_cc_open || g_rc_open) && inout && rg && !(flags & DIGDD_PEEK) && di_is_keyboard(self)) {
         r = DI_OK;
         *inout = 0;
     }
@@ -1174,6 +1199,8 @@ static unsigned char grid_at(int x, int z) {
 #else
 #include "d5noauto.inc.c"
 #endif
+#include "d5learn.inc.c"
+#include "d5recruit.inc.c"
 #include "d5color.inc.c"
 #include "d5rows.inc.c"
 #include "d5looks.inc.c"
@@ -1231,7 +1258,7 @@ static void ai_experiment_tick(void) {
 
 #include "d5sound.inc.c"
 #include "d5live.inc.c"
-#include "d5learn.inc.c"          /* EVCAP3: learned evilities beyond the 1,000-bit bitmap, save/load */
+
 #include "d5ctl.inc.c"
 #include "d5anmtrace.inc.c"     /* ANMTRACE1: anmtrace / actorprobe (commands in d5ctl.inc.c) */
 #include "d5wwatch.inc.c"       /* WRITEWATCH1: watch (software write-watch, command in d5ctl.inc.c) */
@@ -1395,7 +1422,7 @@ static XIGetState_t oXIGetState;
 static DWORD WINAPI hkXIGetState(DWORD user, void *st) {
     DWORD r = oXIGetState(user, st);
     if (input_guarded() && r == 0 && st) guard_xinput((unsigned char *)st);     /* harness: no real pad */
-    else if ((g_menu_open || g_cc_open) && r == 0 && st) memset((unsigned char *)st + 4, 0, 12);   /* buttons, triggers, sticks */
+    else if ((g_menu_open || g_cc_open || g_rc_open) && r == 0 && st) memset((unsigned char *)st + 4, 0, 12);   /* buttons, triggers, sticks */
     return r;
 }
 static void install_pad_block(void) {
@@ -1583,7 +1610,7 @@ static int core_frame_body(void) {
         fx_install();
         install_present_hook();
         install_dinput_hook();
-        if (g_remote) install_kbd_hook();
+        if (g_remote || rc_configured()) install_kbd_hook();
         install_pad_block();
         load_skill_data();
         load_programs();
@@ -1596,14 +1623,19 @@ static int core_frame_body(void) {
     ctl_tick();
     sound_tick();
     live_tick();
-    if (g_feat_auto) {
+    if (g_feat_auto && !g_rc_open) {
         poll_toggle();
         g_menu_key = g_editor_key;
         menu_tick();
     }
-    cc_tick();
+    if (!g_rc_open) cc_tick();
     rows_tick();
-    learn_tick();                              /* learned-evility store: applies a load, publishes a save */
+    int rc_loading = g_lc && lcu(g_lc_ev+8);
+    unsigned rc_load_slot = rc_loading ? lcu(g_lc_ev+12) : 0;
+    int rc_load_ok = rc_loading && lcu(g_lc_ev+16);
+    learn_tick();
+    rc_monitor(rc_loading, rc_load_slot, rc_load_ok);
+    rc_tick();
     if (g_research || g_remote) screen_log_tick();
     if (g_research) {
         trace_tick();
