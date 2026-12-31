@@ -1,6 +1,6 @@
 # Testing the viewer, Recruiter and Character Bank
 
-The main branch of this fork tests changes on top of 1.6.12. The release download and updater follow the stable channel. Use this checkout for testing. Supply your own Disgaea 5 Complete files and, for the Recruiter, compatible imported character packs. This update contains no new characters or converted attack packs.
+The main branch of this fork tests changes on top of 1.6.13. The release download and updater follow the stable channel. Windows ZIP users can run the examples from the kit folder with `runtime\python.exe` in place of `python` and skip the pip install step. Supply your own Disgaea 5 Complete files and, for the Recruiter, compatible imported character packs. This update contains no new characters or converted attack packs.
 
 ## Start with the offline viewer
 

@@ -1,10 +1,8 @@
 # D5 Mod Kit — changes
 
-## Next release
+## 1.6.13 (2026-12-30)
 
-### What's new on main · December 30, 2026
-
-This fork's main branch is where we test changes before proposing them upstream. [How to test](TESTING.md) covers setup, examples and rollback. The packaged release remains 1.6.12.
+This fork's main branch is where we test changes before proposing them upstream. [How to test](TESTING.md) covers setup, examples and rollback.
 
 * **Find and recruit imported characters.** The Recruiter gains an Imported Characters entry on the supported Steam build. Search by name, outfit or ID, filter by game or availability, and check the portrait and quest before confirming. Navigate with the left stick, D-pad or keyboard. Requires compatible installed packs and a locally generated catalogue.
 * **Protect trained units during Bank transfers.** The Bank checks the selected unit and its learned-ability companion, preserves temporarily unavailable ability IDs and refuses risky moves involving legacy equipped items. Experimental in-game requests use a disposable slot and finish after the game closes. They require POSIX file locking.
@@ -14,7 +12,7 @@ This fork's main branch is where we test changes before proposing them upstream.
 
 This update contains source and tests. Converted attack packs, game assets and the offline batch builder are separate. Preview output cannot confirm in-game damage or targeting.
 
-### Earlier changes on main
+### Other changes since 1.6.12
 
 **Install**
 * **Installing many character packs needs far less memory.** A build used to read every enabled mod's files into
